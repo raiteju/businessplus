@@ -88,6 +88,33 @@
  *   stored, it never changes unless the customer edits their answers —
  *   the schema is only consulted at write time.
  *
+ * FORMDISPLAY SOURCE — WHY `extractFormFields` EXISTS
+ *
+ *   `Service.formSchema` is stored as `Schema.Types.Mixed` on the
+ *   Service document (see Service.model.ts — dynamic schemas don't fit
+ *   Mongoose's typed subdocument model cleanly). At the type level that
+ *   means `LeanService.formSchema` is `unknown` — TypeScript cannot
+ *   narrow it without help.
+ *
+ *   `extractFormFields(serviceLean)` is that help. It performs a
+ *   runtime structural check ("does this thing have a `fields` array?")
+ *   and returns `readonly FormField[]` — the narrow type
+ *   `buildFormDisplay` needs. When the check fails (malformed data,
+ *   schema drift), it logs a warning and returns `[]` so the item still
+ *   persists with an empty `formDisplay`, and the cart page falls back
+ *   to a minimal name-only row.
+ *
+ *   The extractor is deliberately at THIS layer, not inside
+ *   `catalog.repository`:
+ *
+ *     - The repository returns documents; narrowing `Mixed` to a
+ *       domain type is a business concern, not a data-access concern.
+ *     - If a future caller needs the raw schema (e.g. an admin preview
+ *       endpoint), it can import the extractor from here.
+ *     - It keeps the fix contained — the catalog repository does not
+ *       need to widen its `LeanService` type just to satisfy the cart
+ *       module's needs.
+ *
  * GROUPING ORDER
  *
  *   Groups are sorted by the category's `order` field (editorial
@@ -129,6 +156,61 @@ import type {
   CartItemSubdoc,
 } from '../../shared/models/Cart.model';
 import type { LeanCart, UpdateCartItemPatch } from './cart.repository';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Schema extraction — narrow `Mixed` to a domain type
+//
+// See "FORMDISPLAY SOURCE — WHY extractFormFields EXISTS" in the file header.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Narrow `serviceLean.formSchema` (typed `unknown` because the storage
+ * layer declares it `Mixed`) to a `readonly FormField[]`.
+ *
+ * Structural runtime check, not a cast with a lie. Three shapes are
+ * accepted:
+ *
+ *   1. `{ fields: FormField[] }` — the current, correct shape.
+ *      Returned as-is (the array is frozen at the type level via the
+ *      `readonly` return).
+ *   2. `{ fields: [] }`           — an empty schema (edge case for
+ *      services with no customer-facing questions). Returns `[]`.
+ *   3. Anything else              — logs a warning and returns `[]`.
+ *
+ * Returning `[]` on failure (rather than throwing) is deliberate: a
+ * missing schema should not block a customer from adding an item to
+ * their cart. The item persists with an empty `formDisplay` and the
+ * cart page falls back to a minimal row. The warning is the signal
+ * ops needs to fix the underlying data.
+ *
+ * The `console.warn` here is one of the two documented app-code
+ * exceptions to the "no console" rule (§26): an error path that needs
+ * a human-visible signal without crashing the request.
+ */
+function extractFormFields(serviceLean: {
+  readonly formSchema?: unknown;
+}): readonly FormField[] {
+  const schema = serviceLean.formSchema;
+
+  // Shape 1 / 2: an object with a `fields` array.
+  if (
+    schema !== null &&
+    typeof schema === 'object' &&
+    'fields' in schema &&
+    Array.isArray((schema as { fields: unknown }).fields)
+  ) {
+    return (schema as { fields: readonly FormField[] }).fields;
+  }
+
+  // Shape 3: unrecognised. Log once per request, return empty.
+  // eslint-disable-next-line no-console
+  console.warn(
+    '[cart] Service is missing a valid formSchema. The item will be ' +
+      'added with an empty formDisplay. First 200 chars of the offending ' +
+      `value: ${JSON.stringify(schema)?.slice(0, 200) ?? 'undefined'}`,
+  );
+  return [];
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // formDisplay builder
@@ -508,7 +590,7 @@ export async function addItemToCart(
   };
 
   const formDisplay = buildFormDisplay(
-    serviceLean.formSchema.fields,
+    extractFormFields(serviceLean),
     input.formData,
   );
 
@@ -593,7 +675,7 @@ export async function updateCartItem(
     effectivePatch = {
       ...patch,
       formDisplay: buildFormDisplay(
-        serviceLean.formSchema.fields,
+        extractFormFields(serviceLean),
         patch.formData,
       ),
     };
