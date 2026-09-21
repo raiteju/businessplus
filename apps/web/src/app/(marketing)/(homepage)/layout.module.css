@@ -1,0 +1,48 @@
+/**
+ * @businessplus/web — homepage layout styles
+ *
+ * Flexbox setup for the homepage route shell. Identical pattern to
+ * the standard group's shell — see `(standard)/layout.module.css`
+ * for the parallel definition.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * WHY THE SHELL/MAIN PATTERN IS DUPLICATED, NOT SHARED
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   Two group layouts need the same two rules: "flex column shell
+ *   with min-height 100vh" and "main grows to fill". The codebase
+ *   convention (§26 "two is a coincidental duplicate, three is a
+ *   pattern") means two copies is the acceptable threshold.
+ *
+ *   A shared CSS module at the `(marketing)/` root would technically
+ *   work — CSS Modules resolve class names, not directory structure,
+ *   so both group layouts could `import shared from '../layout.module.css'`
+ *   — but it would create a coupling between the two groups that
+ *   does not otherwise exist. They are independent shells by design;
+ *   keeping their CSS independent preserves that.
+ *
+ *   When a THIRD route group appears (e.g. an `(app)` group for the
+ *   authenticated dashboard), extract the shell pattern to a shared
+ *   `components/layout/Shell.tsx` + `Shell.module.css`. Not now.
+ */
+
+/* ── Shell ──
+   The outer flex container. Fills at least the full viewport height
+   so the footer pins to the bottom on short pages; grows naturally
+   past 100vh when the content is tall. */
+
+.shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+/* ── Main ──
+   The single flex child that grows to absorb any spare vertical
+   space, pushing the footer down. It carries the
+   `id="main-content"` anchor used by the skip link (rendered by
+   the outer `(marketing)/layout.tsx`). */
+
+.main {
+  flex: 1;
+}

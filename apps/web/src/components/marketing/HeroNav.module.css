@@ -1,0 +1,612 @@
+/**
+ * @businessplus/web — HeroNav styles
+ *
+ * Layout, visual, and responsive rules for the hero's top nav row
+ * and its mobile drawer. All values read through `var(--bp-*)` design
+ * tokens. Fallback values are provided on the two or three tokens
+ * whose names are less certain across the design system, so the nav
+ * degrades gracefully if a token is ever renamed.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * GRID, NOT FLEX
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   Desktop: wordmark LEFT · links CENTER · actions RIGHT. Grid with
+ *   `minmax(0, 1fr) auto minmax(0, 1fr)` keeps the center column
+ *   absolutely centered regardless of outer column widths.
+ *   `minmax(0, 1fr)` (not bare `1fr`) prevents the outer columns from
+ *   overflowing when a long city name lands in them.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * AUTH BUTTONS — TWO VARIANTS, ONE SHAPE
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   Signed-out desktop shows two buttons in `.actions`:
+ *
+ *     Sign In  →  FILLED   — className={styles.registerBtn + styles.signInBtn}
+ *     Register →  OUTLINED — className={styles.registerBtn}
+ *
+ *   Both share the base `.registerBtn` shape (height, padding, border
+ *   width, radius, font, focus ring). Only fill + text color differ.
+ *
+ *   WHY THE BORDER IS EXPLICIT ON THE BASE CLASS: `<button>` elements
+ *   carry a UA default border in every major browser (~`2px outset
+ *   ButtonBorder`, dark grey on Chrome/Windows). A class that only
+ *   sets `background` and `color` leaves that border intact and
+ *   produces the "thick dark outline" that earlier revisions showed.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * DRAWER CTA — SAME UA-DEFAULT BORDER PROBLEM, SAME FIX
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   `.drawerCta` (the blue Register button at the bottom of the mobile
+ *   drawer) has the same problem the auth buttons had before:
+ *   it declared `background` and `color` but no `border`, so the UA
+ *   default 2px outset border showed through — a visible grey ring
+ *   around an otherwise clean blue button.
+ *
+ *   Fix: explicit `border: 1px solid var(--bp-color-interactive-primary-bg)`.
+ *   The border color matches the fill color, so the border is
+ *   visually invisible but the box is now sized correctly and no UA
+ *   default is applied. `1px` (not `0`) keeps the button's total
+ *   height consistent with a future variant that might want a
+ *   visible border in a different color.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * DRAWER — RIGHT SLIDE, PORTAL-SAFE
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   The drawer is portalled to `document.body` (see `HeroNav.tsx`),
+ *   so its `position: fixed` reference frame is the viewport.
+ *
+ *   Closed state:  `.drawerLayer` has `pointer-events: none`, the
+ *   backdrop is transparent, the panel is translated 100% to the
+ *   right (off-screen).
+ *   Open state:    `.drawerLayerOpen` flips `pointer-events: auto`,
+ *                  fades the backdrop in, slides the panel to 0.
+ *
+ *   `prefers-reduced-motion` disables the transitions entirely.
+ */
+
+/* ═════════════════════════════════════════════════════════════════════
+   Root row (desktop + mobile share this container)
+   ═════════════════════════════════════════════════════════════════════ */
+
+.root {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--bp-space-6);
+  height: 88px;
+  color: var(--bp-color-text-inverse);
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Wordmark + tagline
+   ═════════════════════════════════════════════════════════════════════ */
+
+.wordmark {
+  justify-self: start;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.wordmark:hover {
+  text-decoration: none;
+  color: inherit;
+}
+
+.wordmarkSvg {
+  height: 30px;
+  width: auto;
+  color: var(--bp-color-text-inverse);
+}
+
+.tagline {
+  font-size: 11px;
+  font-weight: var(--bp-font-weight-medium, 500);
+  letter-spacing: 0.02em;
+  color: var(--bp-color-text-inverse);
+  opacity: 0.85;
+  white-space: nowrap;
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Center links (desktop only)
+   ═════════════════════════════════════════════════════════════════════ */
+
+.links {
+  justify-self: center;
+  display: flex;
+  align-items: center;
+  gap: var(--bp-space-8);
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bp-space-1);
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: var(--bp-font-size-sm);
+  font-weight: var(--bp-font-weight-semibold);
+  color: var(--bp-color-text-inverse);
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity var(--bp-duration-fast) var(--bp-easing-ease-out);
+}
+
+.link:hover {
+  opacity: 0.85;
+  text-decoration: none;
+  color: var(--bp-color-text-inverse);
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--bp-color-text-inverse);
+  outline-offset: 4px;
+  border-radius: var(--bp-radius-sm);
+}
+
+.chevron {
+  flex-shrink: 0;
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Desktop actions
+   ═════════════════════════════════════════════════════════════════════ */
+
+.actions {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: var(--bp-space-3);
+}
+
+/* ── Shared auth-button shape ── */
+
+.registerBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  padding-inline: var(--bp-space-5);
+  background: transparent;
+  color: var(--bp-color-text-inverse);
+  border: 1px solid #ffffff;
+  font-family: inherit;
+  font-size: var(--bp-font-size-sm);
+  font-weight: var(--bp-font-weight-semibold);
+  border-radius: var(--bp-radius-md, 6px);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--bp-duration-fast) var(--bp-easing-ease-out);
+}
+
+.registerBtn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  text-decoration: none;
+  color: var(--bp-color-text-inverse);
+}
+
+.registerBtn:focus-visible {
+  outline: 2px solid var(--bp-color-text-inverse);
+  outline-offset: 2px;
+}
+
+/* ── Filled modifier — Sign In ── */
+
+.signInBtn {
+  background: #ffffff;
+  color: var(--bp-color-interactive-primary-bg);
+}
+
+.signInBtn:hover {
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--bp-color-interactive-primary-bg);
+}
+
+/* ── Primary action (Quote Cart / My Leads) ── */
+
+.cartBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  padding-inline: var(--bp-space-5);
+  background: transparent;
+  color: var(--bp-color-text-inverse);
+  border: 1px solid #ffffff;
+  font-size: var(--bp-font-size-sm);
+  font-weight: var(--bp-font-weight-semibold);
+  border-radius: var(--bp-radius-md, 6px);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color var(--bp-duration-fast) var(--bp-easing-ease-out);
+}
+
+.cartBtn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  text-decoration: none;
+  color: var(--bp-color-text-inverse);
+}
+
+.cartBtn:focus-visible {
+  outline: 2px solid var(--bp-color-text-inverse);
+  outline-offset: 2px;
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Mobile actions (cart icon + hamburger) — hidden by default
+   ═════════════════════════════════════════════════════════════════════ */
+
+.mobileActions {
+  display: none;
+  justify-self: end;
+  align-items: center;
+  gap: var(--bp-space-2);
+}
+
+.cartIconBtn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  background: transparent;
+  border: 0;
+  border-radius: var(--bp-radius-md, 6px);
+  color: var(--bp-color-text-inverse);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--bp-duration-fast) var(--bp-easing-ease-out);
+}
+
+.cartIconBtn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  text-decoration: none;
+  color: var(--bp-color-text-inverse);
+}
+
+.cartBadge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--bp-color-text-inverse);
+  color: var(--bp-color-interactive-primary-bg);
+  font-size: 10px;
+  font-weight: var(--bp-font-weight-bold);
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.burgerBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  background: transparent;
+  border: 0;
+  border-radius: var(--bp-radius-md, 6px);
+  color: var(--bp-color-text-inverse);
+  cursor: pointer;
+  transition: background-color var(--bp-duration-fast) var(--bp-easing-ease-out);
+}
+
+.burgerBtn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.burgerBtn:focus-visible {
+  outline: 2px solid var(--bp-color-text-inverse);
+  outline-offset: 2px;
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Burger icon — three lines that morph into an X
+   ═════════════════════════════════════════════════════════════════════ */
+
+.burger {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 20px;
+  height: 14px;
+}
+
+.burgerLine {
+  display: block;
+  width: 100%;
+  height: 2px;
+  background: currentColor;
+  border-radius: 2px;
+  transition:
+    transform var(--bp-duration-fast) var(--bp-easing-ease-out),
+    opacity var(--bp-duration-fast) var(--bp-easing-ease-out);
+}
+
+.burgerOpen .burgerLine:nth-child(1) {
+  transform: translateY(6px) rotate(45deg);
+}
+
+.burgerOpen .burgerLine:nth-child(2) {
+  opacity: 0;
+}
+
+.burgerOpen .burgerLine:nth-child(3) {
+  transform: translateY(-6px) rotate(-45deg);
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Drawer layer
+   ═════════════════════════════════════════════════════════════════════ */
+
+.drawerLayer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--bp-z-index-modal, 1000);
+  pointer-events: none;
+}
+
+.drawerLayerOpen {
+  pointer-events: auto;
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  transition: opacity var(--bp-duration-normal, 250ms)
+    var(--bp-easing-ease-out);
+}
+
+.drawerLayerOpen .backdrop {
+  opacity: 1;
+}
+
+.drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 100%;
+  width: min(85vw, 340px);
+  background: var(--bp-color-surface-default);
+  color: var(--bp-color-text-primary);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  box-shadow: -8px 0 24px rgba(0, 0, 0, 0.15);
+  transform: translateX(100%);
+  transition: transform var(--bp-duration-normal, 250ms)
+    var(--bp-easing-ease-out);
+}
+
+.drawerLayerOpen .drawer {
+  transform: translateX(0);
+}
+
+/* ── Drawer: header row ── */
+
+.drawerHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--bp-space-4) var(--bp-space-5);
+  border-bottom: 1px solid var(--bp-color-border-subtle);
+}
+
+.drawerWordmark {
+  display: inline-flex;
+  align-items: center;
+  color: var(--bp-color-interactive-primary-bg);
+  text-decoration: none;
+}
+
+.drawerWordmark:hover {
+  text-decoration: none;
+  color: var(--bp-color-interactive-primary-bg);
+}
+
+.drawerWordmarkSvg {
+  height: 30px;
+  width: auto;
+}
+
+.drawerClose {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  background: transparent;
+  border: 0;
+  border-radius: var(--bp-radius-md, 6px);
+  color: var(--bp-color-text-primary);
+  cursor: pointer;
+  transition: background-color var(--bp-duration-fast) var(--bp-easing-ease-out);
+}
+
+.drawerClose:hover {
+  background: var(--bp-color-surface-muted, rgba(0, 0, 0, 0.05));
+}
+
+/* ── Drawer: signed-in user block ── */
+
+.drawerUser {
+  display: flex;
+  align-items: center;
+  gap: var(--bp-space-3, 12px);
+  padding: var(--bp-space-4, 16px) var(--bp-space-5, 20px);
+  border-bottom: 1px solid var(--bp-color-border-subtle);
+}
+
+.drawerUserAvatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  background: var(--bp-color-interactive-primary-bg);
+  color: var(--bp-color-text-inverse);
+  border-radius: var(--bp-radius-full, 9999px);
+  font-size: var(--bp-font-size-base, 16px);
+  font-weight: var(--bp-font-weight-bold, 700);
+  line-height: 1;
+  user-select: none;
+}
+
+.drawerUserText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.drawerUserName {
+  font-size: var(--bp-font-size-sm, 14px);
+  font-weight: var(--bp-font-weight-semibold, 600);
+  color: var(--bp-color-text-primary);
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drawerUserEmail {
+  font-size: var(--bp-font-size-xs, 12px);
+  color: var(--bp-color-text-tertiary);
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Drawer: nav links ── */
+
+.drawerNav {
+  display: flex;
+  flex-direction: column;
+  padding: var(--bp-space-2) 0;
+}
+
+.drawerLink {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--bp-space-4) var(--bp-space-5);
+  font-family: inherit;
+  font-size: var(--bp-font-size-base, 16px);
+  font-weight: var(--bp-font-weight-medium, 500);
+  color: var(--bp-color-text-primary);
+  text-decoration: none;
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  transition: background-color var(--bp-duration-fast) var(--bp-easing-ease-out);
+}
+
+.drawerLink:hover {
+  background: var(--bp-color-surface-subtle, rgba(0, 0, 0, 0.03));
+  text-decoration: none;
+  color: var(--bp-color-text-primary);
+}
+
+.drawerChevron {
+  flex-shrink: 0;
+  color: var(--bp-color-text-tertiary);
+}
+
+/* ── Drawer: primary CTA ──
+   See "DRAWER CTA — SAME UA-DEFAULT BORDER PROBLEM, SAME FIX" in
+   the file header for why the border is set explicitly. */
+
+.drawerCta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: var(--bp-space-4) var(--bp-space-5) var(--bp-space-5);
+  height: 48px;
+  padding-inline: var(--bp-space-5);
+  background: var(--bp-color-interactive-primary-bg);
+  color: var(--bp-color-interactive-primary-fg);
+  border: 1px solid var(--bp-color-interactive-primary-bg);
+  font-family: inherit;
+  font-size: var(--bp-font-size-base, 16px);
+  font-weight: var(--bp-font-weight-semibold);
+  border-radius: var(--bp-radius-md, 6px);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--bp-duration-fast) var(--bp-easing-ease-out);
+}
+
+.drawerCta:hover {
+  background: var(--bp-color-interactive-primary-bg-hover);
+  border-color: var(--bp-color-interactive-primary-bg-hover);
+  color: var(--bp-color-interactive-primary-fg);
+  text-decoration: none;
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Breakpoint — desktop → mobile
+   ═════════════════════════════════════════════════════════════════════ */
+
+@media (max-width: 899px) {
+  .links,
+  .actions,
+  .tagline {
+    display: none;
+  }
+
+  .mobileActions {
+    display: inline-flex;
+  }
+
+  .root {
+    grid-template-columns: auto auto;
+    justify-content: space-between;
+    gap: var(--bp-space-4);
+    height: 72px;
+  }
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Reduced motion — kill the transition, keep the behavior
+   ═════════════════════════════════════════════════════════════════════ */
+
+@media (prefers-reduced-motion: reduce) {
+  .drawer,
+  .backdrop,
+  .burgerLine,
+  .link,
+  .registerBtn,
+  .signInBtn,
+  .cartBtn,
+  .cartIconBtn,
+  .burgerBtn,
+  .drawerClose,
+  .drawerLink,
+  .drawerCta {
+    transition: none;
+  }
+}

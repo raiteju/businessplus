@@ -1,0 +1,305 @@
+/**
+ * @businessplus/web — UserMenu styles
+ *
+ * The signed-in user's avatar trigger (rendered on the hero's blue
+ * gradient) and its dropdown panel (white surface). Same conventions
+ * as the other marketing CSS modules: every value reads through
+ * `var(--bp-*)`, no hard-coded hex.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * TWO VISUAL CONTEXTS, ONE COMPONENT
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   The TRIGGER (.container + .trigger) lives inside the hero nav —
+ *   white-on-blue like the other nav links. Its hover state is a
+ *   subtle white tint.
+ *
+ *   The MENU (.menu) is a floating white panel that appears below the
+ *   trigger. It's the same "surface" visual language as the auth
+ *   modal and city picker — same shadow, same border, same radius.
+ *   This gives the marketing site one coherent "floating panel"
+ *   aesthetic.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * POSITIONING — RIGHT-ALIGNED, DROPS DOWN
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   .container is `position: relative` so the menu can be
+ *   `position: absolute` and anchor to its trigger.
+ *
+ *   The menu anchors at `right: 0; top: calc(100% + 8px)` — flush to
+ *   the container's right edge with an 8px gap below. On a nav that
+ *   sits near the viewport's right edge, this keeps the menu on-screen
+ *   without any JS position math.
+ *
+ *   No automatic flip-up behavior — the trigger is near the top of the
+ *   page and the menu is ~200px tall, so it never needs to flip.
+ *   When a UI element needs flip logic, that's when a positioning
+ *   library earns its keep. Not this component.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * AVATAR — IMAGE OR COLORED INITIAL
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   Both .avatarImage and .avatarInitial render at 36px with a
+ *   full-circle radius. The colored initial's background comes from
+ *   an inline `style` on the element (see the component's
+ *   `pickAvatarColor`), so only the shape and typography live here.
+ *
+ *   The trigger has a 2px transparent border that becomes white on
+ *   hover/focus — gives the avatar a subtle ring without changing
+ *   its size (border-box sizing).
+ */
+
+/* ═════════════════════════════════════════════════════════════════════
+   Container — anchors the absolutely-positioned menu
+   ═════════════════════════════════════════════════════════════════════ */
+
+.container {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Trigger — the avatar button
+   ═════════════════════════════════════════════════════════════════════ */
+
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: var(--bp-radius-full, 9999px);
+  background: transparent;
+  cursor: pointer;
+  overflow: hidden;
+  transition:
+    border-color var(--bp-duration-fast, 150ms) var(--bp-easing-ease-out),
+    background-color var(--bp-duration-fast, 150ms) var(--bp-easing-ease-out);
+}
+
+.trigger:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.trigger:focus-visible {
+  outline: 2px solid var(--bp-color-text-inverse, #ffffff);
+  outline-offset: 2px;
+}
+
+.trigger:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ── Avatar image (when avatarUrl exists) ── */
+
+.avatarImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--bp-radius-full, 9999px);
+  object-fit: cover;
+}
+
+/* ── Avatar initial (when avatarUrl is null) ── */
+
+.avatarInitial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--bp-radius-full, 9999px);
+  /* Background comes from an inline style — see the component's
+     `pickAvatarColor` helper. Only the shape and typography are
+     set here so the palette stays data-driven. */
+  color: var(--bp-color-text-inverse, #ffffff);
+  font-size: var(--bp-font-size-base, 16px);
+  font-weight: var(--bp-font-weight-bold, 700);
+  line-height: 1;
+  user-select: none;
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Menu — the dropdown panel
+   ═════════════════════════════════════════════════════════════════════ */
+
+.menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: var(--bp-z-index-dropdown, 100);
+  min-width: 240px;
+  max-width: 320px;
+  background: var(--bp-color-surface-default, #ffffff);
+  color: var(--bp-color-text-primary);
+  border: 1px solid var(--bp-color-border-subtle, rgba(0, 0, 0, 0.06));
+  border-radius: var(--bp-radius-lg, 12px);
+  box-shadow:
+    0 12px 24px rgba(0, 0, 0, 0.12),
+    0 4px 8px rgba(0, 0, 0, 0.06);
+  overflow: hidden;
+  /* Small scale + fade entrance — same shape as the other floating
+     panels. `prefers-reduced-motion` disables below. */
+  animation: menuIn var(--bp-duration-fast, 150ms)
+    var(--bp-easing-ease-out) both;
+  transform-origin: top right;
+}
+
+@keyframes menuIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Header — user info block (name, email, role badge)
+   ═════════════════════════════════════════════════════════════════════ */
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bp-space-1, 4px);
+  padding: var(--bp-space-4, 16px);
+}
+
+.name {
+  margin: 0;
+  font-size: var(--bp-font-size-sm, 14px);
+  font-weight: var(--bp-font-weight-semibold, 600);
+  color: var(--bp-color-text-primary);
+  line-height: 1.3;
+  /* Truncate long names rather than wrap — the panel is a fixed
+     width and multi-line names look ragged next to the email. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.email {
+  margin: 0;
+  font-size: var(--bp-font-size-xs, 12px);
+  color: var(--bp-color-text-tertiary);
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.roleBadge {
+  align-self: flex-start;
+  margin-top: var(--bp-space-1, 4px);
+  padding: 2px var(--bp-space-2, 8px);
+  background: var(--bp-color-primary-50, #eef4ff);
+  color: var(--bp-color-interactive-primary-bg);
+  font-size: 11px;
+  font-weight: var(--bp-font-weight-semibold, 600);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  border-radius: var(--bp-radius-sm, 4px);
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Divider — hairline between sections
+   ═════════════════════════════════════════════════════════════════════ */
+
+.divider {
+  height: 1px;
+  background: var(--bp-color-border-subtle, rgba(0, 0, 0, 0.06));
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Nav items (currently empty — see getMenuItemsForRole)
+   ═════════════════════════════════════════════════════════════════════ */
+
+.items {
+  display: flex;
+  flex-direction: column;
+  padding: var(--bp-space-1, 4px) 0;
+}
+
+.item {
+  display: block;
+  padding: var(--bp-space-3, 12px) var(--bp-space-4, 16px);
+  font-size: var(--bp-font-size-sm, 14px);
+  font-weight: var(--bp-font-weight-medium, 500);
+  color: var(--bp-color-text-primary);
+  text-decoration: none;
+  transition: background-color var(--bp-duration-fast, 150ms)
+    var(--bp-easing-ease-out);
+}
+
+.item:hover {
+  background: var(--bp-color-surface-subtle, rgba(0, 0, 0, 0.04));
+  color: var(--bp-color-text-primary);
+  text-decoration: none;
+}
+
+.item:focus-visible {
+  outline: 2px solid var(--bp-color-border-focus);
+  outline-offset: -2px;
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Sign-out button
+   ═════════════════════════════════════════════════════════════════════ */
+
+.signOut {
+  display: block;
+  width: 100%;
+  padding: var(--bp-space-3, 12px) var(--bp-space-4, 16px);
+  background: transparent;
+  border: 0;
+  font: inherit;
+  font-size: var(--bp-font-size-sm, 14px);
+  font-weight: var(--bp-font-weight-medium, 500);
+  color: var(--bp-color-text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--bp-duration-fast, 150ms)
+      var(--bp-easing-ease-out),
+    color var(--bp-duration-fast, 150ms) var(--bp-easing-ease-out);
+}
+
+.signOut:hover:not(:disabled) {
+  background: var(--bp-color-status-danger-subtle, rgba(185, 28, 28, 0.06));
+  color: var(--bp-color-status-danger, #b91c1c);
+}
+
+.signOut:focus-visible {
+  outline: 2px solid var(--bp-color-border-focus);
+  outline-offset: -2px;
+}
+
+.signOut:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Reduced motion
+   ═════════════════════════════════════════════════════════════════════ */
+
+@media (prefers-reduced-motion: reduce) {
+  .menu {
+    animation: none;
+  }
+
+  .trigger,
+  .item,
+  .signOut {
+    transition: none;
+  }
+}

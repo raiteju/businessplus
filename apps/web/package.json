@@ -1,0 +1,32 @@
+{
+  "name": "@businessplus/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "BusinessPlus web frontend — Next.js App Router + TypeScript + Vanilla CSS. Consumes @businessplus/ui-tokens for all design values.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start --port 3000",
+    "typecheck": "tsc --noEmit",
+    "clean": "node -e \"const fs=require('fs');['.next','dist','.turbo','.vercel','node_modules/.cache'].forEach(d=>fs.rmSync(d,{recursive:true,force:true}))\""
+  },
+  "dependencies": {
+    "@businessplus/shared-config": "*",
+    "@businessplus/shared-types": "*",
+    "@businessplus/ui-tokens": "*",
+    "next": "^16.3.5",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^5.7.2"
+  }
+}

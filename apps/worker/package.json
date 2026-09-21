@@ -1,0 +1,33 @@
+{
+  "name": "@businessplus/worker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "BusinessPlus background worker — BullMQ consumers for matching, notifications, OCR, payments, and maintenance jobs.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "main": "./src/index.ts",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev": "tsx watch --env-file=../../.env src/index.ts",
+    "start": "tsx --env-file=../../.env src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "clean": "node -e \"const fs=require('fs');['dist','.turbo','node_modules/.cache'].forEach(d=>fs.rmSync(d,{recursive:true,force:true}))\""
+  },
+  "dependencies": {
+    "@businessplus/api": "*",
+    "@businessplus/shared-config": "*",
+    "@businessplus/shared-types": "*",
+    "bullmq": "^6.3.7",
+    "ioredis": "^6.0.0",
+    "mongoose": "^8.9.0",
+    "pino": "^9.5.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.0",
+    "pino-pretty": "^11.3.0",
+    "tsx": "^4.19.2"
+  }
+}

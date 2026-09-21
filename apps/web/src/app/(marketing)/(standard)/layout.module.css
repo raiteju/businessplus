@@ -1,0 +1,34 @@
+/**
+ * @businessplus/web — standard group layout styles
+ *
+ * Flexbox setup for the standard inner-page shell. Mirrors the
+ * homepage group's shell rules — see `(homepage)/layout.module.css`
+ * for the parallel definition and the rationale for the duplication.
+ *
+ * The shell here contains one extra child compared to the homepage
+ * (the `<MarketingHeader />` row), but the flex-column layout treats
+ * it identically to any other block child: it takes its natural
+ * height and lets `.main` absorb the remaining vertical space. No
+ * additional rules are needed to account for the header.
+ */
+
+/* ── Shell ──
+   The outer flex container. Fills at least the full viewport height
+   so the footer pins to the bottom on short pages; grows past 100vh
+   when content is tall. Children stack vertically:
+   MarketingHeader → <main> → <SiteFooter />. */
+
+.shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+/* ── Main ──
+   The single flex child that grows to absorb spare vertical space,
+   pushing the footer down. Carries the `id="main-content"` anchor
+   the skip link resolves to. */
+
+.main {
+  flex: 1;
+}

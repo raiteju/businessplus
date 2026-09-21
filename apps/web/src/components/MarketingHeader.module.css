@@ -1,0 +1,557 @@
+/**
+ * @businessplus/web — MarketingHeader styles
+ *
+ * Layout rules for the 2-tier marketing header + its mobile drawer.
+ * Design tokens and globals live in globals.css / tokens.css; this
+ * file only holds rules that belong to this component.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * WORDMARK + CITY TAGLINE — ROW LAYOUT
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   The desktop wordmark anchor contains the Logo SVG and a small
+ *   city tagline SIDE BY SIDE (row-flex, vertically centered). The
+ *   city reads as a subtle location label to the right of the brand
+ *   mark, not as a stacked subtitle.
+ *
+ *   `.tagline` font-size is 10px — small enough to read as context,
+ *   large enough to remain legible. Color is `--bp-color-text-tertiary`
+ *   so it sits visually below the bold brand mark in the hierarchy.
+ *
+ *   The whole `.wordmark` is `display: none` below 768px (see the
+ *   mobile media query); the mobile-only `.mobileWordmark` in the
+ *   utility strip takes over — no tagline there.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * DRAWER CTA BORDER
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   `.drawerCta` declares `border: 1px solid var(--bp-color-interactive-primary-bg)`
+ *   explicitly. Without it, `<button>`'s UA default border (~2px
+ *   outset ButtonBorder) shows through as a grey ring around the
+ *   otherwise clean blue button.
+ */
+
+/* ── Root: stacked rows ── */
+
+.root {
+  position: sticky;
+  top: 0;
+  z-index: var(--bp-z-index-sticky);
+  background: var(--bp-color-surface-default);
+  box-shadow: var(--bp-shadow-xs);
+}
+
+/* ── Row 1: utility strip ── */
+
+.utilityStrip {
+  background: var(--bp-color-interactive-primary-bg);
+  color: var(--bp-color-text-inverse);
+  font-size: var(--bp-font-size-sm);
+}
+
+.utilityInner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  gap: var(--bp-space-6);
+}
+
+.utilityLeft,
+.utilityRight {
+  display: flex;
+  align-items: center;
+  gap: var(--bp-space-6);
+}
+
+.utilityLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bp-space-1);
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  opacity: 0.9;
+  transition: opacity var(--bp-duration-fast) var(--bp-easing-ease-out);
+}
+
+.utilityLink:hover {
+  opacity: 1;
+  text-decoration: none;
+  color: inherit;
+}
+
+.utilityLinkEmphasis {
+  font-weight: var(--bp-font-weight-semibold);
+  opacity: 1;
+}
+
+.chevron {
+  flex-shrink: 0;
+}
+
+/* Desktop-only account group (Sign In + Register OR UserMenu). */
+.desktopAccount {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bp-space-6);
+}
+
+/* ── Mobile-only elements in the utility strip ── */
+
+.mobileWordmark,
+.mobileCartIcon,
+.mobileBurger {
+  display: none;
+}
+
+/* ── Row 2: main header ── */
+
+.mainRow {
+  background: var(--bp-color-surface-default);
+  border-bottom: 1px solid var(--bp-color-border-subtle);
+}
+
+.mainInner {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--bp-space-8);
+  height: 72px;
+}
+
+/* ── Wordmark + city tagline (desktop) ──
+   Row-flex with center alignment: Logo SVG and city label sit side
+   by side, vertically centered. See the file header for the layout
+   rationale. */
+
+.wordmark {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: var(--bp-color-text-primary);
+}
+
+.wordmark:hover {
+  text-decoration: none;
+  color: var(--bp-color-text-primary);
+}
+
+.tagline {
+  font-size: 10px;
+  font-weight: var(--bp-font-weight-medium, 500);
+  letter-spacing: 0.02em;
+  color: var(--bp-color-text-tertiary);
+  white-space: nowrap;
+}
+
+/* ── Search cluster ── */
+
+.searchCluster {
+  display: flex;
+  align-items: stretch;
+  height: 44px;
+  background: var(--bp-color-surface-default);
+  border: 1px solid var(--bp-color-border-default);
+  border-radius: var(--bp-radius-lg);
+  overflow: hidden;
+  transition:
+    border-color var(--bp-duration-fast) var(--bp-easing-ease-out),
+    box-shadow var(--bp-duration-fast) var(--bp-easing-ease-out);
+}
+
+.searchCluster:focus-within {
+  border-color: var(--bp-color-border-focus);
+  box-shadow: 0 0 0 3px var(--bp-color-primary-100);
+}
+
+.searchSegment,
+.locationSegment {
+  display: flex;
+  align-items: center;
+  gap: var(--bp-space-2);
+  padding-inline: var(--bp-space-4);
+  min-width: 0;
+}
+
+.searchSegment {
+  flex: 1 1 auto;
+}
+
+.locationSegment {
+  flex: 0 0 auto;
+  width: 220px;
+}
+
+.searchIcon,
+.locationIcon {
+  flex-shrink: 0;
+  color: var(--bp-color-text-tertiary);
+}
+
+.searchInput,
+.locationInput {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: var(--bp-font-size-sm);
+  color: var(--bp-color-text-primary);
+}
+
+.searchInput::placeholder,
+.locationInput::placeholder {
+  color: var(--bp-color-text-tertiary);
+}
+
+.searchDivider {
+  width: 1px;
+  align-self: center;
+  height: 24px;
+  background: var(--bp-color-border-subtle);
+}
+
+/* ── Primary CTA ── */
+
+.startNow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding-inline: var(--bp-space-5);
+  background: var(--bp-color-interactive-primary-bg);
+  color: var(--bp-color-interactive-primary-fg);
+  font-size: var(--bp-font-size-sm);
+  font-weight: var(--bp-font-weight-semibold);
+  border-radius: var(--bp-radius-lg);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color var(--bp-duration-fast) var(--bp-easing-ease-out);
+}
+
+.startNow:hover {
+  background: var(--bp-color-interactive-primary-bg-hover);
+  color: var(--bp-color-interactive-primary-fg);
+  text-decoration: none;
+}
+
+/* ── Hamburger (mirrors HeroNav) ── */
+
+.burger {
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 20px;
+  height: 14px;
+}
+
+.burgerLine {
+  display: block;
+  width: 100%;
+  height: 2px;
+  background: currentColor;
+  border-radius: 1px;
+  transition:
+    transform var(--bp-duration-fast) var(--bp-easing-ease-out),
+    opacity var(--bp-duration-fast) var(--bp-easing-ease-out);
+}
+
+.burgerOpen .burgerLine:nth-child(1) {
+  transform: translateY(6px) rotate(45deg);
+}
+
+.burgerOpen .burgerLine:nth-child(2) {
+  opacity: 0;
+}
+
+.burgerOpen .burgerLine:nth-child(3) {
+  transform: translateY(-6px) rotate(-45deg);
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   MOBILE DRAWER
+   ═══════════════════════════════════════════════════════════════════ */
+
+.drawerLayer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--bp-z-index-modal, 1000);
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.drawerLayerOpen {
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  transition: opacity var(--bp-duration-base, 200ms) var(--bp-easing-ease-out);
+}
+
+.drawerLayerOpen .backdrop {
+  opacity: 1;
+}
+
+.drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(360px, 88vw);
+  background: var(--bp-color-surface-default);
+  color: var(--bp-color-text-primary);
+  display: flex;
+  flex-direction: column;
+  transform: translateX(100%);
+  transition: transform var(--bp-duration-base, 200ms)
+    var(--bp-easing-ease-out);
+  box-shadow: -4px 0 24px rgba(0, 0, 0, 0.12);
+  overflow-y: auto;
+}
+
+.drawerLayerOpen .drawer {
+  transform: translateX(0);
+}
+
+.drawerHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--bp-space-4) var(--bp-space-5);
+  border-bottom: 1px solid var(--bp-color-border-subtle);
+}
+
+.drawerWordmark {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  color: var(--bp-color-text-primary);
+}
+
+.drawerClose {
+  background: none;
+  border: 0;
+  padding: var(--bp-space-2);
+  color: var(--bp-color-text-primary);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.drawerUser {
+  display: flex;
+  align-items: center;
+  gap: var(--bp-space-3);
+  padding: var(--bp-space-4) var(--bp-space-5);
+  border-bottom: 1px solid var(--bp-color-border-subtle);
+}
+
+.drawerUserAvatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--bp-color-interactive-primary-bg);
+  color: var(--bp-color-interactive-primary-fg);
+  font-weight: var(--bp-font-weight-semibold);
+  font-size: var(--bp-font-size-base);
+  flex-shrink: 0;
+}
+
+.drawerUserText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.drawerUserName {
+  font-weight: var(--bp-font-weight-semibold);
+  color: var(--bp-color-text-primary);
+}
+
+.drawerUserEmail {
+  font-size: var(--bp-font-size-sm);
+  color: var(--bp-color-text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drawerNav {
+  display: flex;
+  flex-direction: column;
+  padding: var(--bp-space-2) 0;
+}
+
+.drawerLink {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: var(--bp-space-4) var(--bp-space-5);
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: var(--bp-font-size-base);
+  color: var(--bp-color-text-primary);
+  text-decoration: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.drawerLink:hover {
+  background: var(--bp-color-surface-subtle, rgba(0, 0, 0, 0.04));
+  text-decoration: none;
+  color: var(--bp-color-text-primary);
+}
+
+.drawerChevron {
+  flex-shrink: 0;
+  color: var(--bp-color-text-tertiary);
+}
+
+.drawerCta {
+  margin: var(--bp-space-4) var(--bp-space-5);
+  padding: var(--bp-space-3) var(--bp-space-4);
+  background: var(--bp-color-interactive-primary-bg);
+  color: var(--bp-color-interactive-primary-fg);
+  border: 1px solid var(--bp-color-interactive-primary-bg);
+  border-radius: var(--bp-radius-lg);
+  font: inherit;
+  font-size: var(--bp-font-size-base);
+  font-weight: var(--bp-font-weight-semibold);
+  cursor: pointer;
+  transition: background-color var(--bp-duration-fast) var(--bp-easing-ease-out);
+}
+
+.drawerCta:hover {
+  background: var(--bp-color-interactive-primary-bg-hover);
+  border-color: var(--bp-color-interactive-primary-bg-hover);
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   RESPONSIVE
+   ═══════════════════════════════════════════════════════════════════ */
+
+@media (max-width: 900px) {
+  .locationSegment {
+    display: none;
+  }
+
+  .searchDivider {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .utilityInner {
+    height: 56px;
+    gap: var(--bp-space-3);
+  }
+
+  .utilityLeft,
+  .desktopAccount {
+    display: none;
+  }
+
+  .utilityRight > a.utilityLink {
+    display: none;
+  }
+
+  .mobileWordmark {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+    color: var(--bp-color-text-inverse);
+    --logo-primary: #ffffff;
+    --logo-ink: #ffffff;
+  }
+
+  .mobileWordmark:hover {
+    color: var(--bp-color-text-inverse);
+    text-decoration: none;
+  }
+
+  .mobileCartIcon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    width: 40px;
+    height: 40px;
+    color: var(--bp-color-text-inverse);
+    text-decoration: none;
+  }
+
+  .mobileCartIcon:hover {
+    color: var(--bp-color-text-inverse);
+    text-decoration: none;
+  }
+
+  .mobileCartBadge {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 8px;
+    background: var(--bp-color-text-inverse);
+    color: var(--bp-color-interactive-primary-bg);
+    font-size: 10px;
+    font-weight: var(--bp-font-weight-bold);
+    line-height: 16px;
+    text-align: center;
+  }
+
+  .mobileBurger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--bp-color-text-inverse);
+    cursor: pointer;
+  }
+
+  .mainInner {
+    grid-template-columns: 1fr;
+    height: auto;
+    padding-block: var(--bp-space-3);
+    gap: var(--bp-space-3);
+  }
+
+  .wordmark,
+  .startNow {
+    display: none;
+  }
+
+  .searchCluster {
+    height: 44px;
+  }
+}
+
+@media (max-width: 400px) {
+  .utilityInner {
+    height: 52px;
+  }
+}

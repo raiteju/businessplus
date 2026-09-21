@@ -1,0 +1,668 @@
+businessplus/
+│
+├── package.json                              # npm workspaces root, unified scripts
+├── package-lock.json
+├── tsconfig.base.json                        # Shared TS compiler options (strict, paths)
+├── .env.example                              # Every env var, documented
+├── .gitignore
+├── .editorconfig
+├── .prettierrc
+├── .eslintrc.cjs
+├── README.md                                 # Bootstrap in <5 commands
+├── turbo.json                                # Turborepo pipeline (optional but recommended)
+│
+├── .github/
+│   └── workflows/
+│       ├── ci.yml                            # typecheck → lint → test → build
+│       ├── deploy-api.yml
+│       ├── deploy-worker.yml
+│       └── deploy-web.yml
+│
+├── docs/
+│   ├── ARCHITECTURE.md                       # This document, expanded
+│   ├── PHASES.md                             # Phase-by-phase execution plan
+│   ├── API.md                                # Auto-generated OpenAPI reference
+│   ├── SCALING.md                            # Free-tier → premium migration triggers
+│   ├── MODERATION.md                         # Anti-bypass pipeline rules
+│   ├── MATCHING.md                           # 3-Match algorithm + scoring formula
+│   └── ROLLOUT.md                            # platformMode lifecycle (launch → monetized)
+│
+├── scripts/
+│   ├── seed.ts                               # Seed cities, countries, categories, admin user
+│   ├── seed-countries-cities.ts              # UAE, Nepal, USA + default city
+│   ├── seed-catalog.ts                       # Sample services per category
+│   └── generate-openapi.ts                   # Zod → OpenAPI 3.1
+│
+│
+├── packages/                                 # ─── SHARED LIBRARIES ───
+│   │
+│   ├── shared-types/                         # Zero-runtime TS contracts
+│   │   ├── package.json
+│   │   ├── tsconfig.json
+│   │   └── src/
+│   │       ├── api.ts                        # ApiResponse<T>, Paginated<T>, ApiError shape
+│   │       ├── auth.ts                       # UserRole, JwtPayload, TokenPair, OAuthProvider
+│   │       ├── geo.ts                        # Country, City, GeoContext, Address
+│   │       ├── currency.ts                   # CurrencyCode enum, Money type (minor units)
+│   │       ├── catalog.ts                    # Category, Service, ServiceArea, Banner, FormSchema
+│   │       ├── cart.ts                       # Cart, CartItem, CartGroup
+│   │       ├── quote-request.ts              # QuoteRequest, QuoteRequestItem, JobReference
+│   │       ├── quotation.ts                  # Quotation, QuotationStatus, ProviderSnapshot
+│   │       ├── review.ts                     # Review, ReviewComment, RatingSummary
+│   │       ├── payment.ts                    # Order, PaymentTransaction, WebhookEvent
+│   │       ├── subscription.ts               # SubscriptionTier, Subscription, CreditWallet
+│   │       ├── notification.ts               # Notification, DeviceToken, NotificationChannel
+│   │       ├── moderation.ts                 # ModerationFinding, ModerationAction, ModerationLog
+│   │       ├── matching.ts                   # LeadAssignment, LeadState, LeadEvent
+│   │       ├── platform-config.ts            # PlatformConfig, PlatformMode enum
+│   │       ├── events.ts                     # Typed event taxonomy (EventMap)
+│   │       ├── queues.ts                     # QueueName enum, JobPayloadMap
+│   │       └── index.ts                      # Barrel export
+│   │
+│   ├── shared-config/                        # Runtime constants (no secrets)
+│   │   ├── package.json
+│   │   ├── tsconfig.json
+│   │   └── src/
+│   │       ├── matching-weights.ts           # w1..w5, EXPERIENCE_CAP, CANDIDATE_POOL_SIZE
+│   │       ├── tier-limits.ts                # LIMITED_QUOTA=3, cost per quotation
+│   │       ├── moderation-patterns.ts        # Regex fixtures + homoglyph map
+│   │       ├── pagination.ts                 # DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE
+│   │       ├── currency-config.ts            # Per-country currency defaults
+│   │       ├── platform-modes.ts             # Mode → flag combination map
+│   │       ├── constants.ts                  # Ref prefix "REF-JB", JWT TTLs, cookie names
+│   │       └── index.ts
+│   │
+│   └── ui-tokens/                            # Single source of truth for brand
+│       ├── package.json
+│       ├── tsconfig.json
+│       └── src/
+│           ├── tokens.ts                     # Colors, spacing, radii, shadows, typography
+│           ├── web.css.ts                    # Emits CSS custom properties
+│           ├── native.ts                     # RN StyleSheet-compatible values
+│           └── index.ts
+│
+│
+├── apps/
+│   │
+│   ├── api/                                  # ─── EXPRESS API (Vercel Functions) ───
+│   │   ├── package.json
+│   │   ├── tsconfig.json
+│   │   ├── vercel.json                       # Serverless config, rewrites, regions
+│   │   ├── api/
+│   │   │   └── index.ts                      # Vercel function entrypoint → app.ts
+│   │   └── src/
+│   │       ├── app.ts                        # Express app, middleware order
+│   │       ├── server.ts                     # Local dev http listener
+│   │       │
+│   │       ├── config/
+│   │       │   ├── env.ts                    # Zod-validated process.env
+│   │       │   ├── database.ts               # Mongoose connect with global cache
+│   │       │   ├── redis.ts                  # Upstash Redis client
+│   │       │   └── cloudinary.ts             # Cloudinary SDK init
+│   │       │
+│   │       ├── shared/                       # ── Cross-cutting infrastructure ──
+│   │       │   ├── core/
+│   │       │   │   ├── ApiError.ts
+│   │       │   │   ├── ApiResponse.ts        # ok(), created(), fail() helpers
+│   │       │   │   └── asyncHandler.ts
+│   │       │   ├── middleware/
+│   │       │   │   ├── errorHandler.ts       # Final error middleware
+│   │       │   │   ├── notFound.ts
+│   │       │   │   ├── requestContext.ts     # requestId + AsyncLocalStorage
+│   │       │   │   ├── authenticate.ts       # JWT bearer
+│   │       │   │   ├── authorize.ts          # Role guard factory
+│   │       │   │   ├── requireTier.ts        # Tier gate factory
+│   │       │   │   ├── validate.ts           # Zod body/query/params
+│   │       │   │   ├── idempotency.ts        # Idempotency-Key middleware
+│   │       │   │   ├── rateLimit.ts          # Upstash-backed
+│   │       │   │   ├── geoContext.ts         # Vercel headers → req.geo
+│   │       │   │   └── moderateContent.ts    # Content scanning factory
+│   │       │   ├── models/                   # ── All Mongoose schemas ──
+│   │       │   │   ├── User.model.ts
+│   │       │   │   ├── RefreshToken.model.ts
+│   │       │   │   ├── Country.model.ts
+│   │       │   │   ├── City.model.ts
+│   │       │   │   ├── Address.model.ts
+│   │       │   │   ├── Category.model.ts
+│   │       │   │   ├── Service.model.ts
+│   │       │   │   ├── ServiceArea.model.ts
+│   │       │   │   ├── Banner.model.ts
+│   │       │   │   ├── Cart.model.ts
+│   │       │   │   ├── QuoteRequest.model.ts
+│   │       │   │   ├── Counter.model.ts      # Atomic REF-JB sequence
+│   │       │   │   ├── LeadAssignment.model.ts
+│   │       │   │   ├── LeadEvent.model.ts    # Lead lifecycle audit trail
+│   │       │   │   ├── Quotation.model.ts
+│   │       │   │   ├── Review.model.ts
+│   │       │   │   ├── ReviewComment.model.ts
+│   │       │   │   ├── ProviderProfile.model.ts
+│   │       │   │   ├── Subscription.model.ts
+│   │       │   │   ├── CreditWallet.model.ts
+│   │       │   │   ├── CreditLedger.model.ts
+│   │       │   │   ├── Order.model.ts
+│   │       │   │   ├── PaymentTransaction.model.ts
+│   │       │   │   ├── Notification.model.ts
+│   │       │   │   ├── DeviceToken.model.ts
+│   │       │   │   ├── ModerationLog.model.ts
+│   │       │   │   ├── PlatformConfig.model.ts   # Singleton + platformMode
+│   │       │   │   ├── AdminAuditLog.model.ts
+│   │       │   │   └── index.ts
+│   │       │   ├── repositories/             # ── Data access layer ──
+│   │       │   │   ├── base.repository.ts    # Generic CRUD + pagination
+│   │       │   │   ├── user.repository.ts
+│   │       │   │   ├── city.repository.ts
+│   │       │   │   ├── service.repository.ts
+│   │       │   │   ├── lead.repository.ts
+│   │       │   │   ├── quotation.repository.ts
+│   │       │   │   └── index.ts
+│   │       │   ├── services/                 # ── Cross-cutting services ──
+│   │       │   │   ├── cache.service.ts      # Redis wrapper with withCache()
+│   │       │   │   ├── platformConfig.service.ts   # Cached + invalidated
+│   │       │   │   ├── idempotency.service.ts
+│   │       │   │   ├── media.service.ts      # MediaService interface
+│   │       │   │   ├── cloudinary.provider.ts# Cloudinary impl
+│   │       │   │   ├── mailer.service.ts
+│   │       │   │   ├── reference.service.ts  # Atomic REF-JB counter
+│   │       │   │   ├── masking.service.ts    # Tier-aware PII masking
+│   │       │   │   └── index.ts
+│   │       │   ├── events/
+│   │       │   │   ├── eventBus.ts           # Typed emitter (BullMQ producer)
+│   │       │   │   └── index.ts
+│   │       │   ├── queues/                   # ── BullMQ producers ──
+│   │       │   │   ├── connection.ts         # Upstash Redis-backed
+│   │       │   │   ├── matching.queue.ts
+│   │       │   │   ├── notification.queue.ts
+│   │       │   │   ├── ocr.queue.ts
+│   │       │   │   ├── payment.queue.ts
+│   │       │   │   ├── rating.queue.ts
+│   │       │   │   └── index.ts
+│   │       │   ├── utils/
+│   │       │   │   ├── logger.ts             # pino
+│   │       │   │   ├── pagination.ts
+│   │       │   │   ├── crypto.ts             # hashing, random tokens
+│   │       │   │   ├── money.ts              # Integer minor unit helpers
+│   │       │   │   └── index.ts
+│   │       │   └── types/
+│   │       │       └── express.d.ts          # Request augmentation
+│   │       │
+│   │       ├── modules/                      # ── Feature slices ──
+│   │       │   │
+│   │       │   ├── auth/
+│   │       │   │   ├── auth.controller.ts
+│   │       │   │   ├── auth.routes.ts
+│   │       │   │   ├── auth.validator.ts
+│   │       │   │   ├── services/
+│   │       │   │   │   ├── auth.service.ts
+│   │       │   │   │   ├── token.service.ts
+│   │       │   │   │   ├── password.service.ts
+│   │       │   │   │   └── google-oauth.service.ts
+│   │       │   │   └── index.ts
+│   │       │   │
+│   │       │   ├── geo/
+│   │       │   │   ├── geo.controller.ts
+│   │       │   │   ├── geo.routes.ts
+│   │       │   │   ├── address.controller.ts
+│   │       │   │   ├── address.routes.ts
+│   │       │   │   ├── geo.validator.ts
+│   │       │   │   ├── services/
+│   │       │   │   │   ├── geo-resolver.service.ts
+│   │       │   │   │   └── address.service.ts
+│   │       │   │   └── index.ts
+│   │       │   │
+│   │       │   ├── catalog/
+│   │       │   │   ├── category.controller.ts
+│   │       │   │   ├── service.controller.ts
+│   │       │   │   ├── banner.controller.ts
+│   │       │   │   ├── catalog.routes.ts
+│   │       │   │   ├── catalog.validator.ts
+│   │       │   │   ├── services/
+│   │       │   │   │   ├── category.service.ts
+│   │       │   │   │   ├── service.service.ts
+│   │       │   │   │   ├── banner.service.ts
+│   │       │   │   │   └── related-services.service.ts
+│   │       │   │   └── index.ts
+│   │       │   │
+│   │       │   ├── cart/
+│   │       │   │   ├── cart.controller.ts
+│   │       │   │   ├── cart.routes.ts
+│   │       │   │   ├── cart.validator.ts
+│   │       │   │   ├── services/cart.service.ts
+│   │       │   │   └── index.ts
+│   │       │   │
+│   │       │   ├── quote-request/
+│   │       │   │   ├── quote-request.controller.ts
+│   │       │   │   ├── quote-request.routes.ts
+│   │       │   │   ├── quote-request.validator.ts
+│   │       │   │   ├── services/
+│   │       │   │   │   ├── quote-request.service.ts
+│   │       │   │   │   └── reference-generator.service.ts
+│   │       │   │   └── index.ts
+│   │       │   │
+│   │       │   ├── quotation/
+│   │       │   │   ├── quotation.controller.ts
+│   │       │   │   ├── provider-lead.controller.ts
+│   │       │   │   ├── quotation.routes.ts
+│   │       │   │   ├── provider-lead.routes.ts
+│   │       │   │   ├── quotation.validator.ts
+│   │       │   │   ├── services/
+│   │       │   │   │   ├── quotation.service.ts
+│   │       │   │   │   ├── quotation-gate.service.ts   # Tier→quota→credit→moderation chain
+│   │       │   │   │   └── lead-access.service.ts      # Masked vs full lead data
+│   │       │   │   └── index.ts
+│   │       │   │
+│   │       │   ├── moderation/
+│   │       │   │   ├── moderation.routes.ts
+│   │       │   │   ├── moderation.validator.ts
+│   │       │   │   ├── pipeline/
+│   │       │   │   │   ├── normalizer.ts
+│   │       │   │   │   ├── text-scanner.ts
+│   │       │   │   │   ├── redactor.ts
+│   │       │   │   │   └── ocr-scanner.ts       # OcrProvider interface impl
+│   │       │   │   ├── providers/
+│   │       │   │   │   ├── ocr-provider.interface.ts
+│   │       │   │   │   ├── ocr-space.provider.ts
+│   │       │   │   │   └── tesseract.provider.ts
+│   │       │   │   ├── services/moderation.service.ts
+│   │       │   │   └── index.ts
+│   │       │   │
+│   │       │   ├── matching/                     # Producer-only on API side
+│   │       │   │   ├── matching.routes.ts        # Admin-only inspection
+│   │       │   │   ├── services/
+│   │       │   │   │   └── distribution-enqueue.service.ts
+│   │       │   │   └── index.ts
+│   │       │   │
+│   │       │   ├── subscription/
+│   │       │   │   ├── subscription.controller.ts
+│   │       │   │   ├── subscription.routes.ts
+│   │       │   │   ├── subscription.validator.ts
+│   │       │   │   ├── services/
+│   │       │   │   │   ├── subscription.service.ts
+│   │       │   │   │   ├── entitlement.service.ts
+│   │       │   │   │   └── credit.service.ts
+│   │       │   │   └── index.ts
+│   │       │   │
+│   │       │   ├── review/
+│   │       │   │   ├── review.controller.ts
+│   │       │   │   ├── review.routes.ts
+│   │       │   │   ├── review.validator.ts
+│   │       │   │   ├── services/
+│   │       │   │   │   ├── review.service.ts
+│   │       │   │   │   └── rating.service.ts
+│   │       │   │   └── index.ts
+│   │       │   │
+│   │       │   ├── payment/
+│   │       │   │   ├── payment.controller.ts
+│   │       │   │   ├── webhook.controller.ts     # Raw body, verifies signature
+│   │       │   │   ├── payment.routes.ts
+│   │       │   │   ├── payment.validator.ts
+│   │       │   │   ├── providers/
+│   │       │   │   │   ├── paypal.client.ts
+│   │       │   │   │   ├── paypal-orders.service.ts
+│   │       │   │   │   ├── paypal-subscriptions.service.ts
+│   │       │   │   │   └── paypal-webhook.verify.ts
+│   │       │   │   ├── services/payment.service.ts
+│   │       │   │   └── index.ts
+│   │       │   │
+│   │       │   ├── notification/
+│   │       │   │   ├── notification.controller.ts
+│   │       │   │   ├── notification.routes.ts
+│   │       │   │   ├── notification.validator.ts
+│   │       │   │   ├── services/notification-query.service.ts
+│   │       │   │   └── index.ts
+│   │       │   │
+│   │       │   └── admin/
+│   │       │       ├── users.controller.ts
+│   │       │       ├── providers.controller.ts
+│   │       │       ├── catalog.controller.ts
+│   │       │       ├── cities.controller.ts
+│   │       │       ├── moderation.controller.ts
+│   │       │       ├── platform-config.controller.ts   # platformMode dropdown
+│   │       │       ├── analytics.controller.ts          # Dashboard KPIs
+│   │       │       ├── admin.routes.ts
+│   │       │       ├── admin.validator.ts
+│   │       │       ├── services/
+│   │       │       │   ├── admin-analytics.service.ts
+│   │       │       │   ├── admin-moderation.service.ts
+│   │       │       │   └── admin-audit.service.ts
+│   │       │       └── index.ts
+│   │       │
+│   │       └── routes/
+│   │           └── index.ts                  # v1 router mounting every module
+│   │
+│   │
+│   ├── worker/                               # ─── BACKGROUND WORKER ───
+│   │   ├── package.json                      # Deploy to Railway/Render free tier
+│   │   ├── tsconfig.json
+│   │   ├── Dockerfile                        # For future VPS/container deploy
+│   │   └── src/
+│   │       ├── index.ts                      # Bootstrap all workers
+│   │       ├── config/
+│   │       │   ├── env.ts
+│   │       │   ├── database.ts
+│   │       │   └── redis.ts
+│   │       ├── queues/                       # Consumer-side definitions
+│   │       │   ├── matching.queue.ts
+│   │       │   ├── notification.queue.ts
+│   │       │   ├── ocr.queue.ts
+│   │       │   ├── payment.queue.ts
+│   │       │   ├── rating.queue.ts
+│   │       │   └── index.ts
+│   │       ├── workers/                      # ── Processors ──
+│   │       │   ├── matching.worker.ts        # Runs 3-Match algorithm
+│   │       │   ├── notification.worker.ts    # Email + push + in-app
+│   │       │   ├── ocr.worker.ts             # OCR.space scan of attachments
+│   │       │   ├── payment.worker.ts         # Webhook fan-out, reconciliations
+│   │       │   └── rating.worker.ts          # Provider avgRating recompute
+│   │       ├── jobs/                         # ── Scheduled (cron) ──
+│   │       │   ├── lead-expiry.job.ts
+│   │       │   ├── subscription-expiry.job.ts
+│   │       │   ├── payment-reconcile.job.ts
+│   │       │   └── lead-digest.job.ts
+│   │       ├── services/                     # Worker-local business logic
+│   │       │   ├── matching-engine.service.ts    # The scoring algorithm
+│   │       │   ├── candidate-retrieval.service.ts# 2dsphere $near query
+│   │       │   ├── dispatch.service.ts           # Fan-out notifications
+│   │       │   └── rating-recompute.service.ts
+│   │       ├── notifications/
+│   │       │   ├── templates/
+│   │       │   │   ├── lead-assigned.template.ts
+│   │       │   │   ├── quotation-submitted.template.ts
+│   │       │   │   ├── quotation-accepted.template.ts
+│   │       │   │   └── subscription-expiring.template.ts
+│   │       │   ├── channels/
+│   │       │   │   ├── email.channel.ts
+│   │       │   │   ├── inapp.channel.ts
+│   │       │   │   └── push.channel.ts
+│   │       │   └── dispatcher.ts
+│   │       └── utils/logger.ts
+│   │
+│   │
+│   ├── web/                                  # ─── NEXT.JS (App Router) ───
+│   │   ├── package.json
+│   │   ├── tsconfig.json
+│   │   ├── next.config.mjs
+│   │   ├── vercel.json
+│   │   ├── public/
+│   │   │   ├── favicon.ico
+│   │   │   ├── logo.svg
+│   │   │   ├── og-image.png
+│   │   │   └── robots.txt
+│   │   └── src/
+│   │       ├── middleware.ts                 # Vercel geo headers → cookies/headers
+│   │       │
+│   │       ├── app/
+│   │       │   ├── layout.tsx                # RootLayout, fonts, GeoProvider
+│   │       │   ├── page.tsx                  # Homepage
+│   │       │   ├── globals.css
+│   │       │   ├── sitemap.ts                # Dynamic per-city sitemap
+│   │       │   ├── robots.ts
+│   │       │   │
+│   │       │   ├── (marketing)/
+│   │       │   │   ├── how-it-works/page.tsx
+│   │       │   │   ├── blog/page.tsx
+│   │       │   │   ├── blog/[slug]/page.tsx
+│   │       │   │   ├── partnership/page.tsx
+│   │       │   │   ├── about/page.tsx
+│   │       │   │   ├── terms/page.tsx
+│   │       │   │   └── privacy/page.tsx
+│   │       │   │
+│   │       │   ├── (auth)/
+│   │       │   │   ├── login/page.tsx
+│   │       │   │   ├── register/page.tsx
+│   │       │   │   ├── forgot-password/page.tsx
+│   │       │   │   ├── reset-password/page.tsx
+│   │       │   │   └── oauth/google/callback/page.tsx
+│   │       │   │
+│   │       │   ├── (customer)/
+│   │       │   │   ├── services/[slug]/page.tsx         # Service Details + dynamic form
+│   │       │   │   ├── categories/[slug]/page.tsx
+│   │       │   │   ├── quote-cart/page.tsx
+│   │       │   │   ├── select-location/page.tsx
+│   │       │   │   ├── add-location/page.tsx
+│   │       │   │   ├── job-posted/page.tsx
+│   │       │   │   ├── dashboard/
+│   │       │   │   │   ├── layout.tsx                   # Tabs: My Jobs | Reviews | Saved
+│   │       │   │   │   ├── page.tsx                     # Stats + jobs + quotations
+│   │       │   │   │   ├── jobs/[ref]/page.tsx
+│   │       │   │   │   ├── reviews/page.tsx
+│   │       │   │   │   └── saved-locations/page.tsx
+│   │       │   │   └── checkout/
+│   │       │   │       ├── page.tsx
+│   │       │   │       └── success/page.tsx
+│   │       │   │
+│   │       │   ├── (provider)/
+│   │       │   │   ├── onboarding/page.tsx
+│   │       │   │   ├── leads/page.tsx                   # Tier-aware masking
+│   │       │   │   ├── leads/[ref]/page.tsx
+│   │       │   │   ├── quotations/page.tsx
+│   │       │   │   ├── reviews/page.tsx
+│   │       │   │   ├── subscription/page.tsx
+│   │       │   │   └── profile/page.tsx
+│   │       │   │
+│   │       │   ├── (admin)/
+│   │       │   │   ├── dashboard/page.tsx
+│   │       │   │   ├── users/page.tsx
+│   │       │   │   ├── providers/page.tsx
+│   │       │   │   ├── catalog/page.tsx
+│   │       │   │   ├── cities/page.tsx
+│   │       │   │   ├── banners/page.tsx
+│   │       │   │   ├── moderation/page.tsx
+│   │       │   │   ├── platform-config/page.tsx        # platformMode dropdown
+│   │       │   │   └── analytics/page.tsx
+│   │       │   │
+│   │       │   └── api/                                # Only for cookie exchange
+│   │       │       └── auth/session/route.ts
+│   │       │
+│   │       ├── components/
+│   │       │   ├── layout/
+│   │       │   │   ├── Header.tsx
+│   │       │   │   ├── Footer.tsx
+│   │       │   │   ├── CitySwitcher.tsx
+│   │       │   │   ├── SearchBar.tsx
+│   │       │   │   └── MobileNav.tsx
+│   │       │   ├── ui/
+│   │       │   │   ├── Button.tsx
+│   │       │   │   ├── Input.tsx
+│   │       │   │   ├── Select.tsx
+│   │       │   │   ├── Textarea.tsx
+│   │       │   │   ├── Checkbox.tsx
+│   │       │   │   ├── Modal.tsx
+│   │       │   │   ├── Card.tsx
+│   │       │   │   ├── Badge.tsx
+│   │       │   │   ├── Stars.tsx
+│   │       │   │   ├── Toast.tsx
+│   │       │   │   ├── Skeleton.tsx
+│   │       │   │   ├── AdSlot.tsx
+│   │       │   │   └── FileUpload.tsx
+│   │       │   ├── catalog/
+│   │       │   │   ├── CategoryRow.tsx
+│   │       │   │   ├── ServiceCard.tsx
+│   │       │   │   └── RelatedServices.tsx
+│   │       │   ├── quote/
+│   │       │   │   ├── CartGroup.tsx
+│   │       │   │   ├── CartItem.tsx
+│   │       │   │   ├── ServiceFormRenderer.tsx         # Renders Service.formSchema
+│   │       │   │   └── LocationSelector.tsx
+│   │       │   ├── dashboard/
+│   │       │   │   ├── StatCard.tsx
+│   │       │   │   ├── JobRow.tsx
+│   │       │   │   ├── QuotationRow.tsx
+│   │       │   │   ├── QuotationModal.tsx
+│   │       │   │   ├── ReviewRow.tsx
+│   │       │   │   └── ReviewModal.tsx
+│   │       │   ├── provider/
+│   │       │   │   ├── LeadCard.tsx                    # Masked/full per tier
+│   │       │   │   ├── QuotationForm.tsx
+│   │       │   │   └── TierBadge.tsx
+│   │       │   ├── admin/
+│   │       │   │   ├── PlatformModeSelector.tsx        # The toggle UI
+│   │       │   │   ├── KpiGrid.tsx
+│   │       │   │   └── ModerationDiff.tsx
+│   │       │   └── seo/
+│   │       │       ├── JsonLd.tsx
+│   │       │       └── MetaTags.tsx
+│   │       │
+│   │       ├── lib/
+│   │       │   ├── api-client.ts             # Typed fetch wrapper
+│   │       │   ├── generated-api.ts          # OpenAPI-generated types
+│   │       │   ├── server-fetch.ts
+│   │       │   ├── geo.ts                    # Client-side city resolution
+│   │       │   ├── format.ts                 # Money, dates, phone
+│   │       │   ├── validation.ts             # Re-exports Zod schemas
+│   │       │   └── analytics.ts              # PostHog/Segment wrapper
+│   │       │
+│   │       ├── hooks/
+│   │       │   ├── useGeo.ts
+│   │       │   ├── useCart.ts
+│   │       │   ├── useAuth.ts
+│   │       │   ├── useToast.ts
+│   │       │   └── usePlatformConfig.ts
+│   │       │
+│   │       ├── store/
+│   │       │   ├── cart.store.ts
+│   │       │   └── geo.store.ts
+│   │       │
+│   │       ├── providers/
+│   │       │   ├── AuthProvider.tsx
+│   │       │   ├── GeoProvider.tsx
+│   │       │   └── ToastProvider.tsx
+│   │       │
+│   │       ├── styles/
+│   │       │   ├── tokens.css                # Imported from @businessplus/ui-tokens
+│   │       │   ├── reset.css
+│   │       │   └── components/               # Colocated CSS per component group
+│   │       │       ├── layout.css
+│   │       │       ├── ui.css
+│   │       │       ├── catalog.css
+│   │       │       ├── dashboard.css
+│   │       │       └── admin.css
+│   │       │
+│   │       └── types/
+│   │           └── next-env.d.ts
+│   │
+│   │
+│   └── mobile/                               # ─── REACT NATIVE ───
+│       ├── package.json
+│       ├── tsconfig.json
+│       ├── app.json                          # Expo config
+│       ├── babel.config.js
+│       ├── metro.config.js
+│       ├── eas.json                          # EAS Build profiles
+│       ├── assets/
+│       │   ├── fonts/
+│       │   ├── images/
+│       │   └── icons/
+│       └── src/
+│           ├── App.tsx
+│           │
+│           ├── navigation/
+│           │   ├── RootNavigator.tsx
+│           │   ├── AuthStack.tsx
+│           │   ├── MainTabs.tsx              # Customer
+│           │   ├── ProviderTabs.tsx
+│           │   └── linking.ts                # Deep links for push notifications
+│           │
+│           ├── screens/
+│           │   ├── auth/
+│           │   │   ├── LoginScreen.tsx
+│           │   │   ├── RegisterScreen.tsx
+│           │   │   └── ForgotPasswordScreen.tsx
+│           │   ├── customer/
+│           │   │   ├── HomeScreen.tsx
+│           │   │   ├── CategoryScreen.tsx
+│           │   │   ├── ServiceDetailsScreen.tsx
+│           │   │   ├── QuoteCartScreen.tsx
+│           │   │   ├── SelectLocationScreen.tsx
+│           │   │   ├── AddLocationScreen.tsx
+│           │   │   ├── JobPostedScreen.tsx
+│           │   │   ├── DashboardScreen.tsx
+│           │   │   ├── JobDetailScreen.tsx
+│           │   │   ├── QuotationsScreen.tsx
+│           │   │   ├── ReviewsScreen.tsx
+│           │   │   └── ReviewDetailScreen.tsx
+│           │   └── provider/
+│           │       ├── LeadsScreen.tsx
+│           │       ├── LeadDetailScreen.tsx
+│           │       ├── QuotationFormScreen.tsx
+│           │       ├── MyQuotationsScreen.tsx
+│           │       └── SubscriptionScreen.tsx
+│           │
+│           ├── components/
+│           │   ├── layout/
+│           │   │   ├── ScreenWrapper.tsx
+│           │   │   ├── Header.tsx
+│           │   │   └── CityPicker.tsx
+│           │   ├── ui/                       # Mirrors web component contracts
+│           │   │   ├── Button.tsx
+│           │   │   ├── Input.tsx
+│           │   │   ├── Select.tsx
+│           │   │   ├── Card.tsx
+│           │   │   ├── Modal.tsx
+│           │   │   ├── Stars.tsx
+│           │   │   ├── Badge.tsx
+│           │   │   └── Toast.tsx
+│           │   ├── catalog/
+│           │   │   ├── ServiceCard.tsx
+│           │   │   └── CategoryRow.tsx
+│           │   ├── quote/
+│           │   │   ├── CartGroup.tsx
+│           │   │   ├── CartItem.tsx
+│           │   │   └── ServiceFormRenderer.tsx   # Shares formSchema contract with web
+│           │   └── provider/
+│           │       ├── LeadCard.tsx
+│           │       └── TierBadge.tsx
+│           │
+│           ├── api/
+│           │   ├── client.ts                 # Axios/fetch instance
+│           │   ├── interceptors.ts           # Auth refresh, error normalization
+│           │   └── endpoints/                # Thin wrappers over shared types
+│           │       ├── auth.api.ts
+│           │       ├── catalog.api.ts
+│           │       ├── quote.api.ts
+│           │       └── provider.api.ts
+│           │
+│           ├── store/
+│           │   ├── authSlice.ts
+│           │   ├── cartSlice.ts
+│           │   ├── geoSlice.ts
+│           │   └── index.ts
+│           │
+│           ├── hooks/
+│           │   ├── useAuth.ts
+│           │   ├── useGeo.ts
+│           │   ├── useCart.ts
+│           │   └── usePushNotifications.ts
+│           │
+│           ├── theme/
+│           │   ├── tokens.ts                 # Re-export from @businessplus/ui-tokens
+│           │   ├── darkMode.ts
+│           │   └── typography.ts
+│           │
+│           ├── utils/
+│           │   ├── storage.ts                # AsyncStorage wrapper
+│           │   ├── format.ts
+│           │   └── validation.ts             # Reuses shared Zod schemas
+│           │
+│           └── types/
+│               └── navigation.d.ts
+│
+│
+└── tests/                                    # ─── E2E + Integration ───
+    ├── e2e/
+    │   ├── playwright.config.ts
+    │   ├── fixtures/
+    │   ├── customer-journey.spec.ts          # Browse → cart → submit → view quotes
+    │   ├── provider-journey.spec.ts          # Receive lead → respond → win
+    │   └── admin-journey.spec.ts             # Approve provider, toggle platformMode
+    ├── api/
+    │   ├── jest.config.ts
+    │   ├── setup.ts                          # mongodb-memory-server, redis-mock
+    │   ├── auth.spec.ts
+    │   ├── moderation.spec.ts                # 40+ evasion fixtures
+    │   ├── matching.spec.ts                  # Deterministic scoring tests
+    │   ├── quotation-gate.spec.ts
+    │   └── platform-config.spec.ts           # Mode transitions
+    └── load/
+        └── k6/
+            ├── quote-submission.js
+            └── matching-latency.js

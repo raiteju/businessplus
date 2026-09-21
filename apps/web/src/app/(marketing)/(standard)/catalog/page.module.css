@@ -1,0 +1,134 @@
+/**
+ * @businessplus/web — catalog listing page styles
+ *
+ * Page-level layout for `/catalog`. Anything that belongs to a single
+ * card lives in `components/marketing/ServiceCard.module.css`. This
+ * file only holds the page wrapper, header, filter row, empty state,
+ * and grid.
+ *
+ * Values read through `var(--bp-*)` where the token exists; a small
+ * number of literal px values (padding, gap, max-width) are preserved
+ * verbatim from the pre-extraction inline styles so this refactor is
+ * a pure move — no visual change.
+ */
+
+/* ── Page wrapper ── */
+
+.root {
+  padding: 40px 16px 80px;
+}
+
+/* ── Header (heading + subheading) ── */
+
+.header {
+  margin-bottom: 32px;
+}
+
+.heading {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--bp-color-text-primary);
+}
+
+.subheading {
+  margin: 8px 0 0;
+  font-size: 15px;
+  color: var(--bp-color-text-tertiary);
+}
+
+/* ── Filter row ── */
+
+.filterForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 32px;
+}
+
+.filterSearch,
+.filterSelect {
+  padding: 10px 14px;
+  border: 1px solid var(--bp-color-border-default);
+  border-radius: 8px;
+  font-size: 15px;
+  font-family: inherit;
+  color: var(--bp-color-text-primary);
+  background: var(--bp-color-surface-default);
+}
+
+.filterSearch {
+  flex: 1 1 240px;
+  min-width: 200px;
+}
+
+.filterSelect {
+  /* `<select>` elements have a native appearance that varies by
+     browser; the default background is retained (white) and the
+     padding above keeps the visual height aligned with the search
+     input. */
+  background: var(--bp-color-surface-default);
+}
+
+.filterSubmit {
+  padding: 10px 22px;
+  border: none;
+  border-radius: 8px;
+  background: #111827;
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color var(--bp-duration-fast)
+    var(--bp-easing-ease-out);
+}
+
+.filterSubmit:hover {
+  background: #1f2937;
+}
+
+/* ── Empty state ── */
+
+.empty {
+  padding: 48px 24px;
+  text-align: center;
+  border: 1px dashed var(--bp-color-border-default);
+  border-radius: 12px;
+  color: var(--bp-color-text-tertiary);
+}
+
+.emptyTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--bp-color-text-primary);
+}
+
+.emptyHint {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--bp-color-text-tertiary);
+}
+
+/* ── Results grid ── */
+
+.grid {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 20px;
+}
+
+.gridItem {
+  /* The `<li>` wrapper exists for semantic list markup and the
+     `:key` on the map. It carries no styles of its own — the grid
+     and gap rules above drive layout. Keeping the class present
+     (rather than omitting it) makes future per-item adjustments
+     a one-line change. */
+  display: block;
+}

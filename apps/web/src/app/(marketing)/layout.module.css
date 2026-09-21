@@ -1,0 +1,50 @@
+/**
+ * @businessplus/web — marketing layout styles (component-scoped)
+ *
+ * Layout rules for the marketing route group's outer shell only.
+ *
+ * The `.shell` element is a flex column so `<main>` grows to fill the
+ * viewport on short pages; the footer pins to the bottom.
+ */
+
+.shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background: var(--bp-color-surface-canvas);
+}
+
+.main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.footer {
+  border-top: 1px solid var(--bp-color-border-subtle);
+  background: var(--bp-color-surface-default);
+  padding-block: var(--bp-space-8);
+  margin-top: var(--bp-space-16);
+}
+
+.footerInner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bp-space-2);
+  align-items: flex-start;
+  color: var(--bp-color-text-secondary);
+  font-size: var(--bp-font-size-sm);
+}
+
+.footerMeta {
+  color: var(--bp-color-text-tertiary);
+  font-size: var(--bp-font-size-xs);
+}
+
+@media (min-width: 640px) {
+  .footerInner {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+  }
+}

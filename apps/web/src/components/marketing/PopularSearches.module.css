@@ -1,0 +1,261 @@
+/**
+ * @businessplus/web — PopularSearches styles
+ *
+ * Layout and color rules for the "Popular Searches" pills row inside
+ * the homepage hero. Design tokens only — every value reads through
+ * `var(--bp-*)`, no hard-coded hex, no magic pixel counts.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * ROW LAYOUT — FLEX, LABEL · ARROWS · SCROLLABLE PILLS
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   The row is a single flex line:
+ *
+ *     [Popular Searches]  [←]  [pills strip — flex: 1]  [→]
+ *
+ *   The pills strip takes all remaining width (`flex: 1 1 auto`) and
+ *   is the only element that scrolls horizontally. The label and the
+ *   two arrows are `flex-shrink: 0` — they never compress.
+ *
+ *   `min-width: 0` on the scroll container is essential. Flex items
+ *   default to `min-width: auto`, which means the container would
+ *   refuse to shrink below its content width — the pills would push
+ *   the arrows off-screen instead of triggering a horizontal scroll.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * PILL — TWO CHILDREN, ONE VISUAL UNIT
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   The pill renders as a single rounded outline, but it contains two
+ *   focusable siblings:
+ *
+ *     <div class="pill">
+ *       <a class="pillLabel" href="…">Electrical</a>
+ *       <button class="pillClose" aria-label="Remove Electrical">×</button>
+ *     </div>
+ *
+ *   The `.pill` wrapper carries the border, background, and radius.
+ *   The `.pillLabel` is the main click target (a link to search
+ *   results). The `.pillClose` is a small button on the right.
+ *
+ *   This shape is invalid-HTML-free (no nested `<button>`) and gives
+ *   correct keyboard tab order: pill label → pill close → next pill
+ *   label → next pill close → …
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * ARROW DISABLED STATE
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   The `disabled` attribute on the arrow buttons flips them to a
+ *   reduced-opacity, non-interactive state. `cursor: not-allowed`
+ *   on hover signals "you can't click this" before the user tries.
+ *
+ *   Combined with the JS edge detection in the component (see its
+ *   file header), this makes the arrows honest: they are visually
+ *   enabled only when there is content in that direction to scroll to.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * SCROLLBAR — HIDDEN, ARROWS ARE THE AFFORDANCE
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   `scrollbar-width: none` (Firefox) and
+ *   `::-webkit-scrollbar { display: none }` (WebKit/Blink) hide the
+ *   native scrollbar. Two reasons:
+ *
+ *     1. The design mockup shows no scrollbar.
+ *     2. The arrows are the intended affordance — a visible native
+ *        scrollbar would compete with them and complicate the
+ *        horizontal layout.
+ *
+ *   Touch devices still swipe to scroll; nothing here disables that.
+ */
+
+/* ═════════════════════════════════════════════════════════════════════
+   Root row
+   ═════════════════════════════════════════════════════════════════════ */
+
+.root {
+  display: flex;
+  align-items: center;
+  gap: var(--bp-space-3);
+  margin-block-start: var(--bp-space-4);
+}
+
+.label {
+  font-size: var(--bp-font-size-sm);
+  font-weight: var(--bp-font-weight-semibold);
+  color: var(--bp-color-text-inverse);
+  flex-shrink: 0;
+  margin-inline-end: var(--bp-space-2);
+  white-space: nowrap;
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Arrows
+   ═════════════════════════════════════════════════════════════════════ */
+
+.arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--bp-radius-full);
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: var(--bp-color-text-inverse);
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+  transition:
+    border-color var(--bp-duration-fast) var(--bp-easing-ease-out),
+    background-color var(--bp-duration-fast) var(--bp-easing-ease-out),
+    opacity var(--bp-duration-fast) var(--bp-easing-ease-out);
+}
+
+.arrow:hover:not(:disabled) {
+  border-color: var(--bp-color-text-inverse);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.arrow:focus-visible {
+  outline: 2px solid var(--bp-color-text-inverse);
+  outline-offset: 2px;
+}
+
+.arrow:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Pills — scrollable strip
+   ═════════════════════════════════════════════════════════════════════ */
+
+.pills {
+  display: flex;
+  align-items: center;
+  gap: var(--bp-space-2);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  flex: 1 1 auto;
+  /* Essential for flex items that need to shrink — see "ROW LAYOUT"
+     in the file header. Without this, the arrows get pushed off
+     screen instead of the strip scrolling. */
+  min-width: 0;
+  /* Hide the native scrollbar. See "SCROLLBAR" in the file header. */
+  scrollbar-width: none;
+  /* Prevent text-selection drag from interfering with horizontal
+     scrolling on desktop (mouse-drag across pills). */
+  user-select: none;
+}
+
+.pills::-webkit-scrollbar {
+  display: none;
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Pill — one rounded container with two focusable children
+   ═════════════════════════════════════════════════════════════════════ */
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding-inline: var(--bp-space-4);
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: var(--bp-radius-md);
+  color: var(--bp-color-text-inverse);
+  font-size: var(--bp-font-size-sm);
+  font-weight: var(--bp-font-weight-medium);
+  white-space: nowrap;
+  scroll-snap-align: start;
+  flex-shrink: 0;
+  transition:
+    background-color var(--bp-duration-fast) var(--bp-easing-ease-out),
+    border-color var(--bp-duration-fast) var(--bp-easing-ease-out);
+}
+
+.pill:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: var(--bp-color-text-inverse);
+}
+
+.pill:focus-within {
+  border-color: var(--bp-color-text-inverse);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35);
+}
+
+/* ── Pill label (the search link) ── */
+
+.pillLabel {
+  display: inline-flex;
+  align-items: center;
+  color: inherit;
+  text-decoration: none;
+  font: inherit;
+  /* Let the label fill the pill so the entire pill body is clickable
+     for the search action. The close button sits after it in the
+     flex row. */
+  padding-block: 0;
+}
+
+.pillLabel:hover {
+  color: inherit;
+  text-decoration: none;
+}
+
+.pillLabel:focus-visible {
+  outline: none;
+}
+
+/* ── Pill close button ── */
+
+.pillClose {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* Effective touch target is 20x20 with the surrounding 8px of pill
+     padding counted as part of the hit region — close to the 24px
+     minimum recommended, and the pill's small size makes an explicit
+     24px box visually heavy. Bump to 24 if the design is revised to
+     larger pills. */
+  width: 20px;
+  height: 20px;
+  margin-inline-start: var(--bp-space-1);
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: var(--bp-radius-full);
+  color: inherit;
+  opacity: 0.7;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    opacity var(--bp-duration-fast) var(--bp-easing-ease-out),
+    background-color var(--bp-duration-fast) var(--bp-easing-ease-out);
+}
+
+.pillClose:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.pillClose:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--bp-color-text-inverse);
+  outline-offset: 2px;
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Reduced motion — no transition, behavior unchanged
+   ═════════════════════════════════════════════════════════════════════ */
+
+@media (prefers-reduced-motion: reduce) {
+  .arrow,
+  .pill,
+  .pillClose {
+    transition: none;
+  }
+}

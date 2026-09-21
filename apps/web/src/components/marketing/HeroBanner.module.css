@@ -1,0 +1,343 @@
+/**
+ * @businessplus/web — HeroBanner styles
+ *
+ * Layout and color rules for the homepage hero only. Design tokens,
+ * resets, and global element styles live in `globals.css`; this file
+ * only holds rules that belong to this specific component.
+ *
+ * Every value reads through `var(--bp-*)`. No hard-coded hex, no
+ * magic pixel counts.
+ *
+ * ═══════════════════════════════════════════════════════════════════
+ * NAV ROW MOVED TO HeroNav.module.css
+ * ═══════════════════════════════════════════════════════════════════
+ *
+ *   The hero's top nav row (wordmark + links + actions) is now a
+ *   separate Client Component: `./HeroNav.tsx` with its own CSS
+ *   module. That extraction was needed because the nav owns mobile
+ *   drawer state — the hero stays a Server Component and only the
+ *   nav is a Client island.
+ *
+ *   Every selector that used to style the nav row (`.navRow`,
+ *   `.navWordmark`, `.navLinks`, `.navLink`, `.navChevron`,
+ *   `.navActions`, `.navRegister`, `.navCart`) has been removed from
+ *   this file. They live in `HeroNav.module.css` under analogous
+ *   names.
+ */
+
+/* ═══════════════════════════════════════════════════════════════════
+   Root — the blue gradient background
+   ═══════════════════════════════════════════════════════════════════ */
+
+.root {
+  position: relative;
+  /* Gradient from brand blue to a slightly darker shade for depth.
+     Two stops only — the mockup shows no intermediate band. */
+  background: linear-gradient(
+    180deg,
+    var(--bp-color-interactive-primary-bg) 0%,
+    var(--bp-color-interactive-primary-bg-active) 100%
+  );
+  color: var(--bp-color-text-inverse);
+  padding-block-start: var(--bp-space-6);
+  /* The bottom padding creates room for the skyline and the signup
+     band to sit inside the gradient without crowding. */
+  padding-block-end: 0;
+  overflow: hidden;
+}
+
+.skyline {
+  /* Absolutely positioned to pin to the bottom of the hero's blue
+     area. The signup band renders BELOW this and its own background
+     cuts off the skyline visually — no clipping needed on this
+     element, only on the parent. */
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 200px;
+  color: var(--bp-color-text-inverse);
+  opacity: 0.12;
+  pointer-events: none;
+}
+
+.content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--bp-space-8);
+  padding-block-end: var(--bp-space-16);
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   Section 2 — headline
+   ═══════════════════════════════════════════════════════════════════ */
+
+.headlineWrap {
+  display: flex;
+  justify-content: center;
+  margin-block-start: var(--bp-space-8);
+}
+
+.headline {
+  font-size: var(--bp-font-size-3xl);
+  font-weight: var(--bp-font-weight-bold);
+  line-height: var(--bp-line-height-tight);
+  letter-spacing: var(--bp-letter-spacing-tight);
+  text-align: center;
+  max-width: 720px;
+  color: var(--bp-color-text-inverse);
+}
+
+@media (min-width: 768px) {
+  .headline {
+    font-size: var(--bp-font-size-4xl);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   Section 3 — search cluster
+   ═══════════════════════════════════════════════════════════════════ */
+
+.searchWrap {
+  display: flex;
+  justify-content: center;
+  margin-block-start: var(--bp-space-8);
+}
+
+.searchCluster {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  max-width: 880px;
+  height: 56px;
+  background: var(--bp-color-surface-default);
+  border: 1px solid var(--bp-color-border-default);
+  border-radius: var(--bp-radius-lg);
+  overflow: hidden;
+}
+
+.searchSegment,
+.locationSegment {
+  display: flex;
+  align-items: center;
+  gap: var(--bp-space-2);
+  padding-inline: var(--bp-space-5);
+  min-width: 0;
+}
+
+.searchSegment {
+  flex: 1 1 auto;
+}
+
+.locationSegment {
+  flex: 0 0 auto;
+  width: 240px;
+}
+
+.searchIcon,
+.locationIcon {
+  flex-shrink: 0;
+  color: var(--bp-color-text-tertiary);
+}
+
+.searchInput,
+.locationInput {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: var(--bp-font-size-base);
+  color: var(--bp-color-text-primary);
+}
+
+.searchInput::placeholder,
+.locationInput::placeholder {
+  color: var(--bp-color-text-tertiary);
+}
+
+.searchDivider {
+  width: 1px;
+  align-self: center;
+  height: 28px;
+  background: var(--bp-color-border-subtle);
+}
+
+.searchSubmit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: var(--bp-space-6);
+  background: var(--bp-color-interactive-primary-bg);
+  color: var(--bp-color-text-inverse);
+  font-size: var(--bp-font-size-base);
+  font-weight: var(--bp-font-weight-semibold);
+  border: 0;
+  border-radius: 0;
+  white-space: nowrap;
+  transition: background-color var(--bp-duration-fast) var(--bp-easing-ease-out);
+}
+
+.searchSubmit:hover {
+  background: var(--bp-color-interactive-primary-bg-hover);
+}
+
+@media (max-width: 768px) {
+  .searchCluster {
+    flex-direction: column;
+    height: auto;
+  }
+
+  .searchSegment,
+  .locationSegment {
+    width: 100%;
+    min-height: 48px;
+  }
+
+  .searchDivider {
+    display: none;
+  }
+
+  .searchSubmit {
+    min-height: 48px;
+    border-radius: 0 0 var(--bp-radius-lg) var(--bp-radius-lg);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   Section 4 — popular searches
+   ═══════════════════════════════════════════════════════════════════ */
+
+.popularRow {
+  display: flex;
+  align-items: center;
+  gap: var(--bp-space-3);
+  margin-block-start: var(--bp-space-4);
+}
+
+.popularLabel {
+  font-size: var(--bp-font-size-sm);
+  font-weight: var(--bp-font-weight-semibold);
+  color: var(--bp-color-text-inverse);
+  flex-shrink: 0;
+  margin-inline-end: var(--bp-space-2);
+}
+
+.popularArrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--bp-radius-full);
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: var(--bp-color-text-inverse);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color var(--bp-duration-fast) var(--bp-easing-ease-out);
+}
+
+.popularArrow:hover {
+  border-color: var(--bp-color-text-inverse);
+}
+
+.popularPills {
+  display: flex;
+  align-items: center;
+  gap: var(--bp-space-2);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  flex: 1 1 auto;
+  /* Hide the scrollbar. The scroll arrows are the visible affordance. */
+  scrollbar-width: none;
+}
+
+.popularPills::-webkit-scrollbar {
+  display: none;
+}
+
+.popularPill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bp-space-2);
+  height: 36px;
+  padding-inline: var(--bp-space-4);
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: var(--bp-radius-md);
+  color: var(--bp-color-text-inverse);
+  font-size: var(--bp-font-size-sm);
+  font-weight: var(--bp-font-weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+  scroll-snap-align: start;
+  transition:
+    background-color var(--bp-duration-fast) var(--bp-easing-ease-out),
+    border-color var(--bp-duration-fast) var(--bp-easing-ease-out);
+}
+
+.popularPill:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: var(--bp-color-text-inverse);
+}
+
+.popularPillClose {
+  opacity: 0.7;
+  flex-shrink: 0;
+}
+
+.popularPill:hover .popularPillClose {
+  opacity: 1;
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   Section 5 — signup band
+   ═══════════════════════════════════════════════════════════════════ */
+
+.signupBand {
+  /* Sits flush below the hero's blue area. The light blue background
+     forms the transition into the page body — see the mockup. */
+  position: relative;
+  z-index: 1;
+  background: var(--bp-color-primary-50, #eef4ff);
+  padding-block: var(--bp-space-5);
+}
+
+.signupInner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--bp-space-4);
+  flex-wrap: wrap;
+}
+
+.signupText {
+  font-size: var(--bp-font-size-base);
+  font-weight: var(--bp-font-weight-semibold);
+  color: var(--bp-color-interactive-primary-bg);
+}
+
+.signupCta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding-inline: var(--bp-space-5);
+  background: var(--bp-color-interactive-primary-bg);
+  color: var(--bp-color-text-inverse);
+  font-size: var(--bp-font-size-sm);
+  font-weight: var(--bp-font-weight-semibold);
+  border-radius: var(--bp-radius-md);
+  text-decoration: none;
+  transition: background-color var(--bp-duration-fast) var(--bp-easing-ease-out);
+}
+
+.signupCta:hover {
+  background: var(--bp-color-interactive-primary-bg-hover);
+  color: var(--bp-color-text-inverse);
+  text-decoration: none;
+}

@@ -1,0 +1,40 @@
+/**
+ * @businessplus/web — ServiceGrid styles
+ *
+ * Header only (title + browse-all link). Card, track, and dot styles
+ * live in `ServiceCarousel.module.css` — they belong to the Client
+ * Component that renders them.
+ */
+
+.root {
+  padding-block: var(--bp-space-12);
+}
+
+.header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--bp-space-4);
+  margin-block-end: var(--bp-space-6);
+}
+
+.title {
+  font-size: var(--bp-font-size-2xl);
+  font-weight: var(--bp-font-weight-bold);
+  color: var(--bp-color-text-primary);
+  letter-spacing: var(--bp-letter-spacing-tight);
+}
+
+.browseAll {
+  font-size: var(--bp-font-size-sm);
+  font-weight: var(--bp-font-weight-semibold);
+  color: var(--bp-color-interactive-primary-bg);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color var(--bp-duration-fast) var(--bp-easing-ease-out);
+}
+
+.browseAll:hover {
+  color: var(--bp-color-interactive-primary-bg-hover);
+  text-decoration: underline;
+}

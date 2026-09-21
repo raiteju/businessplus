@@ -1,0 +1,227 @@
+/**
+ * @businessplus/web — SiteFooter
+ *
+ * The multi-column footer at the bottom of every marketing page. Four
+ * link columns, a bottom bar with brand + copyright + social icons.
+ * Server Component — pure markup, no state.
+ */
+
+import { Logo } from '../brand/Logo';
+
+import styles from './SiteFooter.module.css';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Link groups
+// ─────────────────────────────────────────────────────────────────────────────
+
+interface FooterLink {
+  readonly label: string;
+  readonly href: string;
+}
+
+interface FooterColumn {
+  readonly title: string;
+  readonly links: readonly FooterLink[];
+}
+
+const COLUMNS: readonly FooterColumn[] = [
+  {
+    title: 'BusinessPlus',
+    links: [
+      { label: 'Advertise on BusinessPlus', href: '/advertise' },
+      { label: 'About', href: '/about' },
+      { label: 'Join Us', href: '/careers' },
+      { label: 'Member Benefits', href: '/benefits' },
+    ],
+  },
+  {
+    title: 'Legal Info',
+    links: [
+      { label: 'Terms of Use', href: '/legal/terms' },
+      { label: 'Privacy Policy', href: '/legal/privacy' },
+      { label: 'Posting Policy', href: '/legal/posting' },
+    ],
+  },
+  {
+    title: 'Support',
+    links: [
+      { label: 'Help Desk', href: '/support' },
+      { label: 'Contact', href: '/contact' },
+      { label: 'FAQ', href: '/faq' },
+    ],
+  },
+] as const;
+
+/**
+ * Contact block — the fourth column. Rendered separately from the
+ * link columns because it carries structured text (phone / address
+ * / email), not just links.
+ */
+const CONTACT = {
+  title: 'Contact',
+  callLabel: 'Call us 24/7',
+  phone: '+1 (800) 97 97 69',
+  phoneHref: 'tel:+1800979769',
+  addressLine1: '502 New Design Str',
+  addressLine2: 'Saskatchewan, Canada',
+  email: 'contact@businessplus.ca',
+  emailHref: 'mailto:contact@businessplus.ca',
+} as const;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Component
+// ─────────────────────────────────────────────────────────────────────────────
+
+export function SiteFooter() {
+  return (
+    <footer className={styles.root}>
+      <div className={`container ${styles.inner}`}>
+        {/* ── Top: link columns + contact block ── */}
+        <div className={styles.columns}>
+          {COLUMNS.map((column) => (
+            <div key={column.title} className={styles.column}>
+              <h3 className={styles.columnTitle}>{column.title}</h3>
+              <ul className={styles.columnLinks}>
+                {column.links.map((link) => (
+                  <li key={link.href}>
+                    <a href={link.href} className={styles.link}>
+                      {link.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+
+          <div className={styles.column}>
+            <h3 className={styles.columnTitle}>{CONTACT.title}</h3>
+            <ul className={styles.columnLinks}>
+              <li>
+                <span className={styles.contactLabel}>{CONTACT.callLabel}</span>
+                <br />
+                <a href={CONTACT.phoneHref} className={styles.contactStrong}>
+                  {CONTACT.phone}
+                </a>
+              </li>
+              <li className={styles.contactAddress}>
+                {CONTACT.addressLine1}
+                <br />
+                {CONTACT.addressLine2}
+              </li>
+              <li>
+                <a href={CONTACT.emailHref} className={styles.link}>
+                  {CONTACT.email}
+                </a>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        {/* ── Bottom: brand + copyright + social ── */}
+        <div className={styles.bottomBar}>
+          <a href="/" className={styles.brandLink} aria-label="BusinessPlus home">
+            <Logo height={28} />
+          </a>
+
+          <p className={styles.copyright}>
+            &copy; {new Date().getFullYear()} BusinessPlus. All rights reserved.
+          </p>
+
+          <ul className={styles.socials} aria-label="Follow BusinessPlus">
+            <li>
+              <a
+                href="https://facebook.com"
+                className={styles.socialIcon}
+                aria-label="Facebook"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <FacebookIcon />
+              </a>
+            </li>
+            <li>
+              <a
+                href="https://twitter.com"
+                className={styles.socialIcon}
+                aria-label="Twitter"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <TwitterIcon />
+              </a>
+            </li>
+            <li>
+              <a
+                href="https://linkedin.com"
+                className={styles.socialIcon}
+                aria-label="LinkedIn"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <LinkedInIcon />
+              </a>
+            </li>
+            <li>
+              <a
+                href="https://instagram.com"
+                className={styles.socialIcon}
+                aria-label="Instagram"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <InstagramIcon />
+              </a>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </footer>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Social icons (Lucide paths, MIT)
+// ─────────────────────────────────────────────────────────────────────────────
+
+function FacebookIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+      <path d="M22 12a10 10 0 1 0-11.56 9.88v-6.99H7.9V12h2.54V9.8c0-2.5 1.49-3.89 3.77-3.89 1.09 0 2.24.2 2.24.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56V12h2.78l-.44 2.89h-2.34v6.99A10 10 0 0 0 22 12z" />
+    </svg>
+  );
+}
+
+function TwitterIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+      <path d="M18.9 2H22l-7.6 8.6L23 22h-6.9l-5.4-7.1L4.4 22H1.2l8-9.2L1 2h7l4.9 6.5L18.9 2zm-1.1 18h1.7L7.3 3.8H5.5L17.8 20z" />
+    </svg>
+  );
+}
+
+function LinkedInIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+      <path d="M20.45 20.45h-3.56v-5.57c0-1.33-.03-3.05-1.86-3.05-1.86 0-2.15 1.45-2.15 2.95v5.67H9.32V9h3.42v1.56h.05c.48-.9 1.64-1.86 3.37-1.86 3.6 0 4.27 2.37 4.27 5.45v6.3zM5.34 7.43a2.06 2.06 0 1 1 0-4.13 2.06 2.06 0 0 1 0 4.13zm1.78 13.02H3.56V9h3.56v11.45zM22.22 0H1.77C.79 0 0 .77 0 1.72v20.56C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.72V1.72C24 .77 23.2 0 22.22 0z" />
+    </svg>
+  );
+}
+
+function InstagramIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="2" y="2" width="20" height="20" rx="5" />
+      <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+      <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
+    </svg>
+  );
+}

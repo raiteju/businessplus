@@ -1,0 +1,20 @@
+{
+  "name": "@businessplus/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "BusinessPlus mobile app — React Native + TypeScript via Expo. Consumes @businessplus/ui-tokens/native for design values.",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "clean": "node -e \"const fs=require('fs');['.expo','dist','.turbo','node_modules/.cache'].forEach(d=>fs.rmSync(d,{recursive:true,force:true}))\""
+  },
+  "dependencies": {
+    "@businessplus/shared-config": "*",
+    "@businessplus/shared-types": "*",
+    "@businessplus/ui-tokens": "*"
+  },
+  "devDependencies": {}
+}

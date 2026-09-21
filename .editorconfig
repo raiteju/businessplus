@@ -1,0 +1,93 @@
+# ─────────────────────────────────────────────────────────────
+# EditorConfig — https://editorconfig.org
+#
+# This file standardizes basic editor behavior (indentation,
+# line endings, character encoding, trailing whitespace) across
+# every editor that supports the EditorConfig spec — VS Code,
+# WebStorm, Sublime, Vim, Atom, and more.
+#
+# Prettier formats *code*. EditorConfig formats the *editor*.
+# They're complementary:
+#   - Prettier runs on save via npm scripts / editor plugin.
+#   - EditorConfig is respected natively by most editors even
+#     before you save, and covers files Prettier doesn't touch
+#     (.env, .gitignore, Dockerfile, Makefile, etc.).
+# ─────────────────────────────────────────────────────────────
+
+# Top-level marker — tells EditorConfig to stop searching
+# parent directories for another .editorconfig file.
+root = true
+
+# ─────────────────────────────────────────────────────────────
+# Default rules for every file type
+# ─────────────────────────────────────────────────────────────
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 2
+insert_final_newline = true
+trim_trailing_whitespace = true
+max_line_length = 100
+
+# ─────────────────────────────────────────────────────────────
+# Markdown — trailing whitespace is meaningful (two spaces at
+# end of a line = hard line break), so we preserve it.
+# ─────────────────────────────────────────────────────────────
+[*.md]
+trim_trailing_whitespace = false
+insert_final_newline = true
+
+# ─────────────────────────────────────────────────────────────
+# YAML — GitHub Actions, Docker Compose, Kubernetes manifests
+# ─────────────────────────────────────────────────────────────
+[*.{yml,yaml}]
+indent_size = 2
+indent_style = space
+
+# ─────────────────────────────────────────────────────────────
+# JSON & JSONC — package.json, tsconfig.json, VS Code configs
+# ─────────────────────────────────────────────────────────────
+[*.{json,jsonc}]
+indent_size = 2
+indent_style = space
+
+# ─────────────────────────────────────────────────────────────
+# Configuration files that should NOT be reformatted
+# ─────────────────────────────────────────────────────────────
+[*.{env,example}]
+indent_size = 2
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+# ─────────────────────────────────────────────────────────────
+# Shell scripts — must use LF line endings (CRLF breaks bash)
+# ─────────────────────────────────────────────────────────────
+[*.sh]
+end_of_line = lf
+indent_size = 2
+
+# ─────────────────────────────────────────────────────────────
+# Windows batch files — must use CRLF (Windows-native)
+# ─────────────────────────────────────────────────────────────
+[*.{bat,cmd}]
+end_of_line = crlf
+
+# ─────────────────────────────────────────────────────────────
+# PowerShell scripts — CRLF is safest on Windows
+# ─────────────────────────────────────────────────────────────
+[*.ps1]
+end_of_line = crlf
+
+# ─────────────────────────────────────────────────────────────
+# Dockerfile
+# ─────────────────────────────────────────────────────────────
+[Dockerfile]
+indent_size = 2
+
+# ─────────────────────────────────────────────────────────────
+# Git internals — never touch these
+# ─────────────────────────────────────────────────────────────
+[.git/**]
+indent_size = unset
+indent_style = unset

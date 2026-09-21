@@ -1,0 +1,408 @@
+/*
+ * @businessplus/web — service detail page styles
+ *
+ * Companion stylesheet for `services/[slug]/page.tsx`. Every class
+ * name referenced there is defined here; if a class the TSX uses is
+ * missing, `styles.foo` resolves to `undefined` and the browser
+ * silently falls back to UA defaults (§27 #188). Adding a new class
+ * in the TSX without adding it here is a visual regression, not a
+ * build error — that is why this file lists every selector up front.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * TOKENS — WITH FALLBACKS
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   Where a value is clearly a design token (`--bp-color-primary`,
+ *   `--bp-color-text`, etc.), this file reads the token and falls
+ *   back to a literal hex. That pattern matches `ServiceCard.module.css`
+ *   (per the header comment in `ServiceCard.tsx` — "uses design tokens
+ *   (var(--bp-*)) for the values that are clearly tokenized elsewhere
+ *   in the codebase ... keeps literal hex values for two shades that
+ *   are not yet in the token set").
+ *
+ *   The fallback hex values match the brand palette already in use:
+ *      #0058f9  — primary blue (also the `--logo-primary` default)
+ *      #0f172a  — near-black text (also the `--logo-ink` default)
+ *      #4b5563  — muted body text
+ *      #6b7280  — lighter muted (breadcrumb)
+ *      #9ca3af  — placeholder gray
+ *      #d1d5db  — control border
+ *      #f3f4f6  — placeholder surface (shared with ServiceCard)
+ *      #f9fafb  — form-card surface
+ *
+ *   If the token names used here differ from what actually ships in
+ *   `tokens.css`, the fallbacks keep the page rendering correctly;
+ *   renaming the tokens later is a find-and-replace in this file.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * LAYOUT
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   Desktop: two-column grid, main content wider than the ad rail.
+ *   Under 900px: single column, ad rail hidden (matches the design's
+ *   mobile intent — placeholder ads take vertical space that mobile
+ *   cannot spare; the real `<AdSlot>` will make the same call).
+ *
+ *   `minmax(0, 1fr)` on every grid track is deliberate (§27 #193):
+ *   without it, a long unbreakable string inside a card can force the
+ *   container wider than its viewport, causing horizontal scroll.
+ */
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Top-level layout
+ * ───────────────────────────────────────────────────────────────────── */
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr);
+  gap: 40px;
+  margin-top: 24px;
+  align-items: start;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+  position: sticky;
+  top: 24px;
+}
+
+@media (max-width: 900px) {
+  .layout {
+    grid-template-columns: 1fr;
+    gap: 32px;
+  }
+
+  .sidebar {
+    display: none;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Breadcrumb
+ * ───────────────────────────────────────────────────────────────────── */
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.breadcrumbLink {
+  color: #6b7280;
+  text-decoration: none;
+  transition: color 120ms ease;
+}
+
+.breadcrumbLink:hover {
+  color: #0058f9;
+}
+
+.breadcrumbSeparator {
+  color: #9ca3af;
+  user-select: none;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Title — blue accent bar on the left
+ * ───────────────────────────────────────────────────────────────────── */
+
+.title {
+  margin: 0;
+  padding-left: 14px;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #0f172a;
+  border-left: 4px solid #0058f9;
+}
+
+@media (max-width: 640px) {
+  .title {
+    font-size: 22px;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Hero — placeholder until Cloudinary URL builder lands (§24 #11)
+ * ───────────────────────────────────────────────────────────────────── */
+
+.hero {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  background-color: #f3f4f6;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.hero[data-has-image='false'] {
+  background-image: linear-gradient(135deg, #e5e7eb 0%, #f3f4f6 100%);
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Section — description block
+ * ───────────────────────────────────────────────────────────────────── */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sectionTitle {
+  margin: 0;
+  padding-left: 14px;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #0f172a;
+  border-left: 4px solid #0058f9;
+}
+
+.description {
+  color: #4b5563;
+  font-size: 15px;
+  line-height: 1.7;
+  white-space: pre-line;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Form card — disabled preview this slice
+ * ───────────────────────────────────────────────────────────────────── */
+
+.formCard {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 28px;
+  background-color: #f9fafb;
+  border-radius: 12px;
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px 24px;
+}
+
+@media (max-width: 640px) {
+  .formGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.field[data-span='full'] {
+  grid-column: 1 / -1;
+}
+
+.fieldLabel {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Controls — shared shape for input / select / textarea
+ * ───────────────────────────────────────────────────────────────────── */
+
+.control {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  color: #0f172a;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  outline: none;
+  transition: border-color 120ms ease;
+}
+
+.control:focus {
+  border-color: #0058f9;
+  box-shadow: 0 0 0 3px rgba(0, 88, 249, 0.15);
+}
+
+/*
+  Disabled state — the whole form is a preview this slice. We keep
+  the disabled control visually identical to the enabled one except
+  for the cursor and a very slight muted text color, matching the
+  design reference which shows placeholder-like fields, not the
+  washed-out look of a UA-disabled input.
+*/
+.control:disabled {
+  cursor: not-allowed;
+  color: #6b7280;
+  background-color: #ffffff;
+  border-color: #e5e7eb;
+  opacity: 1;
+}
+
+textarea.control {
+  resize: vertical;
+  min-height: 110px;
+}
+
+select.control {
+  appearance: auto;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Radio / checkbox groups
+ * ───────────────────────────────────────────────────────────────────── */
+
+.optionGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: #0f172a;
+  cursor: not-allowed;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Submit button — disabled until the cart slice lands
+ * ───────────────────────────────────────────────────────────────────── */
+
+.submitBtn {
+  align-self: flex-start;
+  padding: 12px 32px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: #ffffff;
+  background-color: #0058f9;
+  border: 1px solid #0058f9;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.submitBtn:hover:not(:disabled) {
+  background-color: #0046c7;
+  border-color: #0046c7;
+}
+
+.submitBtn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.submitBtn:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Sidebar ad placeholders
+ * ───────────────────────────────────────────────────────────────────── */
+
+.adSlot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 240px;
+  padding: 24px;
+  font-size: 14px;
+  color: #9ca3af;
+  background-color: #f3f4f6;
+  border-radius: 8px;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Related services
+ * ───────────────────────────────────────────────────────────────────── */
+
+.relatedSection {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  margin-top: 48px;
+}
+
+.relatedHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.relatedBrowseLink {
+  font-size: 14px;
+  font-weight: 500;
+  color: #0058f9;
+  text-decoration: none;
+  transition: text-decoration-color 120ms ease;
+}
+
+.relatedBrowseLink:hover {
+  text-decoration: underline;
+}
+
+.relatedGrid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 16px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.relatedItem {
+  min-width: 0;
+}
+
+@media (max-width: 1100px) {
+  .relatedGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .relatedGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .relatedGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 400px) {
+  .relatedGrid {
+    grid-template-columns: 1fr;
+  }
+}

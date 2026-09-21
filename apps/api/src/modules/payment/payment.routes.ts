@@ -1,0 +1,166 @@
+/**
+ * @businessplus/api — payment routes
+ *
+ * Express router binding the payment handlers to their URLs, plus the
+ * per-route middleware chain. Same discipline as every other feature
+ * router: named export, `Router()` from express, middleware per route.
+ *
+ * MOUNTING
+ *
+ *   This router is mounted at `/api/v1/payments` in `routes/index.ts`:
+ *
+ *     routes.use('/payments', paymentRouter);
+ *
+ *   Final URL layout:
+ *
+ *     POST   /api/v1/payments/credits/purchase
+ *     POST   /api/v1/payments/subscriptions/checkout
+ *     GET    /api/v1/payments/orders
+ *     GET    /api/v1/payments/orders/:id
+ *     POST   /api/v1/payments/webhook
+ *     GET    /api/v1/payments/return/:flow/:orderId
+ *     GET    /api/v1/payments/cancel/:flow/:orderId
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * MIDDLEWARE PER ROUTE — THREE DISTINCT POSTURES
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   1. AUTHENTICATED + PROVIDER-ONLY:
+ *        POST /credits/purchase
+ *        POST /subscriptions/checkout
+ *      Chain: authenticate → authorize('provider') → validateBody → handler
+ *
+ *   2. AUTHENTICATED (any role):
+ *        GET /orders
+ *        GET /orders/:id
+ *      Chain: authenticate → (validateParams for /:id) → handler
+ *
+ *   3. PUBLIC (no auth, no authorize):
+ *        POST /webhook
+ *        GET /return/:flow/:orderId
+ *        GET /cancel/:flow/:orderId
+ *
+ *      These three are on the SAME ROUTER as the authenticated ones,
+ *      with different middleware chains. That is deliberate: they share
+ *      the `/payments` prefix and belong to one feature. Splitting them
+ *      across two routers would make the URL surface harder to read.
+ *
+ *      The webhook's AUTHENTICATION is its PayPal signature, verified
+ *      inside the service. The return/cancel endpoints are public
+ *      because the user's auth cookie may not flow across domains —
+ *      the frontend performs the actual ownership check.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * ROUTE ORDERING — STATIC BEFORE PARAM
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   The rule (see handoff §20): static paths MUST be declared before
+ *   any `/:param` route that would otherwise swallow them.
+ *
+ *   In this file:
+ *
+ *     POST /credits/purchase          (fully static)
+ *     POST /subscriptions/checkout    (fully static)
+ *     POST /webhook                   (fully static)
+ *     GET  /orders                    (fully static)
+ *     GET  /orders/:id                (param — after /orders)
+ *     GET  /return/:flow/:orderId     (static prefix, params after)
+ *     GET  /cancel/:flow/:orderId     (same)
+ *
+ *   `/orders` is declared before `/orders/:id` — Express would not
+ *   actually confuse the two (different segment counts), but the
+ *   discipline holds and future additions (e.g. `/orders/count`) MUST
+ *   be declared before `/:id`.
+ *
+ *   `/webhook` is declared before `/return/:flow` and `/cancel/:flow`
+ *   for readability only — no collision exists.
+ */
+
+import { Router } from 'express';
+
+import { authenticate } from '../../shared/middleware/authenticate';
+import { authorize } from '../../shared/middleware/authorize';
+import {
+  validateBody,
+  validateParams,
+} from '../../shared/middleware/validate';
+
+import * as paymentController from './payment.controller';
+import {
+  createCreditPurchaseBodySchema,
+  createSubscriptionCheckoutBodySchema,
+  paymentOrderIdParamSchema,
+  paypalFlowParamsSchema,
+} from './payment.controller';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Router
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const paymentRouter = Router();
+
+// ── Checkout initiation (provider-only) ─────────────────────────────────────
+//
+// Both endpoints return an `approvalUrl` the frontend redirects the
+// user to. The actual fulfillment happens on the webhook, not here.
+
+paymentRouter.post(
+  '/credits/purchase',
+  authenticate,
+  authorize('provider'),
+  validateBody(createCreditPurchaseBodySchema),
+  paymentController.createCreditPurchaseCheckout,
+);
+
+paymentRouter.post(
+  '/subscriptions/checkout',
+  authenticate,
+  authorize('provider'),
+  validateBody(createSubscriptionCheckoutBodySchema),
+  paymentController.createSubscriptionCheckout,
+);
+
+// ── Webhook (public — signature-verified inside) ────────────────────────────
+//
+// No `authenticate`, no `validateBody`. PayPal cannot authenticate as a
+// BusinessPlus user; the signature IS the authentication. The raw body
+// is captured by `express.json({ verify })` in app.ts and read from
+// `req.rawBody` inside the handler.
+
+paymentRouter.post('/webhook', paymentController.receiveWebhook);
+
+// ── Order reads (auth) ──────────────────────────────────────────────────────
+//
+// `/orders` (static) declared before `/orders/:id` (param) per the
+// route-ordering rule.
+
+paymentRouter.get(
+  '/orders',
+  authenticate,
+  paymentController.listOrders,
+);
+
+paymentRouter.get(
+  '/orders/:id',
+  authenticate,
+  validateParams(paymentOrderIdParamSchema),
+  paymentController.getOrder,
+);
+
+// ── Return / cancel redirects (public) ──────────────────────────────────────
+//
+// Browser-facing redirect endpoints that PayPal sends the user to after
+// they approve or cancel on PayPal's site. Pure redirects to the
+// frontend; no state changes.
+
+paymentRouter.get(
+  '/return/:flow/:orderId',
+  validateParams(paypalFlowParamsSchema),
+  paymentController.handlePaypalReturn,
+);
+
+paymentRouter.get(
+  '/cancel/:flow/:orderId',
+  validateParams(paypalFlowParamsSchema),
+  paymentController.handlePaypalCancel,
+);

@@ -1,0 +1,120 @@
+.root {
+  padding-block: var(--bp-space-20);
+  background: var(--bp-color-surface-default);
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--bp-space-3);
+  text-align: center;
+  margin-block-end: var(--bp-space-12);
+}
+
+.eyebrow {
+  display: block;
+  width: 40px;
+  height: 2px;
+  background: var(--bp-color-interactive-primary-bg);
+  margin-block-end: var(--bp-space-2);
+}
+
+.title {
+  font-size: var(--bp-font-size-2xl);
+  font-weight: var(--bp-font-weight-bold);
+  color: var(--bp-color-text-primary);
+  letter-spacing: var(--bp-letter-spacing-tight);
+}
+
+@media (min-width: 768px) {
+  .title {
+    font-size: var(--bp-font-size-3xl);
+  }
+}
+
+.subtitle {
+  max-width: 640px;
+  font-size: var(--bp-font-size-base);
+  color: var(--bp-color-text-secondary);
+  line-height: var(--bp-line-height-relaxed);
+}
+
+.body {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--bp-space-10);
+  align-items: center;
+}
+
+@media (min-width: 900px) {
+  .body {
+    grid-template-columns: 1fr 1fr;
+    gap: var(--bp-space-16);
+  }
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bp-space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--bp-space-4);
+  align-items: start;
+}
+
+.stepIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--bp-radius-full);
+  background: var(--bp-color-interactive-primary-bg);
+  color: var(--bp-color-text-inverse);
+  flex-shrink: 0;
+}
+
+.stepBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bp-space-1);
+}
+
+.stepTitle {
+  font-size: var(--bp-font-size-base);
+  font-weight: var(--bp-font-weight-semibold);
+  color: var(--bp-color-text-primary);
+}
+
+.stepText {
+  font-size: var(--bp-font-size-sm);
+  color: var(--bp-color-text-secondary);
+  line-height: var(--bp-line-height-relaxed);
+}
+
+/* ── Illustration: the product screenshot ── */
+
+.illustration {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.deviceImage {
+  /* Fluid width, capped at the natural size. Larger source images
+     render sharper on retina while the cap prevents over-scaling
+     beyond the image's real resolution. */
+  width: 100%;
+  max-width: 560px;
+  height: auto;
+  display: block;
+  border-radius: var(--bp-radius-lg);
+}

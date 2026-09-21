@@ -1,0 +1,553 @@
+/**
+ * @businessplus/web — AuthModal styles
+ *
+ * Layout, visual, and responsive rules for the sign-in / register
+ * modal. Same conventions as the other marketing CSS modules: every
+ * value reads through `var(--bp-*)`, no hard-coded hex, desktop-first
+ * with a mobile bottom-sheet override at 640px.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * STRUCTURE
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   .layer         fixed full-viewport container (backdrop + dialog)
+ *   .backdrop      dim overlay, click-to-close
+ *   .dialog        the card (or bottom sheet on mobile)
+ *   .header        title row (title + close button)
+ *   .form          <form> wrapper for all fields
+ *   .field         one label+input pair
+ *   .submit        primary CTA
+ *   .error         inline error banner (above submit)
+ *   .divider       "or continue with" hairline
+ *   .socialRow     container for OAuth buttons
+ *   .footer        mode-switch helper text
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * WHY NO TABS
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   The modal shows one mode at a time — sign-in OR register — driven
+ *   by `mode` in `AuthModalProvider`. The mode switch is a small text
+ *   link at the bottom ("Don't have an account? Register" / "Already
+ *   have an account? Sign in").
+ *
+ *   Tab bars are a heavier pattern: they add a segmented control row,
+ *   more focus-trappable elements, and a stronger visual claim that
+ *   "these are two equal surfaces" — which for auth they aren't.
+ *   Register is a bigger commitment than sign-in; making it the
+ *   quieter option and letting the user land on sign-in by default is
+ *   the standard posture (Stripe, Vercel, Linear).
+ *
+ *   The modal's contents swap in place. The dialog card stays the
+ *   same size; only the fields and copy change. No animated tab
+ *   indicator means no extra `prefers-reduced-motion` branch.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * MOBILE — BOTTOM SHEET (SAME AS CityPickerModal)
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   Below 640px the dialog anchors to the bottom edge as a sheet:
+ *   full width, rounded on top only, slides up from the bottom.
+ *
+ *   Consistency with CityPickerModal matters more than individual
+ *   polish — two different auth-adjacent modals opening in two
+ *   different ways on the same screen reads as sloppy. The switch
+ *   is a single media query.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * FORM INPUTS — MINIMAL CHROME
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   The input style is a soft-border box, not a Material-style
+ *   underline. Reason: underlines need a floating-label state machine
+ *   (label moves up on focus) that's genuinely annoying to get right
+ *   without a component library. A static label above a bordered
+ *   input is simpler, equally accessible, and matches the rest of the
+ *   marketing surfaces (hero search, city picker).
+ *
+ *   Focus state: a 3px primary-100 halo around the input via
+ *   `box-shadow` on `:focus`. This matches `MarketingHeader`'s search
+ *   cluster, so both auth-adjacent inputs read the same.
+ */
+
+/* ═════════════════════════════════════════════════════════════════════
+   Layer — fixed viewport-covering container
+   ═════════════════════════════════════════════════════════════════════ */
+
+.layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--bp-z-index-modal, 1000);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--bp-space-4);
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Backdrop
+   ═════════════════════════════════════════════════════════════════════ */
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  animation: backdropIn var(--bp-duration-fast, 150ms)
+    var(--bp-easing-ease-out) both;
+}
+
+@keyframes backdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Dialog — the visible surface
+   ═════════════════════════════════════════════════════════════════════ */
+
+.dialog {
+  position: relative;
+  background: var(--bp-color-surface-default);
+  border-radius: var(--bp-radius-lg);
+  width: 100%;
+  max-width: 440px;
+  max-height: calc(100vh - var(--bp-space-8));
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.18),
+    0 8px 16px rgba(0, 0, 0, 0.1);
+  animation: dialogIn var(--bp-duration-normal, 250ms)
+    var(--bp-easing-ease-out) both;
+}
+
+@keyframes dialogIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Header — title + close button
+   ═════════════════════════════════════════════════════════════════════ */
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--bp-space-4);
+  padding: var(--bp-space-6) var(--bp-space-6) var(--bp-space-3);
+}
+
+.titleGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bp-space-1);
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--bp-font-size-xl, 20px);
+  font-weight: var(--bp-font-weight-bold);
+  color: var(--bp-color-text-primary);
+  letter-spacing: var(--bp-letter-spacing-tight);
+  line-height: 1.3;
+}
+
+.subtitle {
+  margin: 0;
+  font-size: var(--bp-font-size-sm);
+  line-height: var(--bp-line-height-normal, 1.5);
+  color: var(--bp-color-text-tertiary);
+}
+
+.close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--bp-radius-md, 6px);
+  background: transparent;
+  color: var(--bp-color-text-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color var(--bp-duration-fast, 150ms) var(--bp-easing-ease-out),
+    color var(--bp-duration-fast, 150ms) var(--bp-easing-ease-out);
+}
+
+.close:hover:not(:disabled) {
+  background: var(--bp-color-surface-subtle, rgba(0, 0, 0, 0.04));
+  color: var(--bp-color-text-primary);
+}
+
+.close:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.close:focus-visible {
+  outline: 2px solid var(--bp-color-border-focus);
+  outline-offset: 2px;
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Form
+   ═════════════════════════════════════════════════════════════════════ */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bp-space-4);
+  padding: var(--bp-space-2) var(--bp-space-6) var(--bp-space-6);
+}
+
+/* ── Field: label + input pair ── */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bp-space-2);
+}
+
+.label {
+  font-size: var(--bp-font-size-sm);
+  font-weight: var(--bp-font-weight-medium, 500);
+  color: var(--bp-color-text-primary);
+}
+
+.inputWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.input {
+  width: 100%;
+  height: 44px;
+  padding-inline: var(--bp-space-3);
+  font-family: inherit;
+  font-size: var(--bp-font-size-base, 16px);
+  color: var(--bp-color-text-primary);
+  background: var(--bp-color-surface-default);
+  border: 1px solid var(--bp-color-border-default);
+  border-radius: var(--bp-radius-md, 6px);
+  transition:
+    border-color var(--bp-duration-fast, 150ms) var(--bp-easing-ease-out),
+    box-shadow var(--bp-duration-fast, 150ms) var(--bp-easing-ease-out);
+}
+
+.input::placeholder {
+  color: var(--bp-color-text-tertiary);
+}
+
+.input:focus {
+  outline: 0;
+  border-color: var(--bp-color-border-focus);
+  box-shadow: 0 0 0 3px var(--bp-color-primary-100, #dbe7ff);
+}
+
+.input:disabled {
+  background: var(--bp-color-surface-subtle, rgba(0, 0, 0, 0.04));
+  cursor: not-allowed;
+}
+
+/* Password field gets extra right padding for the visibility toggle. */
+.inputWithToggle {
+  padding-inline-end: 44px;
+}
+
+/* ── Password visibility toggle ── */
+
+.toggleVisibility {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: var(--bp-radius-md, 6px);
+  color: var(--bp-color-text-tertiary);
+  cursor: pointer;
+  transition: color var(--bp-duration-fast, 150ms) var(--bp-easing-ease-out);
+}
+
+.toggleVisibility:hover:not(:disabled) {
+  color: var(--bp-color-text-primary);
+}
+
+.toggleVisibility:focus-visible {
+  outline: 2px solid var(--bp-color-border-focus);
+  outline-offset: 2px;
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Error banner
+   ═════════════════════════════════════════════════════════════════════ */
+
+.error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--bp-space-2);
+  padding: var(--bp-space-3);
+  font-size: var(--bp-font-size-sm);
+  line-height: var(--bp-line-height-normal, 1.5);
+  color: var(--bp-color-status-danger, #b91c1c);
+  background: var(--bp-color-status-danger-subtle, rgba(185, 28, 28, 0.08));
+  border-radius: var(--bp-radius-md, 6px);
+}
+
+.errorIcon {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Primary submit button
+   ═════════════════════════════════════════════════════════════════════ */
+
+.submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--bp-space-2);
+  height: 48px;
+  padding-inline: var(--bp-space-5);
+  background: var(--bp-color-interactive-primary-bg);
+  color: var(--bp-color-interactive-primary-fg);
+  font-size: var(--bp-font-size-base, 16px);
+  font-weight: var(--bp-font-weight-semibold);
+  border: 0;
+  border-radius: var(--bp-radius-md, 6px);
+  cursor: pointer;
+  transition:
+    background-color var(--bp-duration-fast, 150ms) var(--bp-easing-ease-out),
+    opacity var(--bp-duration-fast, 150ms) var(--bp-easing-ease-out);
+}
+
+.submit:hover:not(:disabled) {
+  background: var(--bp-color-interactive-primary-bg-hover);
+}
+
+.submit:focus-visible {
+  outline: 2px solid var(--bp-color-border-focus);
+  outline-offset: 2px;
+}
+
+.submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Divider — "or continue with"
+   ═════════════════════════════════════════════════════════════════════ */
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: var(--bp-space-3);
+  margin-block: var(--bp-space-2);
+  font-size: var(--bp-font-size-xs, 12px);
+  font-weight: var(--bp-font-weight-medium, 500);
+  color: var(--bp-color-text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.divider::before,
+.divider::after {
+  content: '';
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--bp-color-border-subtle);
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Social auth
+   ═════════════════════════════════════════════════════════════════════ */
+
+.socialRow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bp-space-2);
+}
+
+.socialBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--bp-space-3);
+  height: 44px;
+  padding-inline: var(--bp-space-5);
+  background: var(--bp-color-surface-default);
+  color: var(--bp-color-text-primary);
+  font-size: var(--bp-font-size-sm);
+  font-weight: var(--bp-font-weight-medium, 500);
+  border: 1px solid var(--bp-color-border-default);
+  border-radius: var(--bp-radius-md, 6px);
+  cursor: pointer;
+  transition:
+    background-color var(--bp-duration-fast, 150ms) var(--bp-easing-ease-out),
+    border-color var(--bp-duration-fast, 150ms) var(--bp-easing-ease-out);
+}
+
+.socialBtn:hover:not(:disabled) {
+  background: var(--bp-color-surface-subtle, rgba(0, 0, 0, 0.03));
+  border-color: var(--bp-color-border-strong, rgba(0, 0, 0, 0.15));
+}
+
+.socialBtn:focus-visible {
+  outline: 2px solid var(--bp-color-border-focus);
+  outline-offset: 2px;
+}
+
+.socialBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Footer — mode switch link
+   ═════════════════════════════════════════════════════════════════════ */
+
+.footer {
+  margin: 0;
+  padding: var(--bp-space-4) var(--bp-space-6);
+  border-top: 1px solid var(--bp-color-border-subtle);
+  font-size: var(--bp-font-size-sm);
+  text-align: center;
+  color: var(--bp-color-text-secondary);
+}
+
+.footerLink {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: var(--bp-font-weight-semibold);
+  color: var(--bp-color-interactive-primary-bg);
+  cursor: pointer;
+  text-decoration: none;
+  transition: color var(--bp-duration-fast, 150ms) var(--bp-easing-ease-out);
+}
+
+.footerLink:hover:not(:disabled) {
+  color: var(--bp-color-interactive-primary-bg-hover);
+  text-decoration: underline;
+}
+
+.footerLink:focus-visible {
+  outline: 2px solid var(--bp-color-border-focus);
+  outline-offset: 2px;
+  border-radius: var(--bp-radius-sm, 4px);
+}
+
+.footerLink:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Spinner — inline in submit button during submission
+   ═════════════════════════════════════════════════════════════════════ */
+
+.spinner {
+  animation: spin 800ms linear infinite;
+  transform-origin: center;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Responsive — mobile bottom sheet
+   ═════════════════════════════════════════════════════════════════════ */
+
+@media (max-width: 640px) {
+  .layer {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .dialog {
+    max-width: none;
+    border-radius: var(--bp-radius-lg) var(--bp-radius-lg) 0 0;
+    max-height: 90vh;
+    animation: sheetIn var(--bp-duration-normal, 250ms)
+      var(--bp-easing-ease-out) both;
+  }
+
+  @keyframes sheetIn {
+    from {
+      opacity: 0;
+      transform: translateY(24px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .header {
+    padding: var(--bp-space-5) var(--bp-space-5) var(--bp-space-3);
+  }
+
+  .form {
+    padding: var(--bp-space-2) var(--bp-space-5) var(--bp-space-5);
+  }
+
+  .footer {
+    padding: var(--bp-space-4) var(--bp-space-5);
+  }
+}
+
+/* ═════════════════════════════════════════════════════════════════════
+   Reduced motion
+   ═════════════════════════════════════════════════════════════════════ */
+
+@media (prefers-reduced-motion: reduce) {
+  .backdrop,
+  .dialog,
+  .close,
+  .submit,
+  .socialBtn,
+  .toggleVisibility,
+  .input,
+  .footerLink {
+    animation: none;
+    transition: none;
+  }
+
+  /* Spinner's rotation is its whole point — freeze it in a visible
+     state rather than removing the element. */
+  .spinner {
+    animation: none;
+    opacity: 0.7;
+  }
+}

@@ -1,0 +1,63 @@
+/**
+ * @businessplus/web — root layout styles (component-scoped)
+ *
+ * INTENTIONALLY EMPTY. See the "WHY THIS FILE EXISTS" note below.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * WHY THIS FILE EXISTS
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   When the marketing chrome was built (File 14.4), the header,
+ *   footer, and shell layout lived in `app/layout.module.css` — the
+ *   root layout was the only layout.
+ *
+ *   File 14.7 moved the chrome into the `(marketing)` route group.
+ *   `app/(marketing)/layout.module.css` now owns the shell and footer
+ *   styles; `components/MarketingHeader.module.css` owns the header
+ *   styles. The root `layout.tsx` was reduced to a bare shell —
+ *   `<html>` and `<body>` only, with no chrome to style.
+ *
+ *   That left this file orphaned: nothing imports it, and none of the
+ *   classes it once declared are referenced anywhere.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * WHY NOT DELETE IT
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   Because a future feature might need it, and having it here with a
+ *   clear "why" is cheaper than re-discovering the absence later.
+ *
+ *   Candidate future uses:
+ *
+ *     - `app/error.tsx` — a global error boundary. Layout styles for
+ *       the crash screen (centered card, padding, brand mark) belong
+ *       at the root, not inside a route group, because the boundary
+ *       wraps EVERY route including ones outside `(marketing)`.
+ *
+ *     - `app/not-found.tsx` — a custom 404. Today Next.js renders its
+ *       default 404; when we ship a branded one, its layout styles
+ *       land here.
+ *
+ *     - `app/loading.tsx` — a root-level suspense fallback. Same
+ *       reasoning as `error.tsx`.
+ *
+ *   Each of those is a page that lives OUTSIDE the route groups and
+ *   needs styling scoped to the root. When the first one ships, this
+ *   file gains its first rule.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * THE RULE TODAY
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   `layout.tsx` (root) does NOT import this file. When a future root-
+ *   scoped page needs it, add:
+ *
+ *     import styles from './layout.module.css';
+ *
+ *   to `app/layout.tsx` AND to the page that uses the class. The
+ *   import in `layout.tsx` is what Next.js uses to include the module
+ *   in the root bundle; the import in the page is what makes the
+ *   class names available.
+ *
+ *   Neither import exists today, which is why the file is empty.
+ */

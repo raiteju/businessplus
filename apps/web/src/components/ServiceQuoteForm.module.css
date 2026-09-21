@@ -1,0 +1,321 @@
+/*
+ * @businessplus/web — service quote form styles
+ *
+ * Companion stylesheet for `ServiceQuoteForm.tsx`. Every class name
+ * referenced there is defined here. If a class the TSX uses is
+ * missing, `styles.foo` resolves to `undefined` and the browser
+ * silently falls back to UA defaults (§27 #188) — the failure mode is
+ * a visual regression, not a build error.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * OVERLAP WITH `page.module.css` — INTENTIONAL, TEMPORARY
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   Several classes here (`.formCard`, `.formGrid`, `.field`,
+ *   `.fieldLabel`, `.control`, `.optionGroup`, `.option`,
+ *   `.submitBtn`) duplicate what used to live in
+ *   `services/[slug]/page.module.css` for the disabled-preview
+ *   renderer. That duplication is deliberate and temporary:
+ *
+ *     - The preview renderer in `page.tsx` is still on disk and still
+ *       imports from `page.module.css`. Deleting its classes now
+ *       would break the page until the swap-over turn.
+ *
+ *     - Once `page.tsx` renders `<ServiceQuoteForm />` instead of the
+ *       inline form, the form-related classes in `page.module.css`
+ *       become dead and get pruned in a single cleanup turn.
+ *
+ *   The values are identical between the two files today. If they
+ *   start to drift before the cleanup lands, the CSS module scope
+ *   keeps them independent — no cascade leak — but the divergence
+ *   will be visible as a visual inconsistency between the two
+ *   renderers, which is the signal to prioritize the cleanup turn.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * TOKENS — SAME CONVENTION AS `page.module.css`
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   Where a value is clearly a design token, this file reads the
+ *   token and falls back to a literal hex. Same fallback palette as
+ *   `page.module.css` so the two files stay visually coherent:
+ *
+ *      #0058f9  — primary blue
+ *      #0f172a  — near-black text
+ *      #4b5563  — muted body text
+ *      #6b7280  — lighter muted
+ *      #9ca3af  — placeholder gray
+ *      #d1d5db  — control border
+ *      #f3f4f6  — placeholder surface
+ *      #f9fafb  — form-card surface
+ *
+ *   Two new colors for the feedback states, chosen from the standard
+ *   Tailwind red-600 / green-600 family so they compose cleanly with
+ *   the existing gray palette:
+ *
+ *      #dc2626  — error text and border (red-600)
+ *      #fef2f2  — error surface (red-50)
+ *      #16a34a  — success text and border (green-600)
+ *      #f0fdf4  — success surface (green-50)
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * FOCUS RINGS — ONE PATTERN, EVERY CONTROL
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   Every focusable control (`.control`, `.option input`,
+ *   `.submitBtn`) gets a consistent `:focus-visible` treatment — a
+ *   2px outline offset by 2px, in brand blue. This is not just
+ *   polish: the form is submitted by keyboard for a meaningful share
+ *   of users, and a missing focus indicator on a `<select>` (which
+ *   has almost no default UA focus ring) makes tab order invisible.
+ *
+ *   `:focus-visible` (not `:focus`) so mouse clicks do not flash a
+ *   ring on the field the user just clicked — the modern browser
+ *   behavior most users expect.
+ */
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Form card — the grey surface wrapping every field and the button
+ * ───────────────────────────────────────────────────────────────────── */
+
+.formCard {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 28px;
+  background-color: #f9fafb;
+  border-radius: 12px;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Field grid — two columns, textarea spans full width
+ * ───────────────────────────────────────────────────────────────────── */
+
+.formGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px 24px;
+}
+
+@media (max-width: 640px) {
+  .formGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  /* min-width: 0 lets a long unbreakable string inside the field
+     shrink rather than force the grid track wider than the container
+     (§27 #193). */
+  min-width: 0;
+}
+
+.field[data-span='full'] {
+  grid-column: 1 / -1;
+}
+
+.fieldLabel {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+/* Required-field asterisk. Hidden from screen readers via
+   `aria-hidden` on the element in the TSX, because the `required`
+   attribute on the input already announces requirement — a redundant
+   announcement is noise. */
+.requiredMark {
+  color: #dc2626;
+  font-weight: 700;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Controls — shared shape for input / select / textarea
+ * ───────────────────────────────────────────────────────────────────── */
+
+.control {
+  width: 100%;
+  /* box-sizing: border-box is essential on form controls so
+     width: 100% does not exceed the parent by the border width. */
+  box-sizing: border-box;
+  padding: 10px 12px;
+  /* `inherit` picks up the surrounding font — the form sits inside
+     the site's typography stack, and a hardcoded font-family here
+     would desync from the rest of the page. */
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  color: #0f172a;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  outline: none;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.control:focus {
+  border-color: #0058f9;
+  box-shadow: 0 0 0 3px rgba(0, 88, 249, 0.15);
+}
+
+.control:disabled {
+  cursor: not-allowed;
+  color: #6b7280;
+  background-color: #ffffff;
+  border-color: #e5e7eb;
+  opacity: 1;
+}
+
+/* Placeholder styling — the browser defaults are inconsistent across
+   engines; this normalises them to the same muted gray as the rest of
+   the design system. */
+.control::placeholder {
+  color: #9ca3af;
+}
+
+textarea.control {
+  resize: vertical;
+  min-height: 110px;
+}
+
+/* Native appearance for `<select>` is preserved — swapping to
+   `appearance: none` would require hand-rolling the arrow glyph.
+   Matches §27 #192: "Until the design calls for a custom select,
+   native is correct." */
+select.control {
+  appearance: auto;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Radio / checkbox groups
+ * ───────────────────────────────────────────────────────────────────── */
+
+.optionGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: #0f172a;
+  /* Native cursor for a label wrapping an enabled input. */
+  cursor: pointer;
+}
+
+/* Disabled radio/checkbox — the parent `.field` doesn't disable
+   these today (only the previous preview renderer did), but the
+   pattern is preserved for when per-field disabling is introduced. */
+.option input:disabled {
+  cursor: not-allowed;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Feedback boxes — errors and success
+ * ───────────────────────────────────────────────────────────────────── */
+
+/* Base error container. Used for both field-level errors (bullet
+   list) and general failure messages (single paragraph). */
+.errorBox {
+  padding: 14px 16px;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  color: #dc2626;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.errorTitle {
+  margin: 0;
+  font-weight: 600;
+}
+
+.errorList {
+  margin: 8px 0 0 0;
+  padding-left: 20px;
+  list-style: disc;
+}
+
+.errorList li {
+  margin-top: 4px;
+}
+
+/* When `.errorTitle` is the only child (general failure case),
+   the `.errorList` margin-collapse is irrelevant. When both are
+   present, `.errorTitle` sits directly above the list and the
+   spacing above the list is intentional. */
+
+/* Success confirmation — shown briefly after a successful add,
+   auto-dismissed from the TSX. Uses `role="status"` there so it is
+   announced without stealing focus, matching the ARIA pattern for
+   a transient success message. */
+.successBox {
+  padding: 12px 16px;
+  background-color: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 8px;
+  color: #16a34a;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Submit button
+ * ───────────────────────────────────────────────────────────────────── */
+
+.submitBtn {
+  align-self: flex-start;
+  padding: 12px 32px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: #ffffff;
+  background-color: #0058f9;
+  /* Explicit border, even when invisible by color match — the UA
+     default on `<button>` is a ~2px outset BorderStyle that shows
+     through the moment `background` is set without `border`
+     (§27 #154). */
+  border: 1px solid #0058f9;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease,
+    opacity 120ms ease;
+}
+
+.submitBtn:hover:not(:disabled) {
+  background-color: #0046c7;
+  border-color: #0046c7;
+}
+
+.submitBtn:disabled {
+  /* `cursor: not-allowed` is the signal; the opacity is kept at a
+     gentler reduction than the previous preview-state value (0.65)
+     because this disabled state is transient (in-flight submission)
+     rather than a permanent preview. 0.7 reads as "busy" without
+     looking broken. */
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.submitBtn:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Accessibility — reduced motion
+ * ───────────────────────────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .control,
+  .submitBtn {
+    transition: none;
+  }
+}

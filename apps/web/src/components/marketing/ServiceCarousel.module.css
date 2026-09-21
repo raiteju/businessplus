@@ -1,0 +1,193 @@
+/**
+ * @businessplus/web — ServiceCarousel styles
+ *
+ * Owns the horizontal-scrolling card track and the dots row. The
+ * section header (title + browse-all link) is styled separately in
+ * ServiceGrid.module.css.
+ */
+
+/* ── Root: track + dots wrapper ── */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bp-space-6);
+}
+
+/* ── Track: the horizontal scroll container ──
+   `scroll-snap-type: x proximity` (not mandatory) lets users stop
+   between snap points — mandatory fights the scroll wheel on
+   desktop when 5 cards are visible. See the TSX file header. */
+
+.track {
+  display: flex;
+  gap: var(--bp-space-4);
+  margin: 0;
+  padding: 0 0 var(--bp-space-2) 0;
+  list-style: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x proximity;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  /* Negative margin lets the first and last card bleed to the
+     container edge if we later want that treatment. Currently 0 so
+     the cards align with the section header's left edge. */
+  -webkit-overflow-scrolling: touch;
+}
+
+.track::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track {
+    scroll-behavior: auto;
+  }
+}
+
+/* ── Item: fixed width so cards never stretch ──
+   The strip shows approximately 5 cards on wide desktop, 3 on tablet,
+   ~2 on mobile — but the card width itself is constant. Partial cards
+   at the edge are the visual cue to scroll. */
+
+.item {
+  flex: 0 0 240px;
+  scroll-snap-align: start;
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .item {
+    flex: 0 0 180px;
+  }
+}
+
+/* ── Card ── */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bp-space-3);
+  text-decoration: none;
+  color: inherit;
+}
+
+.card:hover {
+  text-decoration: none;
+  color: inherit;
+}
+
+.imageWrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--bp-radius-lg);
+  overflow: hidden;
+  background: var(--bp-color-surface-subtle);
+}
+
+.image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.imagePlaceholder {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+    135deg,
+    var(--bp-color-surface-subtle) 0%,
+    var(--bp-color-border-subtle) 100%
+  );
+}
+
+.badge {
+  position: absolute;
+  left: var(--bp-space-3);
+  bottom: var(--bp-space-3);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bp-space-2);
+  padding-inline: var(--bp-space-3);
+  height: 26px;
+  background: rgba(15, 23, 42, 0.65);
+  color: var(--bp-color-text-inverse);
+  font-size: var(--bp-font-size-xs);
+  font-weight: var(--bp-font-weight-semibold);
+  border-radius: var(--bp-radius-md);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.badgeDot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--bp-radius-full);
+  background: var(--bp-color-status-success-default);
+  flex-shrink: 0;
+}
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bp-space-1);
+}
+
+.address {
+  font-size: var(--bp-font-size-sm);
+  font-weight: var(--bp-font-weight-medium);
+  color: var(--bp-color-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.postedAgo {
+  font-size: var(--bp-font-size-xs);
+  color: var(--bp-color-text-tertiary);
+}
+
+/* ── Dots ──
+   One dot per card. Active dot is filled with the brand blue and
+   slightly larger; inactive dots are neutral gray and small.
+   Clicking a dot scrolls to that card. */
+
+.dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--bp-space-2);
+  flex-wrap: wrap;
+  padding-inline: var(--bp-space-2);
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  background: var(--bp-color-border-default);
+  border: 0;
+  border-radius: var(--bp-radius-full);
+  cursor: pointer;
+  transition:
+    background-color var(--bp-duration-fast) var(--bp-easing-ease-out),
+    transform var(--bp-duration-fast) var(--bp-easing-ease-out),
+    width var(--bp-duration-fast) var(--bp-easing-ease-out);
+}
+
+.dot:hover {
+  background: var(--bp-color-border-strong);
+}
+
+.dotActive {
+  width: 20px;
+  border-radius: var(--bp-radius-md);
+  background: var(--bp-color-interactive-primary-bg);
+}
+
+.dotActive:hover {
+  background: var(--bp-color-interactive-primary-bg);
+}

@@ -1,0 +1,325 @@
+/**
+ * @businessplus/web — global stylesheet
+ *
+ * Resets, base typography, and global element styles. This file does
+ * NOT declare design tokens — those come from `@businessplus/ui-tokens`
+ * and are imported via `./tokens.css` in the root layout. Every value
+ * below reads through `var(--bp-*)`, the token namespace emitted by
+ * `packages/ui-tokens/src/web.css.ts`.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * WHY TOKENS ARE NOT DECLARED HERE
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   The token tree is the source of truth (`packages/ui-tokens/src/
+ *   tokens.ts`) and projects to multiple platforms (web CSS vars, React
+ *   Native style objects). Hard-coding the values into this file would
+ *   create a second source of truth — and a silent divergence the first
+ *   time a token changes.
+ *
+ *   The root layout imports `./tokens.css`, a generated file produced
+ *   by `apps/web/scripts/generate-tokens.ts`. One source of truth, one
+ *   injection site, zero duplication.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * NAMING CONVENTION
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   Every variable below follows the emitter's `<prefix>-<path>` scheme:
+ *
+ *     --bp-palette-primary-500       raw palette (rarely used directly)
+ *     --bp-color-surface-canvas      semantic surface
+ *     --bp-color-text-primary        semantic text
+ *     --bp-color-border-subtle       semantic border
+ *     --bp-color-interactive-primary-bg       nested interactive
+ *     --bp-color-status-gold-fill             star rating fill
+ *     --bp-color-status-warning-default       "Urgent / Emergency" text
+ *     --bp-space-4                   spacing (px)
+ *     --bp-radius-lg                 radius (px)
+ *     --bp-font-size-lg              size (px)
+ *     --bp-font-weight-semibold      weight (number)
+ *     --bp-line-height-normal        unitless
+ *     --bp-font-family-sans          stack string
+ *     --bp-shadow-md                 composite box-shadow
+ *     --bp-duration-fast             ms
+ *     --bp-easing-ease-out           cubic-bezier string
+ *     --bp-z-index-sticky            integer
+ *
+ *   Components consume the SEMANTIC layer — `--bp-color-text-primary`,
+ *   never `--bp-palette-neutral-900`. The raw palette exists for the
+ *   emitter and for the rare projection tool.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * BREAKPOINTS ARE NOT VARIABLES
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   `tokens.ts` exports a `breakpoints` tree and the emitter projects it
+ *   to `--bp-breakpoint-*` — but CSS custom properties CANNOT be used in
+ *   `@media` conditions. Every media query below uses the literal pixel
+ *   value. The `--bp-breakpoint-*` variables exist only so JS code can
+ *   read the same numbers. This is a CSS language limitation, not an
+ *   oversight.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * A11Y UTILITIES — THE SKIP LINK PATTERN
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   `.visually-hidden`        — always visually hidden, always readable
+ *                               by assistive technology.
+ *   `.visually-hidden-focusable` — same, BUT becomes visible when the
+ *                               element receives keyboard focus.
+ *
+ *   The focusable variant is the canonical "Skip to main content"
+ *   affordance. Keyboard users tab into it first, see it appear, and
+ *   jump past the header nav. Mouse users never see it.
+ *
+ *   BOTH classes share the same hidden base — declared once in a
+ *   grouped selector. The focusable variant layers a `:focus` reveal
+ *   on top. Splitting them (base hide + focus reveal) is deliberate:
+ *   a variant that only has the reveal rule is VISIBLE by default,
+ *   which is the bug fixed in File 14.6.
+ */
+
+/* ═══════════════════════════════════════════════════════════════════
+   1. RESET
+   ═══════════════════════════════════════════════════════════════════ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+* {
+  margin: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  tab-size: 4;
+  -webkit-tap-highlight-color: transparent;
+  scroll-behavior: smooth;
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   2. BASE TYPOGRAPHY + PAGE BACKGROUND
+   ═══════════════════════════════════════════════════════════════════ */
+
+html,
+body {
+  max-width: 100vw;
+  overflow-x: hidden;
+}
+
+body {
+  min-height: 100vh;
+  font-family: var(--bp-font-family-sans);
+  font-size: var(--bp-font-size-base);
+  line-height: var(--bp-line-height-normal);
+  color: var(--bp-color-text-primary);
+  background: var(--bp-color-surface-canvas);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--bp-font-family-display);
+  font-weight: var(--bp-font-weight-semibold);
+  line-height: var(--bp-line-height-tight);
+  letter-spacing: var(--bp-letter-spacing-tight);
+  color: var(--bp-color-text-primary);
+}
+
+h1 {
+  font-size: var(--bp-font-size-4xl);
+}
+
+h2 {
+  font-size: var(--bp-font-size-3xl);
+}
+
+h3 {
+  font-size: var(--bp-font-size-2xl);
+}
+
+h4 {
+  font-size: var(--bp-font-size-xl);
+}
+
+h5 {
+  font-size: var(--bp-font-size-lg);
+}
+
+h6 {
+  font-size: var(--bp-font-size-base);
+}
+
+p {
+  line-height: var(--bp-line-height-relaxed);
+}
+
+small {
+  font-size: var(--bp-font-size-sm);
+  color: var(--bp-color-text-secondary);
+}
+
+code,
+pre {
+  font-family: var(--bp-font-family-mono);
+  font-size: 0.9em;
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   3. GLOBAL ELEMENT STYLES
+   ═══════════════════════════════════════════════════════════════════ */
+
+a {
+  color: var(--bp-color-text-link);
+  text-decoration: none;
+  transition: color var(--bp-duration-fast) var(--bp-easing-ease-out);
+}
+
+a:hover {
+  color: var(--bp-color-text-link-hover);
+  text-decoration: underline;
+}
+
+button {
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+img,
+svg,
+video,
+canvas,
+audio,
+iframe,
+embed,
+object {
+  display: block;
+  max-width: 100%;
+}
+
+img,
+video {
+  height: auto;
+}
+
+input,
+textarea,
+select {
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+}
+
+/* Focus ring — one style across the app. `:focus-visible` (not
+   `:focus`) so a mouse click on a button does not draw the outline,
+   but tabbing to it does. The 2px offset keeps the ring outside
+   the element's border radius without cutting into it. */
+
+:focus-visible {
+  outline: 2px solid var(--bp-color-border-focus);
+  outline-offset: 2px;
+  border-radius: var(--bp-radius-sm);
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   4. UTILITY ESCAPE HATCHES
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* Content column: centered, capped width, responsive padding.
+   Used by every page-level layout and every marketing section. */
+
+.container {
+  width: 100%;
+  max-width: 1200px;
+  margin-inline: auto;
+  padding-inline: var(--bp-space-4);
+}
+
+@media (min-width: 640px) {
+  .container {
+    padding-inline: var(--bp-space-6);
+  }
+}
+
+/* ── A11y hide utilities ──
+   The base rule is shared by both variants — a screen-reader-only
+   element is visually clipped but remains in the accessibility tree.
+   The `-focusable` variant layers a focus reveal on top (below).
+
+   NOTE: the base rule MUST exist for `-focusable` — a class that
+   only declares a `:focus` state is VISIBLE by default (this was
+   the File 14.6 fix). */
+
+.visually-hidden,
+.visually-hidden-focusable {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Focus reveal — the "Skip to main content" link. Fixed-positioned
+   at the top-left when focused, so it appears above any sticky
+   chrome regardless of where the link sits in the DOM. */
+
+.visually-hidden-focusable:focus,
+.visually-hidden-focusable:focus-within {
+  position: fixed;
+  top: var(--bp-space-2);
+  left: var(--bp-space-2);
+  z-index: var(--bp-z-index-toast);
+  width: auto;
+  height: auto;
+  padding: var(--bp-space-2) var(--bp-space-4);
+  margin: 0;
+  overflow: visible;
+  clip: auto;
+  white-space: normal;
+  background: var(--bp-color-surface-default);
+  color: var(--bp-color-text-primary);
+  border: 1px solid var(--bp-color-border-default);
+  border-radius: var(--bp-radius-md);
+  box-shadow: var(--bp-shadow-md);
+  text-decoration: none;
+  font-weight: var(--bp-font-weight-medium);
+}
+
+/* Reduced-motion preference — respects the OS setting. Some users
+   get motion sickness from decorative animation; disabling is not
+   optional. `0.01ms` (not `0`) is a common idiom because `0` can
+   short-circuit some animation-completion listeners. */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,11 @@
+HTTP/1.1 200 OK
+X-Request-Id: 1c32bbd0-a662-4e1e-b4a8-dbe9c5e078f4
+Set-Cookie: bp_refresh=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI2YWFhYjFiMWM4OWIzOWIwMDEzZTg3MDkiLCJyb2xlIjoiY3VzdG9tZXIiLCJlbWFpbCI6ImN1c3RvbWVyQHRlc3QubG9jYWwiLCJ0eXBlIjoicmVmcmVzaCIsImp0aSI6ImRmMWMyYTI2NDhkZDM4NmFmNzhmOTU4NWE1ZjhjZjIxIiwiaWF0IjoxNzg5NjY3NDYyLCJleHAiOjE3OTIyNTk0NjIsImF1ZCI6ImJ1c2luZXNzcGx1czpyZWZyZXNoIiwiaXNzIjoiYnVzaW5lc3NwbHVzIn0.MULndd1nyF_aO4MWO49G0nQ_wrKfKUUSgUZS09-ttbM; Max-Age=2592000; Path=/api/v1/auth; Expires=Sat, 17 Oct 2026 17:51:03 GMT; HttpOnly; SameSite=Lax
+Content-Type: application/json; charset=utf-8
+Content-Length: 1118
+ETag: W/"45e-ZH1DP2DWaM1L8jwvkYhCBO8//AY"
+Date: Thu, 17 Sep 2026 17:51:03 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"success":true,"data":{"user":{"id":"6aaab1b1c89b39b0013e8709","email":"customer@test.local","name":"Test Customer","role":"customer","status":"active","avatarUrl":null,"emailVerified":false,"createdAt":"2026-09-16T15:11:45.438Z","updatedAt":"2026-09-16T18:54:17.718Z"},"tokens":{"accessToken":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI2YWFhYjFiMWM4OWIzOWIwMDEzZTg3MDkiLCJyb2xlIjoiY3VzdG9tZXIiLCJlbWFpbCI6ImN1c3RvbWVyQHRlc3QubG9jYWwiLCJ0eXBlIjoiYWNjZXNzIiwiaWF0IjoxNzg5NjY3NDYyLCJleHAiOjE3ODk2NjgzNjIsImF1ZCI6ImJ1c2luZXNzcGx1czphY2Nlc3MiLCJpc3MiOiJidXNpbmVzc3BsdXMifQ.KWgDWCh35KSMjAxv9wU_wzgfvfYJ805d93TzStTxLcM","refreshToken":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI2YWFhYjFiMWM4OWIzOWIwMDEzZTg3MDkiLCJyb2xlIjoiY3VzdG9tZXIiLCJlbWFpbCI6ImN1c3RvbWVyQHRlc3QubG9jYWwiLCJ0eXBlIjoicmVmcmVzaCIsImp0aSI6ImRmMWMyYTI2NDhkZDM4NmFmNzhmOTU4NWE1ZjhjZjIxIiwiaWF0IjoxNzg5NjY3NDYyLCJleHAiOjE3OTIyNTk0NjIsImF1ZCI6ImJ1c2luZXNzcGx1czpyZWZyZXNoIiwiaXNzIjoiYnVzaW5lc3NwbHVzIn0.MULndd1nyF_aO4MWO49G0nQ_wrKfKUUSgUZS09-ttbM","accessTokenExpiresAt":1789668362000,"refreshTokenExpiresAt":1792259462000}},"message":"Signed in"}
