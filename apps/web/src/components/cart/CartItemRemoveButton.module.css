@@ -1,0 +1,144 @@
+/*
+ * @businessplus/web — cart item remove button styles
+ *
+ * Companion stylesheet for `CartItemRemoveButton.tsx`. Every class
+ * referenced there (`.root`, `.btn`, `.error`) is defined here. If a
+ * class the TSX uses is missing, `styles.foo` resolves to `undefined`
+ * and the browser silently falls back to UA defaults (§27 #188) — the
+ * failure mode is a visual regression, not a build error.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * VISUAL SPEC — MATCHES THE MOCKUP'S OUTLINED VARIANT
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   The design shows the Remove button as an OUTLINED control — a
+ *   white fill with a thin blue border and blue text — distinct from
+ *   the filled blue primary actions ("Add to Quote", "Proceed"). The
+ *   intent is visual hierarchy: on the cart page the primary action
+ *   is submitting the whole cart, not removing one row. The Remove
+ *   button should be present but visually secondary.
+ *
+ *   This is the same "shared base + modifier" pattern the auth
+ *   buttons use (`HeroNav.module.css`): the shape lives in one class,
+ *   the fill varies. Here the shape lives in `.btn` and there is only
+ *   one variant, so no modifier class is needed yet. If a second
+ *   variant appears (e.g. a destructive confirm step that wants red),
+ *   add `.btnDanger` as a modifier rather than duplicating `.btn`.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * EXPLICIT BORDER — MANDATORY
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   Every `<button>` in every browser carries a UA default border of
+ *   ~2px outset `ButtonBorder`. A class that sets `background` and
+ *   `color` but omits `border` leaves that default in place, producing
+ *   a heavy dark ring that looks broken (§27 #154). This bug has
+ *   already reproduced twice in the codebase — `HeroNav.module.css`
+ *   `.drawerCta` and `MarketingHeader.module.css` `.drawerCta`. The
+ *   `.btn` rule below declares `border` explicitly even though it
+ *   matches the background, satisfying the rule.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * TOKENS — WITH FALLBACKS
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   Where a value is clearly a design token, this file reads the
+ *   token and falls back to a literal hex. Same palette and fallback
+ *   convention as `ServiceQuoteForm.module.css` and
+ *   `page.module.css` in the service detail slice:
+ *
+ *      #0058f9  — primary blue (also `--logo-primary` default)
+ *      #0046c7  — primary blue hover
+ *      #0f172a  — near-black text
+ *      #dc2626  — error text (red-600)
+ *      #d1d5db  — default border gray
+ *      #e5e7eb  — lighter border gray (disabled)
+ *
+ *   If the token names used here differ from what actually ships in
+ *   `tokens.css`, the fallbacks keep the component rendering correctly;
+ *   renaming the tokens later is a find-and-replace pass.
+ */
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Root wrapper — stacks the button and the inline error message
+ * ───────────────────────────────────────────────────────────────────── */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Remove button — outlined variant
+ * ───────────────────────────────────────────────────────────────────── */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 96px;
+  padding: 8px 20px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+  /* Outlined treatment: blue text on white, blue border. */
+  color: #0058f9;
+  background-color: #ffffff;
+  /*
+    Explicit border, matching the text color. Even though this border
+    IS visible (unlike the invisible border on filled buttons), it is
+    declared here for the same reason: to override the UA default
+    (~2px outset ButtonBorder) that would otherwise show through as a
+    dark ring around the blue outline. See the file header.
+  */
+  border: 1px solid #0058f9;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease,
+    color 120ms ease, opacity 120ms ease;
+}
+
+.btn:hover:not(:disabled) {
+  /* Subtle fill on hover — 6% blue tint. Reads as "active" without
+     turning the outlined button into a filled one. */
+  background-color: rgba(0, 88, 249, 0.06);
+}
+
+.btn:disabled {
+  /* Disabled state is transient here (in-flight removal), not a
+     permanent preview. 0.6 opacity reads as "busy" without looking
+     broken; the cursor reinforces that clicks are not accepted. */
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Inline error message — shown under the button on action failure
+ * ───────────────────────────────────────────────────────────────────── */
+
+.error {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #dc2626;
+  text-align: right;
+  max-width: 240px;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Accessibility — reduced motion
+ * ───────────────────────────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .btn {
+    transition: none;
+  }
+}

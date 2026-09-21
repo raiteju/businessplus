@@ -104,16 +104,44 @@
  *   persists with an empty `formDisplay`, and the cart page falls back
  *   to a minimal name-only row.
  *
- *   The extractor is deliberately at THIS layer, not inside
- *   `catalog.repository`:
+ * LEGACY ITEMS — WHY THE READ MAPPERS GUARD EVERY FIELD
  *
- *     - The repository returns documents; narrowing `Mixed` to a
- *       domain type is a business concern, not a data-access concern.
- *     - If a future caller needs the raw schema (e.g. an admin preview
- *       endpoint), it can import the extractor from here.
- *     - It keeps the fix contained — the catalog repository does not
- *       need to widen its `LeanService` type just to satisfy the cart
- *       module's needs.
+ *   Cart documents written before the `formDisplay` field existed do
+ *   NOT have `formDisplay` on their items. Mongoose's schema
+ *   `default: []` applies only to subdocuments created via the
+ *   schema — it does NOT retroactively populate documents that are
+ *   already in MongoDB.
+ *
+ *   At the TYPE level, `CartItemSubdoc.formDisplay` is declared as a
+ *   non-optional array. At the RUNTIME level, a legacy item's
+ *   `formDisplay` is `undefined`. That lie is a real crash: an
+ *   unguarded `.map()` on `undefined` throws, the error handler
+ *   masks it as a 500, and every cart read fails until the item is
+ *   re-added or edited.
+ *
+ *   Every read mapper in this file therefore treats the storage shape
+ *   as a CONTRACT THAT MAY BE VIOLATED, not a fact:
+ *
+ *     - `toWireFormDisplay(subdocs)` — accepts `undefined` / `null`
+ *       and returns `[]`.
+ *     - `toWireCartItem` — passes `lean.formDisplay` through the
+ *       above guard; also normalizes `attachmentPublicIds` (another
+ *       field whose schema `default: []` won't reach legacy items).
+ *     - `toWireServiceSnapshot` — already guards `startingPrice`
+ *       with a ternary.
+ *
+ *   The trade: we accept that TypeScript is under-telling us about
+ *   the storage shape, and we pay for it with one `Array.isArray`
+ *   check per field per item. Cheap, and it eliminates an entire
+ *   class of "worked on new data, crashed on legacy data" bugs.
+ *
+ *   The alternative — a one-time backfill migration that sets
+ *   `formDisplay: []` on every legacy item — was considered and
+ *   rejected for now. The cart has no production data; a migration
+ *   would be dead code the moment it shipped. The defensive read
+ *   path is the correct fix at this stage. If the cart ever has
+ *   production data that needs a schema migration, this becomes the
+ *   first place to revisit.
  *
  * GROUPING ORDER
  *
@@ -340,6 +368,10 @@ function buildFormDisplay(
 // Private. Only this file knows both shapes. If a future module needs
 // the wire cart from a different entry point, it goes through the
 // exported service functions below, not through these mappers.
+//
+// Every mapper treats the STORAGE shape as a contract that may be
+// violated by legacy documents — see "LEGACY ITEMS" in the file header
+// for the crash this specifically prevents.
 // ─────────────────────────────────────────────────────────────────────────────
 
 function toWireServiceSnapshot(
@@ -363,15 +395,20 @@ function toWireServiceSnapshot(
 }
 
 /**
- * Storage subdoc → wire entry. The two shapes are field-for-field
- * identical, so this is a straight structural copy. It exists as a
- * named mapper (rather than `return [...subdocs]` inline) so the day
- * the wire shape diverges — e.g. the wire gains a `truncated` flag
- * that the storage layer doesn't need — the change lands in one place.
+ * Storage subdoc array → wire entry array.
+ *
+ * Accepts `undefined` / `null` at runtime and returns `[]`. This is
+ * NOT a redundant type check — legacy items written before
+ * `formDisplay` existed do not have the field on disk, even though
+ * the TS interface declares it non-optional. See "LEGACY ITEMS" in
+ * the file header for the crash this specific guard prevents.
  */
 function toWireFormDisplay(
-  subdocs: readonly CartItemFormDisplayEntrySubdoc[],
+  subdocs: readonly CartItemFormDisplayEntrySubdoc[] | undefined | null,
 ): CartItemFormDisplayEntry[] {
+  if (!Array.isArray(subdocs)) {
+    return [];
+  }
   return subdocs.map((entry) => ({
     fieldId: entry.fieldId,
     fieldType: entry.fieldType,
@@ -380,13 +417,23 @@ function toWireFormDisplay(
   }));
 }
 
+/**
+ * Storage subdoc → wire cart item.
+ *
+ * Every array-typed field is normalized through a defensive guard —
+ * see "LEGACY ITEMS" in the file header. `attachmentPublicIds` gets
+ * the same treatment as `formDisplay` because its schema
+ * `default: []` also does not reach pre-existing documents.
+ */
 function toWireCartItem(lean: CartItemSubdoc): CartItem {
   return {
     id: lean.id,
     service: toWireServiceSnapshot(lean.service),
     formData: lean.formData,
     formDisplay: toWireFormDisplay(lean.formDisplay),
-    attachmentPublicIds: lean.attachmentPublicIds,
+    attachmentPublicIds: Array.isArray(lean.attachmentPublicIds)
+      ? lean.attachmentPublicIds
+      : [],
     addedAt: lean.addedAt.toISOString(),
   };
 }
