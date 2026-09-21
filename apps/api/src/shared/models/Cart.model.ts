@@ -68,6 +68,51 @@
  *   is the same pattern as Service.formSchema (see Service.model.ts
  *   header for the full reasoning).
  *
+ * FORMDISPLAY — TYPED SUBDOC ARRAY, NOT MIXED
+ *
+ *   `formDisplay` is an array of display-entry subdocs, resolved once
+ *   at add-to-cart time from `(live Service.formSchema,
+ *   customer-submitted formData)`. It is the frozen, presentation-
+ *   ready projection the cart page renders as the compact value
+ *   badges next to each item ("Home / Residence", "0 - 500 AED",
+ *   "Urgent / Emergency"). See the shared-types contract's
+ *   "WHY formDisplay EXISTS" section for why this field is frozen
+ *   rather than looked up live on every render.
+ *
+ *   Stored as a TYPED subdoc array (not `Mixed` like `formData`)
+ *   because the shape is fixed: four string fields with a known enum
+ *   for `fieldType`. Mongoose's schema validation gives us free
+ *   rejection of malformed entries written by migrations, seeds, or
+ *   direct DB operations. The alternative — `Mixed` with a
+ *   hand-written validator — was the right call for `formData` only
+ *   because that shape is genuinely open-ended (any key, string or
+ *   string-array value). `formDisplay` has no such ambiguity.
+ *
+ *   Empty array is the correct default:
+ *     - The customer answered no fields (edge case for services with
+ *       all-optional schemas).
+ *     - Legacy items created before this field existed — see the
+ *       shared-types "LEGACY ITEMS" section.
+ *   The cart page falls back to a name-only row for those items.
+ *
+ *   FIELD TYPE ENUM — MANUAL SYNC REQUIRED
+ *
+ *     `fieldType` is validated against the runtime enum below
+ *     (`FORM_FIELD_TYPES`), which mirrors `FormField['type']` from
+ *     shared-types. Mongoose's `enum` is a runtime constraint — the
+ *     TypeScript compiler does NOT enforce the sync.
+ *
+ *     When a new field type is added to the `FormField` union in
+ *     shared-types/catalog.ts, three places must be updated:
+ *       1. The `FORM_FIELD_TYPES` array below (this file).
+ *       2. The `buildFormDisplay` switch in
+ *          `modules/cart/cart.service.ts` — it will already fail to
+ *          compile (the switch is exhaustive by design), which is the
+ *          signal to update it.
+ *       3. The cart page's entry renderer — same exhaustive-switch
+ *          discipline.
+ *     Step 1 is the only step TypeScript cannot enforce.
+ *
  * GROUPS — NOT STORED
  *
  *   The wire contract has `Cart.groups` as a grouped-by-category
@@ -117,6 +162,8 @@ import mongoose, {
   type HydratedDocument,
   type Model,
 } from 'mongoose';
+
+import type { FormField } from '@businessplus/shared-types';
 
 import { moneySchema, type MoneySubdoc } from './money.schema';
 
@@ -230,6 +277,79 @@ function validateFormData(value: unknown): boolean {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Runtime enum for `formDisplay[].fieldType`
+//
+// Mirrors `FormField['type']` from @businessplus/shared-types. Mongoose
+// enum validation is runtime-only — the compiler does NOT enforce that
+// this array stays in sync with the shared-types union. Extending the
+// union requires extending this array manually. See the file header
+// "FIELD TYPE ENUM — MANUAL SYNC REQUIRED" for the full checklist.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const FORM_FIELD_TYPES = [
+  'select',
+  'text',
+  'textarea',
+  'number',
+  'radio',
+  'checkbox',
+  'date',
+] as const;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Sub-schema: CartItemFormDisplayEntry
+//
+// Value object — no identity of its own. `_id: false`.
+//
+// One entry per non-blank answered field, in the service's schema field
+// order. See the file header "FORMDISPLAY" section for the full rationale
+// and the shared-types contract for the wire shape.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface CartItemFormDisplayEntrySubdoc {
+  fieldId: string;
+  fieldType: FormField['type'];
+  label: string;
+  valueLabel: string;
+}
+
+const cartItemFormDisplayEntrySchema =
+  new Schema<CartItemFormDisplayEntrySubdoc>(
+    {
+      fieldId: {
+        type: String,
+        required: true,
+        trim: true,
+        maxlength: 80,
+      },
+      fieldType: {
+        type: String,
+        required: true,
+        // Runtime enum. See header "FIELD TYPE ENUM — MANUAL SYNC REQUIRED".
+        // Spreading into a mutable array satisfies Mongoose's
+        // `enum.values` type without a cast.
+        enum: {
+          values: [...FORM_FIELD_TYPES],
+          message: 'fieldType must be one of: {VALUES}',
+        },
+      },
+      label: {
+        type: String,
+        required: true,
+        trim: true,
+        maxlength: 200,
+      },
+      valueLabel: {
+        type: String,
+        required: true,
+        trim: true,
+        maxlength: 500,
+      },
+    },
+    { _id: false },
+  );
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Sub-schema: CartItem
 //
 // Has identity (each item is addressable by its id) — so it gets an
@@ -242,6 +362,7 @@ export interface CartItemSubdoc {
   id: string;
   service: CartItemServiceSnapshotSubdoc;
   formData: Record<string, string | string[]>;
+  formDisplay: CartItemFormDisplayEntrySubdoc[];
   attachmentPublicIds: string[];
   addedAt: Date;
 }
@@ -267,6 +388,12 @@ const cartItemSchema = new Schema<CartItemSubdoc>(
           'formData must be a plain object whose values are strings or ' +
           'arrays of strings (nested objects and numbers are not allowed)',
       },
+    },
+    // Resolved at add-time from (live FormSchema, submitted formData).
+    // Empty array is the correct default — see header "FORMDISPLAY".
+    formDisplay: {
+      type: [cartItemFormDisplayEntrySchema],
+      default: [],
     },
     attachmentPublicIds: {
       type: [String],

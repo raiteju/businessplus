@@ -48,6 +48,31 @@
  *   cart locks to the city of the FIRST add and city-switching is
  *   handled in the service layer, not silently here.
  *
+ * FORMDISPLAY — PASSED THROUGH, NOT COMPUTED HERE
+ *
+ *   `formDisplay` is a presentation-ready projection of
+ *   `(live FormSchema, submitted formData)`. It is computed by the
+ *   SERVICE layer at write time — this repository treats it as an
+ *   opaque array of subdocuments and persists it verbatim.
+ *
+ *   Why not compute here: the repository has no access to the live
+ *   Service document (it only knows the Cart collection), so it cannot
+ *   resolve option values to display labels. The service layer already
+ *   loads the Service for the snapshot; it resolves formDisplay in the
+ *   same pass. See `cart.service.ts` for `buildFormDisplay`.
+ *
+ *   `AddCartItemPayload.formDisplay` is REQUIRED — every item must
+ *   carry its display projection, even if it's the empty array (a
+ *   service whose schema has no non-blank answers). Making it required
+ *   means the compiler catches any code path that forgets to resolve
+ *   it — a silent `[]` default would hide the bug until a customer
+ *   saw a cart row with no value labels.
+ *
+ *   `UpdateCartItemPatch.formDisplay` is OPTIONAL — a patch that only
+ *   updates attachments does not change the answers, so it does not
+ *   change the display either. The service layer supplies it whenever
+ *   `formData` is in the patch.
+ *
  * TYPES IMPORT — RUNTIME, NOT TYPE-ONLY
  *
  *   We import `Types` WITHOUT a `type` prefix because this repository
@@ -64,6 +89,7 @@ import { Cart } from '../../shared/models/Cart.model';
 import type {
   CartSchema,
   CartItemServiceSnapshotSubdoc,
+  CartItemFormDisplayEntrySubdoc,
 } from '../../shared/models/Cart.model';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -74,8 +100,9 @@ export type LeanCart = CartSchema;
 
 /**
  * Payload for adding one item. The caller (service layer) has already
- * built the service snapshot from the live Service/Category documents;
- * the repository only persists it.
+ * built the service snapshot AND resolved the formDisplay projection
+ * from the live Service/Category documents; the repository only
+ * persists them.
  *
  * `id` and `addedAt` are NOT part of this payload — the repository
  * generates them atomically so two concurrent adds never collide on an
@@ -84,20 +111,30 @@ export type LeanCart = CartSchema;
 export interface AddCartItemPayload {
   readonly service: CartItemServiceSnapshotSubdoc;
   readonly formData: Record<string, string | readonly string[]>;
+  readonly formDisplay: readonly CartItemFormDisplayEntrySubdoc[];
   readonly attachmentPublicIds: readonly string[];
 }
 
 /**
  * Patch for an existing item. Mirrors `UpdateCartItemInput` from the
- * shared-types cart contract. Both fields optional; omitted = unchanged.
+ * shared-types cart contract, plus the server-side `formDisplay`
+ * projection the service recomputes whenever `formData` changes.
  *
- * The `service` snapshot and `addedAt` are deliberately NOT updatable —
- * changing the service means removing the item and adding a new one
- * (different FormSchema, no well-defined merge). `addedAt` reflects the
- * original add, not the last edit.
+ * All fields optional; omitted = unchanged. The `service` snapshot and
+ * `addedAt` are deliberately NOT updatable — changing the service means
+ * removing the item and adding a new one (different FormSchema, no
+ * well-defined merge). `addedAt` reflects the original add, not the
+ * last edit.
+ *
+ * `formDisplay` coupling: whenever the service sets `formData` in a
+ * patch, it MUST also set `formDisplay` — the two must move together
+ * or the display would describe answers that no longer exist. This is
+ * enforced at the service layer, not here; the repository treats them
+ * as independent fields.
  */
 export interface UpdateCartItemPatch {
   readonly formData?: Record<string, string | readonly string[]>;
+  readonly formDisplay?: readonly CartItemFormDisplayEntrySubdoc[];
   readonly attachmentPublicIds?: readonly string[];
 }
 
@@ -184,6 +221,10 @@ export async function findOrCreateCartForUser(
  * and `addedAt` are set here (not left to schema defaults), because
  * schema defaults do NOT fire on `$push`-created subdocuments.
  *
+ * `formDisplay` is copied (`[...payload.formDisplay]`) so the caller's
+ * frozen array is never handed to Mongoose. Same defensive copy the
+ * `attachmentPublicIds` field already does.
+ *
  * Returns the updated lean cart, or null if the user has no cart.
  * The service layer should call `findOrCreateCartForUser` first to
  * guarantee a cart exists.
@@ -207,6 +248,7 @@ export async function addItem(
           id: itemId,
           service: payload.service,
           formData: payload.formData,
+          formDisplay: [...payload.formDisplay],
           attachmentPublicIds: [...payload.attachmentPublicIds],
           addedAt,
         },
@@ -227,7 +269,11 @@ export async function addItem(
  * cannot distinguish those cases, which is deliberate (same discipline
  * as address ownership scoping).
  *
- * If the patch is empty (both fields undefined), returns the current
+ * `formData` and `formDisplay` are independent fields at this layer,
+ * but the service layer always sets them together — see
+ * `UpdateCartItemPatch` JSDoc.
+ *
+ * If the patch is empty (all fields undefined), returns the current
  * cart without issuing a write — avoids a useless round-trip and a
  * misleading `updatedAt` bump on the parent.
  */
@@ -247,6 +293,9 @@ export async function updateItem(
 
   if (patch.formData !== undefined) {
     $set['items.$.formData'] = patch.formData;
+  }
+  if (patch.formDisplay !== undefined) {
+    $set['items.$.formDisplay'] = [...patch.formDisplay];
   }
   if (patch.attachmentPublicIds !== undefined) {
     $set['items.$.attachmentPublicIds'] = [...patch.attachmentPublicIds];
