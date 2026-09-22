@@ -1,0 +1,804 @@
+/*
+ * @businessplus/web — quote request submit form styles
+ *
+ * Companion stylesheet for `SubmitQuoteRequest.tsx`. Every class the
+ * TSX references is defined here. If a class is missing, `styles.foo`
+ * resolves to `undefined` and the browser silently falls back to UA
+ * defaults (§27 #188) — a visual regression, not a build error.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * WHAT THIS FILE STYLES
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   Three visual surfaces stacked vertically inside one grey card:
+ *
+ *     1. Address picker      — rows with radio + summary + delete ×
+ *     2. Inline add-address  — white sub-card revealed on demand
+ *     3. Submit block        — note textarea + submit button
+ *
+ *   Plus two standalone views that replace everything on state change:
+ *
+ *     4. Success view        — replaces the form after a successful post
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * ADDRESS ROW STRUCTURE — WHY IT'S A GRID, NOT A LABEL
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   Each address row is:
+ *
+ *     .addressRow          — grid: [selectable label] [actions column]
+ *       .addressOption     — the <label>; click → selects the radio
+ *       .addressActions    — the × or the Cancel/Delete pair
+ *
+ *   The selectable region and the actions region are siblings, NOT
+ *   nested. This is deliberate: a <button> inside a <label> gets its
+ *   clicks forwarded to the label's contained <input> (the browser
+ *   treats any click on a label as a click on its input). Nesting ×
+ *   inside .addressOption would mean every delete click also toggles
+ *   the radio. See `SubmitQuoteRequest.tsx` "WHY THE × BUTTON SITS
+ *   OUTSIDE THE ROW'S `<label>`" for the full trace.
+ *
+ *   The card styling (border, background, radius, hover, checked
+ *   highlight) lives on .addressRow — the OUTER element. This makes
+ *   the whole row read as one selectable card, with the × floating
+ *   on the right.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * CHECKED STATE — `:has()` ON THE ROW
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   The radio input lives inside .addressOption, but the highlight
+ *   belongs on .addressRow. `.addressRow:has(.radio:checked)` styles
+ *   the outer card based on the inner input's state — no JS class,
+ *   no wrapper ref. Supported in every target browser (Chrome 105+,
+ *   Safari 15.4+, Firefox 121+).
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * TOKENS — WITH FALLBACKS
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   Same palette and fallback convention as every other module:
+ *
+ *      #0058f9  — primary blue (brand)
+ *      #0046c7  — primary blue hover
+ *      #0f172a  — near-black text
+ *      #4b5563  — muted body text
+ *      #6b7280  — lighter muted
+ *      #9ca3af  — placeholder gray
+ *      #d1d5db  — default border gray
+ *      #e5e7eb  — lighter border
+ *      #f3f4f6  — surface gray (outer card)
+ *      #f9fafb  — lighter surface (sub-cards)
+ *      #dc2626  — error text (red-600)
+ *      #b91c1c  — error hover (red-700)
+ *      #fca5a5  — error border (red-300)
+ *      #fecaca  — lighter error border (red-200)
+ *      #fef2f2  — error surface (red-50)
+ *      #16a34a  — success text (green-600)
+ *      #bbf7d0  — success border (green-200)
+ *      #f0fdf4  — success surface (green-50)
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * EXPLICIT BORDER ON BUTTONS — MANDATORY
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   Every <button> in this file declares `border` explicitly. The UA
+ *   default (~2px outset ButtonBorder, §27 #154) shows through the
+ *   moment `background` is set without `border`, and produces the
+ *   grey-bar-with-dark-ring look the unstyled version showed on
+ *   "Add a new address" and "Save & use this address".
+ */
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Outer form container
+ *
+ * A <div> (not a <form>) because the component renders THREE sibling
+ * <form> elements — the inline add-address form, the submit form,
+ * and (transitively) nothing else. Nested forms are invalid HTML and
+ * behave unpredictably, so the outer container is a plain div.
+ * ───────────────────────────────────────────────────────────────────── */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 28px;
+  background-color: #f9fafb;
+  border-radius: 12px;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Address picker — fieldset + row list
+ * ───────────────────────────────────────────────────────────────────── */
+
+.fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0;
+  margin: 0;
+  border: none;
+}
+
+.legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.addressList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Address row — grid [ selectable label ] [ actions ]
+ *
+ * The card styling (border, radius, hover, checked) lives HERE, on
+ * the outer element, so the whole row reads as one selectable unit
+ * with the actions column floating on the right.
+ * ───────────────────────────────────────────────────────────────────── */
+
+.addressRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+/* Suppress hover on the whole fieldset when it's disabled (during
+   submit or a delete request). */
+.fieldset:not(:disabled) .addressRow:hover {
+  border-color: #d1d5db;
+}
+
+/* Highlight the selected row. `:has()` looks INSIDE the row for a
+   checked radio — the radio lives in .addressOption, the styling
+   lives on .addressRow. See file header "CHECKED STATE". */
+.addressRow:has(.radio:checked) {
+  border-color: #0058f9;
+  background-color: rgba(0, 88, 249, 0.03);
+}
+
+/* Dim the entire picker during submit or delete. */
+.fieldset:disabled .addressRow {
+  opacity: 0.6;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Selectable region — the <label> containing radio + summary
+ *
+ * No border/background of its own — those live on .addressRow. This
+ * element is only the click target for selecting the radio.
+ * ───────────────────────────────────────────────────────────────────── */
+
+.addressOption {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  /* Reset the label's default cursor to signal "this is clickable"
+     — the whole label acts as the radio's hit area. */
+  cursor: pointer;
+  /* No padding — the padding lives on .addressRow, so the hover
+     highlight extends to the row's outer edges. */
+}
+
+.radio {
+  accent-color: #0058f9;
+  margin-top: 3px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.radio:disabled {
+  cursor: not-allowed;
+}
+
+.addressSummary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.addressLabel {
+  font-size: 13px;
+  font-weight: 600;
+  color: #0058f9;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.addressLine {
+  font-size: 14px;
+  line-height: 1.5;
+  color: #4b5563;
+  /* Allow long street names to wrap rather than overflow the grid
+     column — minmax(0, 1fr) on the grid track handles this, but the
+     inner span still needs word-wrap for very long unbroken strings
+     (long building names, no spaces). */
+  word-wrap: break-word;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Actions region — delete ×, or Cancel/Delete confirm pair
+ *
+ * Sibling of the label, so clicks here never toggle the radio. See
+ * the file header for the reasoning.
+ * ───────────────────────────────────────────────────────────────────── */
+
+.addressActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  /* Align to the top of the row for rows with multi-line summaries. */
+  align-self: center;
+}
+
+/* ── The × delete button — small, quiet, red on hover ── */
+
+.deleteBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-family: inherit;
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 1;
+  color: #9ca3af;
+  background-color: transparent;
+  /* Explicit border — invisible here, but satisfies the "always
+     declare border" rule and keeps the button from inheriting a UA
+     ring in any browser. */
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: color 120ms ease, background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.deleteBtn:hover:not(:disabled) {
+  color: #dc2626;
+  background-color: #fef2f2;
+  border-color: #fecaca;
+}
+
+.deleteBtn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.deleteBtn:focus-visible {
+  outline: 2px solid #dc2626;
+  outline-offset: 2px;
+  color: #dc2626;
+}
+
+/* ── Cancel button — neutral, small, in the confirm pair ── */
+
+.cancelDeleteBtn {
+  padding: 6px 12px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #4b5563;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease,
+    color 120ms ease;
+}
+
+.cancelDeleteBtn:hover:not(:disabled) {
+  background-color: #f9fafb;
+  border-color: #9ca3af;
+  color: #0f172a;
+}
+
+.cancelDeleteBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.cancelDeleteBtn:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+/* ── Delete (confirm) button — red fill, small, in the confirm pair ── */
+
+.confirmDeleteBtn {
+  padding: 6px 14px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #ffffff;
+  background-color: #dc2626;
+  border: 1px solid #dc2626;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease,
+    opacity 120ms ease;
+}
+
+.confirmDeleteBtn:hover:not(:disabled) {
+  background-color: #b91c1c;
+  border-color: #b91c1c;
+}
+
+.confirmDeleteBtn:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.confirmDeleteBtn:focus-visible {
+  outline: 2px solid #dc2626;
+  outline-offset: 2px;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * "+ Add a new address" — outlined blue, matches cart page's Remove
+ * ───────────────────────────────────────────────────────────────────── */
+
+.addAddressBtn {
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 10px 20px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #0058f9;
+  background-color: #ffffff;
+  border: 1px solid #0058f9;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.addAddressBtn:hover:not(:disabled) {
+  background-color: rgba(0, 88, 249, 0.06);
+}
+
+.addAddressBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.addAddressBtn:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Inline add-address sub-card — white on the grey outer card
+ * ───────────────────────────────────────────────────────────────────── */
+
+.addForm {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+
+.addFormNote {
+  margin: 0;
+  padding: 12px 14px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #4b5563;
+  background-color: rgba(0, 88, 249, 0.05);
+  border-left: 3px solid #0058f9;
+  border-radius: 4px;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Form fields — shared shape for inputs and textareas
+ * ───────────────────────────────────────────────────────────────────── */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fieldLabel {
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.optional {
+  font-weight: 400;
+  color: #6b7280;
+}
+
+.input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #0f172a;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  outline: none;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.input:focus {
+  border-color: #0058f9;
+  box-shadow: 0 0 0 3px rgba(0, 88, 249, 0.15);
+}
+
+.input:disabled {
+  cursor: not-allowed;
+  color: #6b7280;
+  background-color: #f9fafb;
+  opacity: 1;
+}
+
+.input::placeholder {
+  color: #9ca3af;
+}
+
+.textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #0f172a;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  outline: none;
+  resize: vertical;
+  min-height: 100px;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.textarea:focus {
+  border-color: #0058f9;
+  box-shadow: 0 0 0 3px rgba(0, 88, 249, 0.15);
+}
+
+.textarea:disabled {
+  cursor: not-allowed;
+  color: #6b7280;
+  background-color: #f9fafb;
+  opacity: 1;
+}
+
+.textarea::placeholder {
+  color: #9ca3af;
+}
+
+.helperText {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+.fieldGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+@media (max-width: 480px) {
+  .fieldGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Checkbox row — Set as my default address
+ * ───────────────────────────────────────────────────────────────────── */
+
+.checkboxRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: #0f172a;
+  cursor: pointer;
+  padding: 4px 0;
+}
+
+.checkbox {
+  accent-color: #0058f9;
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Add-form action row — Cancel + Save & use this address
+ * ───────────────────────────────────────────────────────────────────── */
+
+.addFormActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.cancelBtn {
+  padding: 9px 20px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #4b5563;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease,
+    color 120ms ease;
+}
+
+.cancelBtn:hover:not(:disabled) {
+  background-color: #f9fafb;
+  border-color: #9ca3af;
+  color: #0f172a;
+}
+
+.cancelBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.cancelBtn:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.saveAddressBtn {
+  padding: 9px 24px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #ffffff;
+  background-color: #0058f9;
+  border: 1px solid #0058f9;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease,
+    opacity 120ms ease;
+}
+
+.saveAddressBtn:hover:not(:disabled) {
+  background-color: #0046c7;
+  border-color: #0046c7;
+}
+
+.saveAddressBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.saveAddressBtn:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Submit block — note textarea + submit button
+ * ───────────────────────────────────────────────────────────────────── */
+
+.submitBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Error boxes — field-level (bullet list) and general (paragraph)
+ * ───────────────────────────────────────────────────────────────────── */
+
+.errorBox {
+  padding: 14px 16px;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  color: #dc2626;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.errorTitle {
+  margin: 0;
+  font-weight: 600;
+}
+
+.errorList {
+  margin: 8px 0 0 0;
+  padding-left: 20px;
+  list-style: disc;
+}
+
+.errorList li {
+  margin-top: 4px;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Submit button
+ * ───────────────────────────────────────────────────────────────────── */
+
+.submitBtn {
+  align-self: flex-start;
+  padding: 12px 32px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #ffffff;
+  background-color: #0058f9;
+  border: 1px solid #0058f9;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease,
+    opacity 120ms ease;
+}
+
+.submitBtn:hover:not(:disabled) {
+  background-color: #0046c7;
+  border-color: #0046c7;
+}
+
+.submitBtn:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.submitBtn:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Success view — replaces the form after a successful submit
+ * ───────────────────────────────────────────────────────────────────── */
+
+.successState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 48px 24px;
+  text-align: center;
+  background-color: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 12px;
+}
+
+.successBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  font-size: 28px;
+  font-weight: 700;
+  color: #ffffff;
+  background-color: #16a34a;
+  border-radius: 50%;
+}
+
+.successTitle {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #0f172a;
+}
+
+.successBody {
+  margin: 0;
+  max-width: 480px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: #4b5563;
+}
+
+.refBox {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 24px;
+  margin-top: 4px;
+  background-color: #ffffff;
+  border: 1px solid #bbf7d0;
+  border-radius: 8px;
+}
+
+.refLabel {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #6b7280;
+}
+
+.refValue {
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  font-size: 18px;
+  font-weight: 700;
+  color: #0058f9;
+}
+
+.successCta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 8px;
+  padding: 12px 32px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #ffffff;
+  background-color: #0058f9;
+  border: 1px solid #0058f9;
+  border-radius: 6px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.successCta:hover {
+  background-color: #0046c7;
+  border-color: #0046c7;
+}
+
+.successCta:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Accessibility — reduced motion
+ * ───────────────────────────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .addressRow,
+  .deleteBtn,
+  .cancelDeleteBtn,
+  .confirmDeleteBtn,
+  .addAddressBtn,
+  .input,
+  .textarea,
+  .cancelBtn,
+  .saveAddressBtn,
+  .submitBtn,
+  .successCta {
+    transition: none;
+  }
+}
