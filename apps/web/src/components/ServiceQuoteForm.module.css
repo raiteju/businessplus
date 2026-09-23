@@ -71,6 +71,20 @@
  *   `:focus-visible` (not `:focus`) so mouse clicks do not flash a
  *   ring on the field the user just clicked — the modern browser
  *   behavior most users expect.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * ATTACHMENT SECTION
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   `.attachmentSection` wraps the `<AttachmentUpload />` component
+ *   and separates it visually from the schema-driven form fields
+ *   above. A thin top border and generous top padding make it clear
+ *   the attachment area is a distinct part of the form — same idea
+ *   as a `<fieldset>` with a border, without the semantic overhead.
+ *
+ *   The AttachmentUpload component owns its own internal styles
+ *   (see `cart/AttachmentUpload.module.css`). This class is purely
+ *   a spatial separator.
  */
 
 /* ─────────────────────────────────────────────────────────────────────
@@ -214,6 +228,20 @@ select.control {
    pattern is preserved for when per-field disabling is introduced. */
 .option input:disabled {
   cursor: not-allowed;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Attachment section — wrapper around <AttachmentUpload />
+ *
+ * A thin top border and generous top padding separate the attachment
+ * area from the schema-driven form fields. The component inside
+ * carries its own internal styles; this class is purely spatial.
+ * ───────────────────────────────────────────────────────────────────── */
+
+.attachmentSection {
+  margin-top: 4px;
+  padding-top: 20px;
+  border-top: 1px solid #e5e7eb;
 }
 
 /* ─────────────────────────────────────────────────────────────────────

@@ -73,6 +73,7 @@
  *   /api/v1/quotations/*     → quotationCustomerRouter   (Phase 9 customer actions)
  *   /api/v1/payments/*       → paymentRouter             (Phase 10)
  *   /api/v1/reviews/*        → reviewRouter              (Phase 11)
+ *   /api/v1/uploads/*        → uploadRouter              (Phase 14 Slice B)
  *   /api/v1/subscriptions/*  → subscriptionRouter        (Phase 8.4 File 8)
  *   /api/v1/notifications/*  → notificationRouter        (Phase 12)
  *   /api/v1/admin/*          → adminRouter               (Phase 13)
@@ -163,6 +164,27 @@
  *   See `review.routes.ts` for the per-route middleware chains, and
  *   the "ROUTE ORDERING — STATIC BEFORE PARAM" note there for why
  *   `GET /me` is declared before `GET /:id`.
+ *
+ * UPLOADS — CROSS-CUTTING, ANY AUTHENTICATED ROLE (PHASE 14 SLICE B)
+ *
+ *   `uploadRouter` is mounted at `/uploads/*` and exposes one endpoint
+ *   today: `POST /uploads/sign`, which returns a signed upload request
+ *   for direct-to-Cloudinary uploads.
+ *
+ *   The mount is NOT nested under a feature prefix (`/cart/uploads`,
+ *   `/provider/uploads`) because uploads are a cross-cutting concern —
+ *   customers attach photos to cart items today, providers will
+ *   attach verification documents in a future slice, and admins may
+ *   attach moderation evidence in Phase 13. None of those features
+ *   own the upload flow; they all consume the same signature
+ *   endpoint.
+ *
+ *   Auth posture: signed-in, any role. The route mounts `authenticate`
+ *   but no `authorize(...)` gate — a signed-out visitor has no
+ *   business requesting upload credentials, but every signed-in role
+ *   does. Per-role gating (if it ever becomes necessary) belongs
+ *   inside the consuming feature's mutation, not on the signature
+ *   endpoint.
  */
 
 import { Router } from 'express';
@@ -183,6 +205,7 @@ import { providerRouter } from '../modules/provider/provider.routes';
 import { quotationCustomerRouter } from '../modules/quotation/quotation-customer.routes';
 import { quoteRequestRouter } from '../modules/quote-request/quote-request.routes';
 import { reviewRouter } from '../modules/review/review.routes';
+import { uploadRouter } from '../modules/upload/upload.routes';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Dependency-injected middleware wiring (runs once at module load)
@@ -258,6 +281,11 @@ routes.use('/payments', paymentRouter);
 // `GET /me` is declared before `GET /:id` inside reviewRouter to keep
 // `/reviews/me` from matching the param route — see review.routes.ts.
 routes.use('/reviews', reviewRouter);
+
+// Phase 14 Slice B — Uploads (Cloudinary signature generation).
+// Cross-cutting, any authenticated role — see the UPLOADS note in the
+// file header for why this is not nested under a feature prefix.
+routes.use('/uploads', uploadRouter);
 
 // ── Phase 8.4 File 8 + Phase 12–13 mount points (uncomment as features land) ─
 //
