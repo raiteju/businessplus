@@ -1,38 +1,78 @@
 /**
- * @businessplus/web — MarketingHeader styles
+ * @businessplus/web - MarketingHeader styles
  *
  * Layout rules for the 2-tier marketing header + its mobile drawer.
  * Design tokens and globals live in globals.css / tokens.css; this
  * file only holds rules that belong to this component.
  *
- * ═════════════════════════════════════════════════════════════════════
- * WORDMARK + CITY TAGLINE — ROW LAYOUT
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
+ * WHAT CHANGED IN THIS REVISION (drawer avatar cleanup)
+ * ---------------------------------------------------------------------
+ *
+ *   One dead class was removed: `.drawerUserAvatar`.
+ *
+ *   The drawer's user block previously rendered an inline <span> with
+ *   initials. As of the shared-`UserAvatar` refactor, it renders
+ *   `components/shared/UserAvatar` (size="md") -- the same component
+ *   used by the desktop dropdown and by ProviderHeader. That component
+ *   carries its own styling (its own `.module.css`), so the inline
+ *   span styles here are unused.
+ *
+ *   Grep verification before removal: no `styles.drawerUserAvatar`
+ *   reference exists in `MarketingHeader.tsx`. The shared UserAvatar
+ *   component reads its own module.
+ *
+ * ---------------------------------------------------------------------
+ * WHAT CHANGED IN AN EARLIER REVISION (bell extraction)
+ * ---------------------------------------------------------------------
+ *
+ *   The bell was extracted to
+ *   `components/shared/NotificationBell.tsx` +
+ *   `components/shared/NotificationBell.module.css`. Every bell-only
+ *   class was removed from this file:
+ *
+ *     .bellWrap
+ *     .bellButton
+ *     .bellBadge
+ *     .bellDropdown
+ *     .bellDropdownHeader
+ *     .bellDropdownTitle
+ *     .bellDropdownCount
+ *     .bellEmpty
+ *     .bellEmptyTitle
+ *     .bellEmptyBody
+ *     .bellList
+ *     .bellItem
+ *     .bellItemTitle
+ *     .bellItemTime
+ *     .bellItemBody
+ *     .bellFooter
+ *     .bellFooterBtn
+ *
+ *   This file now only styles:
+ *     - the header shell (utility strip + main row + search + CTA)
+ *     - the mobile drawer
+ *     - the mobile cart icon and hamburger
+ *
+ *   The shared bell component reads its styles from its own module.
+ *
+ * ---------------------------------------------------------------------
+ * WORDMARK + CITY TAGLINE - ROW LAYOUT
+ * ---------------------------------------------------------------------
  *
  *   The desktop wordmark anchor contains the Logo SVG and a small
- *   city tagline SIDE BY SIDE (row-flex, vertically centered). The
- *   city reads as a subtle location label to the right of the brand
- *   mark, not as a stacked subtitle.
+ *   city tagline SIDE BY SIDE (row-flex, vertically centered).
  *
- *   `.tagline` font-size is 10px — small enough to read as context,
- *   large enough to remain legible. Color is `--bp-color-text-tertiary`
- *   so it sits visually below the bold brand mark in the hierarchy.
- *
- *   The whole `.wordmark` is `display: none` below 768px (see the
- *   mobile media query); the mobile-only `.mobileWordmark` in the
- *   utility strip takes over — no tagline there.
- *
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
  * DRAWER CTA BORDER
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
  *
- *   `.drawerCta` declares `border: 1px solid var(--bp-color-interactive-primary-bg)`
- *   explicitly. Without it, `<button>`'s UA default border (~2px
- *   outset ButtonBorder) shows through as a grey ring around the
+ *   `.drawerCta` declares an explicit border. Without it, `<button>`'s
+ *   UA default border shows through as a grey ring around the
  *   otherwise clean blue button.
  */
 
-/* ── Root: stacked rows ── */
+/* -- Root: stacked rows -- */
 
 .root {
   position: sticky;
@@ -42,7 +82,7 @@
   box-shadow: var(--bp-shadow-xs);
 }
 
-/* ── Row 1: utility strip ── */
+/* -- Row 1: utility strip -- */
 
 .utilityStrip {
   background: var(--bp-color-interactive-primary-bg);
@@ -102,7 +142,7 @@
   gap: var(--bp-space-6);
 }
 
-/* ── Mobile-only elements in the utility strip ── */
+/* -- Mobile-only elements in the utility strip -- */
 
 .mobileWordmark,
 .mobileCartIcon,
@@ -110,7 +150,7 @@
   display: none;
 }
 
-/* ── Row 2: main header ── */
+/* -- Row 2: main header -- */
 
 .mainRow {
   background: var(--bp-color-surface-default);
@@ -125,10 +165,7 @@
   height: 72px;
 }
 
-/* ── Wordmark + city tagline (desktop) ──
-   Row-flex with center alignment: Logo SVG and city label sit side
-   by side, vertically centered. See the file header for the layout
-   rationale. */
+/* -- Wordmark + city tagline (desktop) -- */
 
 .wordmark {
   display: inline-flex;
@@ -152,7 +189,7 @@
   white-space: nowrap;
 }
 
-/* ── Search cluster ── */
+/* -- Search cluster -- */
 
 .searchCluster {
   display: flex;
@@ -219,7 +256,7 @@
   background: var(--bp-color-border-subtle);
 }
 
-/* ── Primary CTA ── */
+/* -- Primary CTA -- */
 
 .startNow {
   display: inline-flex;
@@ -243,7 +280,7 @@
   text-decoration: none;
 }
 
-/* ── Hamburger (mirrors HeroNav) ── */
+/* -- Hamburger (mirrors HeroNav) -- */
 
 .burger {
   display: inline-flex;
@@ -276,9 +313,9 @@
   transform: translateY(-6px) rotate(-45deg);
 }
 
-/* ═══════════════════════════════════════════════════════════════════
+/* =====================================================================
    MOBILE DRAWER
-   ═══════════════════════════════════════════════════════════════════ */
+   ===================================================================== */
 
 .drawerLayer {
   position: fixed;
@@ -360,19 +397,15 @@
   border-bottom: 1px solid var(--bp-color-border-subtle);
 }
 
-.drawerUserAvatar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: var(--bp-color-interactive-primary-bg);
-  color: var(--bp-color-interactive-primary-fg);
-  font-weight: var(--bp-font-weight-semibold);
-  font-size: var(--bp-font-size-base);
-  flex-shrink: 0;
-}
+/*
+ * .drawerUserAvatar was removed in this revision.
+ *
+ * The drawer's user block now renders the shared <UserAvatar>
+ * component (see `components/shared/UserAvatar.tsx` +
+ * `UserAvatar.module.css`), which carries its own sizing, shape,
+ * fallback color, and onError handling. The inline initials span
+ * that previously used this class is gone.
+ */
 
 .drawerUserText {
   display: flex;
@@ -445,9 +478,9 @@
   border-color: var(--bp-color-interactive-primary-bg-hover);
 }
 
-/* ═══════════════════════════════════════════════════════════════════
+/* =====================================================================
    RESPONSIVE
-   ═══════════════════════════════════════════════════════════════════ */
+   ===================================================================== */
 
 @media (max-width: 900px) {
   .locationSegment {

@@ -1,0 +1,199 @@
+/*
+ * @businessplus/web -- OrderRow styles
+ *
+ * Companion stylesheet for OrderRow.tsx. Every class referenced in
+ * the TSX must exist here (Codebase Rule: "Every class referenced
+ * in TSX must exist in companion .module.css").
+ *
+ * ---------------------------------------------------------------------
+ * LAYOUT -- flex row, identity on the left, summary on the right
+ * ---------------------------------------------------------------------
+ *
+ *   Each row is a horizontal flex container. The `.info` block
+ *   takes the remaining width; `.summary` is right-aligned and
+ *   width-hugs its content. On narrow viewports the row collapses
+ *   to a column stack (see the media query at the bottom).
+ *
+ *   Rows are `<li>` elements inside the page's `<ul>`, so this
+ *   stylesheet does NOT reset `list-style` on the parent -- the
+ *   page's list container handles that.
+ *
+ * ---------------------------------------------------------------------
+ * STATUS PILL COLORS -- MATCH JobRow.tsx PALETTE
+ * ---------------------------------------------------------------------
+ *
+ *   The provider jobs list (`JobRow.module.css`) and the customer
+ *   orders list share the same semantic palette:
+ *
+ *     green  -> success / done
+ *     blue   -> in flight
+ *     amber  -> waiting on user
+ *     grey   -> dead / no action
+ *     slate  -> reversed
+ *
+ *   Keeping the two surfaces visually identical means a support
+ *   agent reading both does not have to relearn the colors per
+ *   surface. If JobRow's palette ever changes, this file must be
+ *   updated in lockstep.
+ *
+ * ---------------------------------------------------------------------
+ * TOKENS
+ * ---------------------------------------------------------------------
+ *
+ *   Uses the same design tokens as the rest of the app. Fallback
+ *   values are inlined after each `var()` so the row renders
+ *   reasonably even if a token is missing from the theme.
+ */
+
+/* -- Row container -- */
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  border: 1px solid var(--color-border-subtle, #e5e7eb);
+  border-radius: 10px;
+  background: var(--color-surface, #ffffff);
+  list-style: none;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.row:hover {
+  border-color: var(--color-border-strong, #d1d5db);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+/* -- Left: identity, description, date -- */
+
+.info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.titleLine {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ref {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted, #6b7280);
+  font-variant-numeric: tabular-nums;
+}
+
+.kind {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-subtle, #9ca3af);
+}
+
+.description {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--color-text, #111827);
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.date {
+  font-size: 13px;
+  color: var(--color-text-muted, #6b7280);
+}
+
+/* -- Right: amount + status pill -- */
+
+.summary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.amount {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-text, #111827);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* -- Status pill -- */
+
+.statusPill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.statusPending {
+  color: #92400e;
+  background: #fef3c7;
+  border-color: #fde68a;
+}
+
+.statusPaid {
+  color: #1e40af;
+  background: #dbeafe;
+  border-color: #bfdbfe;
+}
+
+.statusFulfilled {
+  color: #166534;
+  background: #dcfce7;
+  border-color: #bbf7d0;
+}
+
+.statusFailed {
+  color: #7f1d1d;
+  background: #fee2e2;
+  border-color: #fecaca;
+}
+
+.statusCancelled {
+  color: #374151;
+  background: #f3f4f6;
+  border-color: #e5e7eb;
+}
+
+.statusRefunded {
+  color: #334155;
+  background: #e2e8f0;
+  border-color: #cbd5e1;
+}
+
+/* -- Narrow viewports: stack the summary below the info -- */
+
+@media (max-width: 640px) {
+  .row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .summary {
+    align-items: flex-start;
+    flex-direction: row;
+    justify-content: space-between;
+    width: 100%;
+  }
+}

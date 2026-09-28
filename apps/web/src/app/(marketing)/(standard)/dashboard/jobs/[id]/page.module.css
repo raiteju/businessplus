@@ -1,0 +1,647 @@
+/*
+ * @businessplus/web -- quote request detail styles
+ *
+ * Companion stylesheet for
+ * `(standard)/dashboard/jobs/[id]/page.tsx`. Every class referenced
+ * there is defined here. A missing class resolves to `undefined` and
+ * the browser silently falls back to UA defaults (handoff Lesson
+ * #188) -- the failure mode is a visual regression, not a build
+ * error.
+ *
+ * ---------------------------------------------------------------------
+ * LAYOUT -- MATCHES THE DESIGN MOCKUP
+ * ---------------------------------------------------------------------
+ *
+ *   Top to bottom:
+ *     - Breadcrumb (My Jobs / REF-JB#####)
+ *     - Header (ref number + status pill, subtitle line)
+ *     - Address card (service address snapshot)
+ *     - Note card (conditional -- only when customerNote is present)
+ *     - Per-item sections:
+ *         . Header: service name + quotation count / "Awaiting quotations"
+ *         . Body: quotation cards OR per-item empty state
+ *         . Actions row (conditional -- see .actionsRow):
+ *             - CompleteJobButton (job completion)
+ *             - ReviewForm (review submission)
+ *     - Back link
+ *
+ *   Each quotation card is a three-column grid:
+ *
+ *     [ avatar ] [ business name + stars + preview ] [ price pill ]
+ *
+ * ---------------------------------------------------------------------
+ * WHAT CHANGED IN THIS REVISION (job completion integration)
+ * ---------------------------------------------------------------------
+ *
+ *   Added .actionsRow -- a vertical stack that wraps the item's
+ *   post-acceptance actions: the CompleteJobButton and the
+ *   ReviewForm. Provides the top spacing that separates the block
+ *   from the last quotation card, and a consistent gap between the
+ *   two children when both render.
+ *
+ *   Added .completeWrap -- a flex column that keeps the button at
+ *   its natural width, left-aligned. The button does not stretch to
+ *   fill the row; the wrapper prevents a stray stretch from a
+ *   sibling flex context.
+ *
+ *   The .reviewFormWrap class from the previous revision is still
+ *   present, now nested inside .actionsRow. Its margin-top is
+ *   effectively neutralized by the parent's gap, but leaving it in
+ *   place means the CSS class remains meaningful in isolation (for
+ *   a future render where the wrapper is used standalone).
+ *
+ * ---------------------------------------------------------------------
+ * TOKENS -- WITH FALLBACKS
+ * ---------------------------------------------------------------------
+ *
+ *   Same palette as `dashboard/page.module.css`,
+ *   `cart/page.module.css`, `ServiceQuoteForm.module.css`, and
+ *   `services/[slug]/page.module.css`:
+ *
+ *      #0058f9  -- primary blue
+ *      #0046c7  -- primary blue hover
+ *      #0f172a  -- near-black text
+ *      #4b5563  -- muted body text
+ *      #6b7280  -- lighter muted
+ *      #9ca3af  -- placeholder grey
+ *      #d1d5db  -- default border grey
+ *      #e5e7eb  -- lighter border grey
+ *      #f3f4f6  -- surface grey
+ *      #f9fafb  -- lighter surface
+ *      #ffffff  -- card white
+ *      #fbbf24  -- star gold
+ *      #d1d5db  -- star empty grey (same value as border grey)
+ *
+ * ---------------------------------------------------------------------
+ * STATUS PILL VARIANTS
+ * ---------------------------------------------------------------------
+ *
+ *   Six variants, one per `QuoteRequestStatus` literal. Each has a
+ *   distinct background/text colour so the customer can scan a list
+ *   and read state at a glance. The palette is semantic:
+ *
+ *     active      -- blue (in-flight, normal)
+ *     in_review   -- amber (customer action needed)
+ *     awarded     -- purple (decision made, work pending)
+ *     completed   -- green (terminal success)
+ *     cancelled   -- grey (terminal, neutral)
+ *     expired     -- red (terminal, attention)
+ *
+ *   Colour is never the SOLE signal -- the label text inside the
+ *   pill carries the meaning. Colour is redundant encoding.
+ */
+
+/* ---------------------------------------------------------------------
+ * Breadcrumb
+ * --------------------------------------------------------------------- */
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0 12px;
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.breadcrumbLink {
+  color: #0058f9;
+  text-decoration: none;
+  font-weight: 500;
+  transition: text-decoration-color 120ms ease;
+}
+
+.breadcrumbLink:hover {
+  text-decoration: underline;
+}
+
+.breadcrumbLink:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.breadcrumbSep {
+  color: #9ca3af;
+}
+
+.breadcrumbCurrent {
+  color: #4b5563;
+  font-weight: 500;
+}
+
+/* ---------------------------------------------------------------------
+ * Header
+ * --------------------------------------------------------------------- */
+
+.header {
+  margin: 0 0 24px;
+}
+
+.headerMain {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 0 0 8px;
+}
+
+.title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #0f172a;
+}
+
+.titleLabel {
+  color: #6b7280;
+  font-weight: 500;
+}
+
+.titleValue {
+  color: #0058f9;
+}
+
+.subtitle {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #4b5563;
+}
+
+@media (max-width: 640px) {
+  .title {
+    font-size: 20px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Status pill
+ *
+ * Base class carries the shared chrome; per-status modifier classes
+ * set only background/text colour. See "STATUS PILL VARIANTS" in the
+ * file header for the semantic palette.
+ * --------------------------------------------------------------------- */
+
+.statusPill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.statusPillActive {
+  background-color: #eff6ff;
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+}
+
+.statusPillReview {
+  background-color: #fffbeb;
+  color: #b45309;
+  border-color: #fde68a;
+}
+
+.statusPillAwarded {
+  background-color: #f5f3ff;
+  color: #6d28d9;
+  border-color: #ddd6fe;
+}
+
+.statusPillCompleted {
+  background-color: #ecfdf5;
+  color: #047857;
+  border-color: #a7f3d0;
+}
+
+.statusPillCancelled {
+  background-color: #f3f4f6;
+  color: #4b5563;
+  border-color: #e5e7eb;
+}
+
+.statusPillExpired {
+  background-color: #fef2f2;
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+/* ---------------------------------------------------------------------
+ * Info cards (address, note)
+ * --------------------------------------------------------------------- */
+
+.addressCard,
+.noteCard {
+  padding: 18px 24px;
+  margin: 0 0 16px;
+  background-color: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+}
+
+.addressHeading,
+.noteHeading {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #6b7280;
+}
+
+.addressLine,
+.noteBody {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: #0f172a;
+}
+
+.noteBody {
+  white-space: pre-wrap;
+}
+
+/* ---------------------------------------------------------------------
+ * Item section
+ *
+ * One per item in the quote request. Visually separated by a top
+ * border so the customer can tell where one item's quotations end
+ * and the next begins.
+ * --------------------------------------------------------------------- */
+
+.itemSection {
+  margin: 0 0 32px;
+  padding-top: 24px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.itemSection:first-of-type {
+  border-top: none;
+  padding-top: 0;
+}
+
+.itemHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 0 0 14px;
+}
+
+.itemTitle {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #0f172a;
+}
+
+.itemMeta {
+  font-size: 14px;
+  font-weight: 500;
+  color: #6b7280;
+}
+
+/* ---------------------------------------------------------------------
+ * Quotation list
+ * --------------------------------------------------------------------- */
+
+.quotationList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quotationRow {
+  min-width: 0;
+}
+
+/* ---------------------------------------------------------------------
+ * Quotation card
+ *
+ * Three-column grid, matching the mockup:
+ *
+ *   [ avatar ] [ business name + stars + preview ] [ price pill ]
+ *
+ * `minmax(0, ...)` on the middle track prevents a long business name
+ * from forcing the row wider than its container (Lesson #193).
+ * --------------------------------------------------------------------- */
+
+.quotationCard {
+  display: grid;
+  grid-template-columns:
+    64px
+    minmax(0, 1fr)
+    auto;
+  align-items: center;
+  gap: 20px;
+  padding: 18px 24px;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+}
+
+@media (max-width: 640px) {
+  .quotationCard {
+    grid-template-columns: 48px minmax(0, 1fr);
+    row-gap: 12px;
+    padding: 16px;
+  }
+
+  .priceColumn {
+    grid-column: 2;
+    justify-self: flex-start;
+  }
+}
+
+/* -- Avatar -- */
+
+.avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  background-color: #e5e7eb;
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.avatarInitial {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1;
+  color: #6b7280;
+  user-select: none;
+}
+
+@media (max-width: 640px) {
+  .avatar {
+    width: 48px;
+    height: 48px;
+  }
+
+  .avatarInitial {
+    font-size: 18px;
+  }
+}
+
+/* -- Provider details -- */
+
+.quotationDetails {
+  min-width: 0;
+}
+
+.providerName {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #0058f9;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .providerName {
+    white-space: normal;
+  }
+}
+
+.ratingRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+}
+
+.stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.starFilled,
+.starEmpty {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.starFilled {
+  fill: #fbbf24;
+}
+
+.starEmpty {
+  fill: #d1d5db;
+}
+
+.reviewCount {
+  font-size: 13px;
+  font-weight: 500;
+  color: #6b7280;
+}
+
+.messagePreview {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #4b5563;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* -- Price -- */
+
+.priceColumn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.pricePill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 20px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #ffffff;
+  background-color: #0058f9;
+  border: 1px solid #0058f9;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.bestValueTag {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #047857;
+}
+
+/* ---------------------------------------------------------------------
+ * Item actions row
+ *
+ * Wraps the CompleteJobButton and the ReviewForm when an item has an
+ * accepted quotation. Provides top spacing from the last quotation
+ * card and consistent gap between the two actions when both render.
+ *
+ * The children manage their own internal chrome; this container only
+ * owns the vertical rhythm.
+ * --------------------------------------------------------------------- */
+
+.actionsRow {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ---------------------------------------------------------------------
+ * Complete button wrapper
+ *
+ * Keeps the button at its natural width, left-aligned. In a plain
+ * flex column a child with default `align-self: stretch` could widen
+ * to fill the row; `align-items: flex-start` on the wrapper prevents
+ * that without needing an explicit align-self on the button itself.
+ * --------------------------------------------------------------------- */
+
+.completeWrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+/* ---------------------------------------------------------------------
+ * Review form wrapper
+ *
+ * Sits below the CompleteJobButton on an item that has an accepted
+ * quotation with no submitted review. The parent `.actionsRow` owns
+ * the vertical gap; this wrapper's own margin-top becomes a no-op
+ * inside that context but remains meaningful if the wrapper is ever
+ * used standalone.
+ * --------------------------------------------------------------------- */
+
+.reviewFormWrap {
+  margin-top: 0;
+}
+
+/* ---------------------------------------------------------------------
+ * Per-item empty state
+ * --------------------------------------------------------------------- */
+
+.itemEmpty {
+  padding: 24px;
+  text-align: center;
+  background-color: #f9fafb;
+  border: 1px dashed #d1d5db;
+  border-radius: 8px;
+}
+
+.itemEmptyBody {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #6b7280;
+}
+
+/* ---------------------------------------------------------------------
+ * Page-level empty state
+ *
+ * Only shown for the degenerate case of a quote request with zero
+ * items (should never occur -- the API rejects submission with no
+ * items). Defensive UI, not a normal path.
+ * --------------------------------------------------------------------- */
+
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 48px 24px;
+  text-align: center;
+  background-color: #f9fafb;
+  border-radius: 12px;
+}
+
+.emptyTitle {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #0f172a;
+}
+
+.emptyBody {
+  margin: 0;
+  max-width: 480px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: #4b5563;
+}
+
+/* ---------------------------------------------------------------------
+ * Back link
+ *
+ * Renders as a plain text link, not a button -- the breadcrumb at
+ * the top already provides the return path, and this is a
+ * redundancy affordance for the customer who reaches the bottom of
+ * the page. Styled as text to signal "this is navigation, not an
+ * action".
+ * --------------------------------------------------------------------- */
+
+.backWrap {
+  margin: 40px 0 24px;
+}
+
+.backLink {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0058f9;
+  text-decoration: none;
+  transition: text-decoration-color 120ms ease;
+}
+
+.backLink:hover {
+  text-decoration: underline;
+}
+
+.backLink:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* ---------------------------------------------------------------------
+ * Accessibility -- reduced motion
+ * --------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .breadcrumbLink,
+  .backLink {
+    transition: none;
+  }
+}

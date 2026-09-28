@@ -1,0 +1,65 @@
+/*
+ * @businessplus/web - provider profile page styles
+ *
+ * Companion stylesheet for
+ * `(marketing)/provider/profile/page.tsx`. The page itself is a thin
+ * wrapper: page header, one paragraph of help text, then the form
+ * (whose styles live in `ProviderProfileForm.module.css`).
+ *
+ * ---------------------------------------------------------------------
+ * WHAT THIS MODULE OWNS
+ * ---------------------------------------------------------------------
+ *
+ *   .header     -- page-title block with top/bottom margin
+ *   .title      -- the H1, matching the dashboard's greeting scale
+ *   .subtitle   -- one-line descriptor under the title
+ *
+ *   The form's internal layout is NOT styled here. Sections,
+ *   controls, message banners, and buttons belong to
+ *   `ProviderProfileForm.module.css`.
+ *
+ * ---------------------------------------------------------------------
+ * TOKENS
+ * ---------------------------------------------------------------------
+ *
+ *   #0f172a  -- near-black text (title)
+ *   #4b5563  -- muted body text (subtitle)
+ *
+ *   Matches the palette used across the provider and customer
+ *   dashboards so the two surfaces feel like one product.
+ */
+
+/* ---------------------------------------------------------------------
+ * Page header
+ * --------------------------------------------------------------------- */
+
+.header {
+  margin: 32px 0 28px;
+}
+
+.title {
+  margin: 0 0 8px;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #0f172a;
+}
+
+.subtitle {
+  margin: 0;
+  max-width: 640px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.55;
+  color: #4b5563;
+}
+
+@media (max-width: 640px) {
+  .header {
+    margin: 24px 0 20px;
+  }
+
+  .title {
+    font-size: 20px;
+  }
+}

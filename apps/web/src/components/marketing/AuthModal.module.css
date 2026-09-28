@@ -1,39 +1,41 @@
 /**
- * @businessplus/web — AuthModal styles
+ * @businessplus/web -- AuthModal styles
  *
  * Layout, visual, and responsive rules for the sign-in / register
  * modal. Same conventions as the other marketing CSS modules: every
  * value reads through `var(--bp-*)`, no hard-coded hex, desktop-first
  * with a mobile bottom-sheet override at 640px.
  *
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
  * STRUCTURE
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
  *
- *   .layer         fixed full-viewport container (backdrop + dialog)
- *   .backdrop      dim overlay, click-to-close
- *   .dialog        the card (or bottom sheet on mobile)
- *   .header        title row (title + close button)
- *   .form          <form> wrapper for all fields
- *   .field         one label+input pair
- *   .submit        primary CTA
- *   .error         inline error banner (above submit)
- *   .divider       "or continue with" hairline
- *   .socialRow     container for OAuth buttons
- *   .footer        mode-switch helper text
+ *   .layer              fixed full-viewport container (backdrop + dialog)
+ *   .backdrop           dim overlay, click-to-close
+ *   .dialog             the card (or bottom sheet on mobile)
+ *   .header             title row (title + close button)
+ *   .form               <form> wrapper for all fields
+ *   .field              one label+input pair
+ *   .rememberRow        "Remember me" checkbox + "Forgot password?" link
+ *   .forgotSuccess      forgot-password success state
+ *   .submit             primary CTA
+ *   .error              inline error banner (above submit)
+ *   .divider            "or continue with" hairline
+ *   .socialRow          container for OAuth buttons
+ *   .footer             mode-switch helper text
  *
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
  * WHY NO TABS
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
  *
- *   The modal shows one mode at a time — sign-in OR register — driven
- *   by `mode` in `AuthModalProvider`. The mode switch is a small text
- *   link at the bottom ("Don't have an account? Register" / "Already
- *   have an account? Sign in").
+ *   The modal shows one mode at a time -- sign-in OR register --
+ *   driven by `mode` in `AuthModalProvider`. The mode switch is a
+ *   small text link at the bottom ("Don't have an account? Register"
+ *   / "Already have an account? Sign in").
  *
  *   Tab bars are a heavier pattern: they add a segmented control row,
  *   more focus-trappable elements, and a stronger visual claim that
- *   "these are two equal surfaces" — which for auth they aren't.
+ *   "these are two equal surfaces" -- which for auth they aren't.
  *   Register is a bigger commitment than sign-in; making it the
  *   quieter option and letting the user land on sign-in by default is
  *   the standard posture (Stripe, Vercel, Linear).
@@ -42,21 +44,35 @@
  *   same size; only the fields and copy change. No animated tab
  *   indicator means no extra `prefers-reduced-motion` branch.
  *
- * ═════════════════════════════════════════════════════════════════════
- * MOBILE — BOTTOM SHEET (SAME AS CityPickerModal)
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
+ * FORGOT PASSWORD IS A SUBVIEW, NOT A THIRD MODE
+ * ---------------------------------------------------------------------
+ *
+ *   `.forgotSuccess` replaces the whole form area with a centred
+ *   confirmation block. The header title + subtitle swap to their
+ *   "Check your inbox" variants. The footer becomes a single "Back
+ *   to sign in" link.
+ *
+ *   The forgot-password email is echoed back in `.forgotSuccessBody`
+ *   with `word-break: break-all` on the address -- a long email
+ *   would otherwise force the modal to grow wider than its
+ *   `max-width: 440px` cap on narrow viewports.
+ *
+ * ---------------------------------------------------------------------
+ * MOBILE -- BOTTOM SHEET (SAME AS CityPickerModal)
+ * ---------------------------------------------------------------------
  *
  *   Below 640px the dialog anchors to the bottom edge as a sheet:
  *   full width, rounded on top only, slides up from the bottom.
  *
  *   Consistency with CityPickerModal matters more than individual
- *   polish — two different auth-adjacent modals opening in two
+ *   polish -- two different auth-adjacent modals opening in two
  *   different ways on the same screen reads as sloppy. The switch
  *   is a single media query.
  *
- * ═════════════════════════════════════════════════════════════════════
- * FORM INPUTS — MINIMAL CHROME
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
+ * FORM INPUTS -- MINIMAL CHROME
+ * ---------------------------------------------------------------------
  *
  *   The input style is a soft-border box, not a Material-style
  *   underline. Reason: underlines need a floating-label state machine
@@ -70,9 +86,9 @@
  *   cluster, so both auth-adjacent inputs read the same.
  */
 
-/* ═════════════════════════════════════════════════════════════════════
-   Layer — fixed viewport-covering container
-   ═════════════════════════════════════════════════════════════════════ */
+/* ---------------------------------------------------------------------
+ * Layer -- fixed viewport-covering container
+ * --------------------------------------------------------------------- */
 
 .layer {
   position: fixed;
@@ -84,9 +100,9 @@
   padding: var(--bp-space-4);
 }
 
-/* ═════════════════════════════════════════════════════════════════════
-   Backdrop
-   ═════════════════════════════════════════════════════════════════════ */
+/* ---------------------------------------------------------------------
+ * Backdrop
+ * --------------------------------------------------------------------- */
 
 .backdrop {
   position: absolute;
@@ -105,9 +121,9 @@
   }
 }
 
-/* ═════════════════════════════════════════════════════════════════════
-   Dialog — the visible surface
-   ═════════════════════════════════════════════════════════════════════ */
+/* ---------------------------------------------------------------------
+ * Dialog -- the visible surface
+ * --------------------------------------------------------------------- */
 
 .dialog {
   position: relative;
@@ -136,9 +152,9 @@
   }
 }
 
-/* ═════════════════════════════════════════════════════════════════════
-   Header — title + close button
-   ═════════════════════════════════════════════════════════════════════ */
+/* ---------------------------------------------------------------------
+ * Header -- title + close button
+ * --------------------------------------------------------------------- */
 
 .header {
   display: flex;
@@ -204,9 +220,9 @@
   outline-offset: 2px;
 }
 
-/* ═════════════════════════════════════════════════════════════════════
-   Form
-   ═════════════════════════════════════════════════════════════════════ */
+/* ---------------------------------------------------------------------
+ * Form
+ * --------------------------------------------------------------------- */
 
 .form {
   display: flex;
@@ -215,7 +231,7 @@
   padding: var(--bp-space-2) var(--bp-space-6) var(--bp-space-6);
 }
 
-/* ── Field: label + input pair ── */
+/* -- Field: label + input pair -- */
 
 .field {
   display: flex;
@@ -270,7 +286,7 @@
   padding-inline-end: 44px;
 }
 
-/* ── Password visibility toggle ── */
+/* -- Password visibility toggle -- */
 
 .toggleVisibility {
   position: absolute;
@@ -300,9 +316,126 @@
   outline-offset: 2px;
 }
 
-/* ═════════════════════════════════════════════════════════════════════
-   Error banner
-   ═════════════════════════════════════════════════════════════════════ */
+/* ---------------------------------------------------------------------
+ * Remember me / Forgot password row
+ *
+ * Sits between the password field and the submit button. Flex row
+ * with space-between:
+ *
+ *   [checkbox Remember me]              [Forgot password?]
+ *
+ * The forgot link renders only in sign-in mode -- there is no
+ * "forgot password" from the register form. When the link is
+ * absent (register mode), the checkbox sits alone on the left.
+ * --------------------------------------------------------------------- */
+
+.rememberRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bp-space-3);
+  margin-block: calc(-1 * var(--bp-space-1));
+  flex-wrap: wrap;
+}
+
+.checkboxLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bp-space-2);
+  font-size: var(--bp-font-size-sm);
+  font-weight: var(--bp-font-weight-medium, 500);
+  line-height: var(--bp-line-height-normal, 1.5);
+  color: var(--bp-color-text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.checkbox {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--bp-color-interactive-primary-bg);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.checkbox:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.forgotLink {
+  padding: var(--bp-space-1) var(--bp-space-2);
+  font: inherit;
+  font-size: var(--bp-font-size-sm);
+  font-weight: var(--bp-font-weight-semibold);
+  line-height: 1.3;
+  color: var(--bp-color-interactive-primary-bg);
+  background-color: transparent;
+  border: 0;
+  border-radius: var(--bp-radius-sm, 4px);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color var(--bp-duration-fast, 150ms) var(--bp-easing-ease-out),
+    color var(--bp-duration-fast, 150ms) var(--bp-easing-ease-out);
+}
+
+.forgotLink:hover:not(:disabled) {
+  background-color: var(--bp-color-primary-100, #dbe7ff);
+  color: var(--bp-color-interactive-primary-bg-hover);
+}
+
+.forgotLink:focus-visible {
+  outline: 2px solid var(--bp-color-border-focus);
+  outline-offset: 2px;
+}
+
+.forgotLink:disabled {
+  color: var(--bp-color-text-tertiary);
+  cursor: not-allowed;
+}
+
+/* ---------------------------------------------------------------------
+ * Forgot-password success state
+ *
+ * Shown after `requestPasswordReset` returns success. Replaces the
+ * form with a centred confirmation block. The email address is
+ * echoed back so the user can spot a typo before they leave the
+ * modal -- this is the one place we can still help them recover.
+ * --------------------------------------------------------------------- */
+
+.forgotSuccess {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--bp-space-3);
+  padding: var(--bp-space-6) var(--bp-space-6) var(--bp-space-4);
+  text-align: center;
+}
+
+.forgotSuccessIcon {
+  color: var(--bp-color-interactive-primary-bg);
+  flex-shrink: 0;
+}
+
+.forgotSuccessBody {
+  margin: 0;
+  max-width: 320px;
+  font-size: var(--bp-font-size-sm);
+  line-height: var(--bp-line-height-normal, 1.5);
+  color: var(--bp-color-text-secondary);
+}
+
+.forgotSuccessBody strong {
+  font-weight: var(--bp-font-weight-semibold);
+  color: var(--bp-color-text-primary);
+  word-break: break-all;
+}
+
+/* ---------------------------------------------------------------------
+ * Error banner
+ * --------------------------------------------------------------------- */
 
 .error {
   display: flex;
@@ -321,9 +454,9 @@
   margin-top: 2px;
 }
 
-/* ═════════════════════════════════════════════════════════════════════
-   Primary submit button
-   ═════════════════════════════════════════════════════════════════════ */
+/* ---------------------------------------------------------------------
+ * Primary submit button
+ * --------------------------------------------------------------------- */
 
 .submit {
   display: inline-flex;
@@ -358,9 +491,9 @@
   cursor: not-allowed;
 }
 
-/* ═════════════════════════════════════════════════════════════════════
-   Divider — "or continue with"
-   ═════════════════════════════════════════════════════════════════════ */
+/* ---------------------------------------------------------------------
+ * Divider -- "or continue with"
+ * --------------------------------------------------------------------- */
 
 .divider {
   display: flex;
@@ -382,9 +515,9 @@
   background: var(--bp-color-border-subtle);
 }
 
-/* ═════════════════════════════════════════════════════════════════════
-   Social auth
-   ═════════════════════════════════════════════════════════════════════ */
+/* ---------------------------------------------------------------------
+ * Social auth
+ * --------------------------------------------------------------------- */
 
 .socialRow {
   display: flex;
@@ -426,9 +559,25 @@
   cursor: not-allowed;
 }
 
-/* ═════════════════════════════════════════════════════════════════════
-   Footer — mode switch link
-   ═════════════════════════════════════════════════════════════════════ */
+/* ---------------------------------------------------------------------
+ * Google button slot
+ *
+ * Container for the GIS-rendered button. GIS injects an iframe into
+ * this element; we only control the layout (centring, min height to
+ * prevent layout shift during script load).
+ * --------------------------------------------------------------------- */
+
+.googleButtonSlot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+}
+
+/* ---------------------------------------------------------------------
+ * Footer -- mode switch link
+ * --------------------------------------------------------------------- */
 
 .footer {
   margin: 0;
@@ -467,9 +616,9 @@
   cursor: not-allowed;
 }
 
-/* ═════════════════════════════════════════════════════════════════════
-   Spinner — inline in submit button during submission
-   ═════════════════════════════════════════════════════════════════════ */
+/* ---------------------------------------------------------------------
+ * Spinner -- inline in submit button during submission
+ * --------------------------------------------------------------------- */
 
 .spinner {
   animation: spin 800ms linear infinite;
@@ -485,9 +634,9 @@
   }
 }
 
-/* ═════════════════════════════════════════════════════════════════════
-   Responsive — mobile bottom sheet
-   ═════════════════════════════════════════════════════════════════════ */
+/* ---------------------------------------------------------------------
+ * Responsive -- mobile bottom sheet
+ * --------------------------------------------------------------------- */
 
 @media (max-width: 640px) {
   .layer {
@@ -527,9 +676,9 @@
   }
 }
 
-/* ═════════════════════════════════════════════════════════════════════
-   Reduced motion
-   ═════════════════════════════════════════════════════════════════════ */
+/* ---------------------------------------------------------------------
+ * Reduced motion
+ * --------------------------------------------------------------------- */
 
 @media (prefers-reduced-motion: reduce) {
   .backdrop,
@@ -539,12 +688,13 @@
   .socialBtn,
   .toggleVisibility,
   .input,
-  .footerLink {
+  .footerLink,
+  .forgotLink {
     animation: none;
     transition: none;
   }
 
-  /* Spinner's rotation is its whole point — freeze it in a visible
+  /* Spinner's rotation is its whole point -- freeze it in a visible
      state rather than removing the element. */
   .spinner {
     animation: none;

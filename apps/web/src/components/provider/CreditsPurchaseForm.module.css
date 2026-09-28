@@ -1,0 +1,264 @@
+/*
+ * @businessplus/web -- CreditsPurchaseForm styles
+ *
+ * Companion stylesheet for CreditsPurchaseForm.tsx. Every class
+ * referenced in the TSX must exist here (Codebase Rule).
+ *
+ * ---------------------------------------------------------------------
+ * PACK TILES -- radio + label pattern
+ * ---------------------------------------------------------------------
+ *
+ *   Each pack is a `<label>` containing a visually-hidden
+ *   `<input type="radio">` and three visible spans (size, price,
+ *   per-credit rate). The label is the visible tile; clicking
+ *   anywhere on it toggles the input (native label behaviour).
+ *
+ *   The input is hidden with the standard "sr-only" pattern --
+ *   `position: absolute; opacity: 0` with 1x1 dimensions -- NOT
+ *   `display: none`. `display: none` would remove the input from
+ *   the accessibility tree and break keyboard navigation.
+ *
+ *   The focus ring is applied to the LABEL, not the input. See
+ *   `.packCard:focus-within`.
+ *
+ * ---------------------------------------------------------------------
+ * SELECTED STATE
+ * ---------------------------------------------------------------------
+ *
+ *   `.packCardSelected` is applied by the TSX based on React state
+ *   (`selectedSize === pack.size`). It is NOT driven by
+ *   `:checked ~ span` sibling selectors -- state lives in React,
+ *   and mirroring it into CSS would create two sources of truth.
+ *
+ *   When CSS and React disagree, React wins on the next render but
+ *   CSS wins on first paint, producing a flicker. One source of
+ *   truth is the discipline.
+ *
+ * ---------------------------------------------------------------------
+ * "MOST POPULAR" BADGE
+ * ---------------------------------------------------------------------
+ *
+ *   Absolutely positioned at the top-right corner of the tile. The
+ *   parent `.packCard` is `position: relative` so the badge anchors
+ *   to the tile, not the viewport.
+ *
+ *   The tile reserves vertical space at the top (extra padding-top)
+ *   so the badge does not overlap the "N credits" heading when the
+ *   badge is present. Only the middle tile carries the badge today;
+ *   the padding is applied unconditionally so all three tiles are
+ *   the same height and the grid stays uniform.
+ */
+
+/* -- Form container -- */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/*
+ * The fieldset groups the radios for screen readers ("Choose a pack,
+ * radio button, 2 of 3"). It is stripped of its browser default
+ * border and padding -- this is a visual reset, not a removal of
+ * semantics.
+ */
+.fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+/*
+ * `fieldset:disabled` propagates to every descendant input
+ * automatically. Used by the TSX to lock the whole grid during a
+ * pending submit.
+ */
+.fieldset:disabled .packCard {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.legend {
+  display: block;
+  padding: 0;
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text, #111827);
+  letter-spacing: 0.01em;
+}
+
+/* -- Pack grid -- */
+
+.packGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 640px) {
+  .packGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* -- Pack card (label) -- */
+
+.packCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 32px 18px 18px;
+  border: 1px solid var(--color-border-subtle, #e5e7eb);
+  border-radius: 12px;
+  background: var(--color-surface, #ffffff);
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 120ms ease, background-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.packCard:hover {
+  border-color: var(--color-border-strong, #d1d5db);
+}
+
+/*
+ * Keyboard focus ring. The actual radio is sr-only, so the visual
+ * focus indication must live on the label. `:focus-within` fires
+ * when the descendant input receives focus, which happens on Tab
+ * and on arrow-key navigation between radios in the group.
+ */
+.packCard:focus-within {
+  outline: 2px solid var(--color-primary, #2563eb);
+  outline-offset: 2px;
+}
+
+/*
+ * Selected state. Applied by React, not by `:checked` -- see the
+ * file header ("SELECTED STATE") for why one source of truth is the
+ * discipline.
+ */
+.packCardSelected {
+  border-color: var(--color-primary, #2563eb);
+  background: var(--color-primary-tint, #eff6ff);
+  box-shadow: 0 0 0 1px var(--color-primary, #2563eb) inset;
+}
+
+/* -- Hidden radio input -- */
+
+/*
+ * Visually hidden but still in the accessibility tree and focusable.
+ * `display: none` or `visibility: hidden` would remove it entirely
+ * -- do NOT swap this pattern.
+ */
+.packInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* -- "Most popular" badge -- */
+
+.popularBadge {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--color-primary, #2563eb);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* -- Pack card content -- */
+
+.packSize {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--color-text, #111827);
+  line-height: 1.2;
+}
+
+.packPrice {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--color-text, #111827);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.packPerCredit {
+  font-size: 12px;
+  color: var(--color-text-muted, #6b7280);
+  font-variant-numeric: tabular-nums;
+}
+
+/* -- Error banner -- */
+
+/*
+ * Rendered by the TSX only when `errorMessage !== null`. Uses the
+ * same red family as `.statusFailed` on OrderRow so failures read
+ * consistently across the app.
+ */
+.errorBanner {
+  padding: 12px 14px;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  background: #fee2e2;
+  color: #7f1d1d;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* -- Submit -- */
+
+.submitButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 12px 20px;
+  border: 1px solid var(--color-primary, #2563eb);
+  border-radius: 10px;
+  background: var(--color-primary, #2563eb);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.submitButton:hover:not(:disabled) {
+  background: var(--color-primary-hover, #1d4ed8);
+  border-color: var(--color-primary-hover, #1d4ed8);
+}
+
+.submitButton:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+/* -- Terms note -- */
+
+.termsNote {
+  font-size: 12px;
+  color: var(--color-text-muted, #6b7280);
+  line-height: 1.55;
+  margin: 0;
+  text-align: center;
+}

@@ -6,25 +6,59 @@
  * which in turn influence the 3-Match algorithm's ranking score.
  *
  * Reviews are only allowed for items the customer actually awarded
- * and completed — never for arbitrary providers. This is what makes
+ * and completed -- never for arbitrary providers. This is what makes
  * the rating signal trustworthy.
  *
  * Phase 11 additions:
- *   - `ReviewFlagReason` union — tightens `FlagReviewInput.reason`
+ *   - `ReviewFlagReason` union -- tightens `FlagReviewInput.reason`
  *     from a free-form `string` into a closed, filterable set.
- *   - `ReviewSortField` union + `ReviewListQuery` — one query
+ *   - `ReviewSortField` union + `ReviewListQuery` -- one query
  *     contract shared by the public provider-review list and the
  *     customer's private review history.
  *
  * Phase 13a additions:
- *   - `ReviewFlaggerRole` union — the two roles that can flag a
- *     review (the reviewed provider, and admins). Same value set as
- *     the storage enum in `Review.model.ts`; declared here so the
- *     service can type its authorization check against one source.
- *   - `ReviewFlag` DTO — the wire representation of one flag record.
- *   - `AdminReviewView` — `Review` extended with the flag list. Only
- *     the Phase 13c admin endpoints return this shape; every other
- *     consumer keeps the flag-free `Review`.
+ *   - `ReviewFlaggerRole` union -- the two roles that can flag a
+ *     review (the reviewed provider, and admins).
+ *   - `ReviewFlag` DTO -- the wire representation of one flag record.
+ *   - `AdminReviewView` -- `Review` extended with the flag list. Only
+ *     the Phase 13c admin endpoints return this shape.
+ *
+ * Phase 22 additions:
+ *   - `Review.providerName` -- the provider's display name,
+ *     snapshotted at review creation time. The storage layer has
+ *     always carried this (see `InsertReviewData.providerDisplayName`
+ *     in `review.repository.ts`); the wire DTO now surfaces it.
+ *
+ *     Why a snapshot, not a live join: a review must render
+ *     correctly even after the provider renames their business or
+ *     their account is deleted. Snapshotting matches the pattern
+ *     already used for `serviceName` / `serviceSlug` / `refNumber`.
+ *
+ *     This is a pure wire-mapping addition -- no storage migration is
+ *     required. Every review document already carries the field.
+ *
+ *   - `Review.customerName` -- the customer's display name, ALSO
+ *     snapshotted at review creation time. Storage carries the full
+ *     name (see `InsertReviewData.customerName`); the WIRE value is
+ *     FIRST NAME ONLY.
+ *
+ *     FIRST-NAME-ONLY POLICY (locked Phase 22):
+ *     The provider already knows the customer's full name -- this
+ *     person was their client on the quote request that produced the
+ *     review. The review list is a memory aid, not a new identity
+ *     reveal. But a full name in a review LIST surface (which shows
+ *     many rows at once) is a different exposure than the same name
+ *     on the private lead the provider earned. First-name-only keeps
+ *     the surface honest about its purpose.
+ *
+ *     The extraction (full -> first token) lives in the API mapper
+ *     (`toWireReview` in `review.service.ts`). A future policy change
+ *     (full name, or "A customer") is a one-line change in that
+ *     mapper -- no storage migration, no wire-shape change.
+ *
+ *     The customer-facing surfaces never render `customerName` (the
+ *     customer knows their own name). Only the provider list and
+ *     detail pages consume it.
  *
  * Every pre-Phase-11 export is preserved byte-for-byte so no
  * downstream import breaks.
@@ -38,9 +72,8 @@
  * The full review document shape returned to clients.
  *
  * NOTE: deliberately does NOT carry a `flags` field. Flag records are
- * moderation data — visible only to the reviewed provider and to
- * admins (see `AdminReviewView`). A customer or public visitor must
- * not be able to see who flagged what on a review they don't own.
+ * moderation data -- visible only to the reviewed provider and to
+ * admins (see `AdminReviewView`).
  */
 export interface Review {
   readonly id: string;
@@ -48,8 +81,33 @@ export interface Review {
   /** The customer who wrote the review. */
   readonly customerId: string;
 
+  /**
+   * The customer's display name. FIRST NAME ONLY on the wire.
+   *
+   * Consumed exclusively by the provider-side review surfaces
+   * (`/provider/reviews` and `/provider/reviews/[id]`) as the primary
+   * card title. The customer-facing surfaces ignore it (the customer
+   * already knows who they are).
+   *
+   * See the file header for the FIRST-NAME-ONLY POLICY rationale and
+   * the "extraction lives in the API mapper" note.
+   */
+  readonly customerName: string;
+
   /** The provider being reviewed. */
   readonly providerId: string;
+
+  /**
+   * The provider's display name, snapshotted at review creation time.
+   *
+   * Rendered as the primary label on the review card in both list
+   * surfaces (`/dashboard/reviews` for customers, `/provider/reviews`
+   * for providers). Distinct from `serviceName`, which describes what
+   * the review was about rather than who was reviewed.
+   *
+   * A snapshot, not a live join -- see the file header.
+   */
+  readonly providerName: string;
 
   /**
    * The quote request that led to this review. Used to prevent
@@ -61,7 +119,7 @@ export interface Review {
 
   /**
    * The specific item within the quote request. Each item gets its
-   * own review — a customer reviewing a completed plumbing job
+   * own review -- a customer reviewing a completed plumbing job
    * doesn't automatically rate the cleaning job from the same
    * request.
    */
@@ -82,18 +140,16 @@ export interface Review {
   readonly serviceSlug: string;
 
   /**
-   * 1–5 star rating. Integer — no half-stars.
+   * 1-5 star rating. Integer -- no half-stars.
    *
-   * TypeScript's `number` can't express a 1–5 integer range, so
-   * runtime validation (Zod) is the enforcement layer. The type is
-   * `number` because anything narrower would require a literal
-   * union (1 | 2 | 3 | 4 | 5) which is fine but verbose.
+   * TypeScript's `number` can't express a 1-5 integer range, so
+   * runtime validation (Zod) is the enforcement layer.
    */
   readonly rating: number;
 
   /**
    * The customer's written review. Passed through the anti-bypass
-   * moderation pipeline before storage. Optional — a customer can
+   * moderation pipeline before storage. Optional -- a customer can
    * leave a star rating without text.
    */
   readonly body: string | null;
@@ -139,11 +195,11 @@ export interface Review {
 /**
  * Moderation state of a review.
  *
- * - `pending`   — awaiting review (new provider or flagged content)
- * - `published` — visible publicly
- * - `flagged`   — reported by the provider; under admin review
- * - `rejected`  — hidden by admin (spam, abuse, off-topic)
- * - `removed`   — removed by the author
+ * - `pending`   -- awaiting review (new provider or flagged content)
+ * - `published` -- visible publicly
+ * - `flagged`   -- reported by the provider; under admin review
+ * - `rejected`  -- hidden by admin (spam, abuse, off-topic)
+ * - `removed`   -- removed by the author
  */
 export type ReviewStatus =
   | 'pending'
@@ -180,9 +236,7 @@ export interface ReviewReply {
  *
  * Mirrors the storage enum in `Review.model.ts`. Same "one source of
  * truth, referenced from both sides" discipline as
- * `REVIEW_STATUSES` / `ReviewStatus`. A future customer-dispute
- * feature would widen both this union and the storage enum together;
- * adding one without the other is a compile error.
+ * `REVIEW_STATUSES` / `ReviewStatus`.
  */
 export type ReviewFlaggerRole = 'provider' | 'admin';
 
@@ -190,13 +244,8 @@ export type ReviewFlaggerRole = 'provider' | 'admin';
  * One flag record on a review.
  *
  * The wire representation of the `flags[]` subdocument in
- * `Review.model.ts`. `_id` is surfaced as `id` — the codebase-wide
+ * `Review.model.ts`. `_id` is surfaced as `id` -- the codebase-wide
  * convention on every wire DTO.
- *
- * A review can carry multiple flags (a provider flags, an admin
- * dismisses, the provider flags again later — both records persist).
- * The review's `status` field is the current moderation decision;
- * the flag list is the audit trail that led to it.
  */
 export interface ReviewFlag {
   readonly id: string;
@@ -228,8 +277,7 @@ export interface ReviewFlag {
  * moderation-only flag list.
  *
  * Only the Phase 13c admin endpoints return this shape. Every
- * non-admin endpoint keeps returning `Review` — this is what makes
- * leaking moderation data impossible at the wire layer.
+ * non-admin endpoint keeps returning `Review`.
  */
 export type AdminReviewView = Review & {
   readonly flags: readonly ReviewFlag[];
@@ -267,7 +315,7 @@ export interface ReviewComment {
 /**
  * Aggregated rating summary for a provider.
  *
- * Cached on `ProviderProfile` as `rating` / `reviewCount` — this
+ * Cached on `ProviderProfile` as `rating` / `reviewCount` -- this
  * shape is returned alongside reviews when the client needs the
  * full breakdown.
  */
@@ -278,9 +326,6 @@ export interface RatingSummary {
   /**
    * Count of reviews at each star level. `distribution[5]` is the
    * number of 5-star reviews. Index 0 is unused (no 0-star reviews).
-   *
-   * Rendered as the classic "5★ ████████ 120 | 4★ ████ 45 | ..."
-   * histogram in the provider's profile.
    */
   readonly distribution: readonly number[];
 }
@@ -292,10 +337,11 @@ export interface RatingSummary {
 /**
  * Request body for `POST /reviews`.
  *
- * The API resolves `providerId`, `serviceName`, and all other
- * denormalized fields from the referenced `quotationId` — the client
- * only supplies the raw rating and message. This makes it impossible
- * for a client to review a provider they didn't hire.
+ * The API resolves `providerId`, `providerName`, `customerName`,
+ * `serviceName`, and all other denormalized fields from the
+ * referenced `quotationId` -- the client only supplies the raw rating
+ * and message. This makes it impossible for a client to review a
+ * provider they didn't hire.
  */
 export interface CreateReviewInput {
   readonly quotationId: string;
@@ -308,7 +354,7 @@ export interface CreateReviewInput {
  * Request body for `PATCH /reviews/:id`.
  *
  * Customers can edit their review within a limited window (typically
- * 7 days). After that, edits are locked to prevent rating gaming —
+ * 7 days). After that, edits are locked to prevent rating gaming --
  * a customer can't improve a bad review to extract favors from the
  * provider.
  */
@@ -333,7 +379,7 @@ export interface CreateReviewReplyInput {
  *      parsing free text.
  *   2. A future analytics pass can count `abuse` vs `spam` reliably.
  *   3. The `other` bucket forces the reporter to describe the issue
- *      in `FlagReviewInput.note` — which itself passes through the
+ *      in `FlagReviewInput.note` -- which itself passes through the
  *      moderation pipeline.
  */
 export type ReviewFlagReason =
@@ -367,14 +413,12 @@ export interface FlagReviewInput {
 /**
  * Sort order for the public review list.
  *
- * - `recent`      — newest first (default)
- * - `rating_high` — 5★ → 1★, tiebreak by recency
- * - `rating_low`  — 1★ → 5★, tiebreak by recency
- * - `helpful`     — RESERVED; lands when review-upvote counts ship.
+ * - `recent`      -- newest first (default)
+ * - `rating_high` -- 5-star to 1-star, tiebreak by recency
+ * - `rating_low`  -- 1-star to 5-star, tiebreak by recency
+ * - `helpful`     -- RESERVED; lands when review-upvote counts ship.
  *                   Accepted by the validator today, mapped to
  *                   `recent` until the upvote collection exists.
- *                   Same "reserved, never emitted" pattern as the
- *                   `'flagged'` ModerationAction.
  */
 export type ReviewSortField =
   | 'recent'
@@ -389,12 +433,6 @@ export type ReviewSortField =
  * Zod, then merges these with the standard `page` / `pageSize`
  * pagination fields from `PaginationQuery` (see `api.ts`) to build
  * the repository query.
- *
- * `providerId` and `customerId` are intentionally independent — the
- * public provider-review list and the customer's private review
- * history share one endpoint shape with different filters, and a
- * future admin view can combine both. Authorization is enforced by
- * the route, not by these fields.
  */
 export interface ReviewListQuery {
   readonly providerId?: string;

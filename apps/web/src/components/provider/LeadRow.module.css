@@ -1,0 +1,277 @@
+/*
+ * @businessplus/web - provider lead row styles
+ *
+ * Companion stylesheet for `components/provider/LeadRow.tsx`.
+ *
+ * ---------------------------------------------------------------------
+ * CONTAINER CONTRACT
+ * ---------------------------------------------------------------------
+ *
+ *   This module styles the `<li>` only. The consuming page owns the
+ *   `<ul>` wrapper and its list-level layout (flex column + gap +
+ *   list-reset).
+ *
+ * ---------------------------------------------------------------------
+ * LAYOUT -- SIX COLUMNS DESKTOP, TWO-COLUMN STACK ON MOBILE
+ * ---------------------------------------------------------------------
+ *
+ *   [ ref | service | meta | received | state pill | View ]
+ *
+ *   The `received` column was added between `meta` (location) and
+ *   the state pill so a provider scanning the list sees when each
+ *   lead arrived. The two context columns (location + timestamp)
+ *   now sit together and read as one unit.
+ *
+ *   Desktop: six-column grid. The four content columns use
+ *   `minmax(0, Nfr)` so long service names or long timestamps
+ *   cannot force the row wider than its parent (Lesson #193). The
+ *   last two tracks are `auto` -- they size to their content (a
+ *   pill and a button).
+ *
+ *   Mobile: reflows to `[content] [View]` with the four content
+ *   columns stacked vertically. The View button stays flush-right
+ *   and spans all content rows.
+ *
+ *   Gap tightened from 16px to 14px to compensate for the extra
+ *   column -- six columns at 16px gaps would consume 80px of
+ *   horizontal whitespace on a narrow desktop, which crowds the
+ *   content tracks.
+ *
+ * ---------------------------------------------------------------------
+ * TOKENS
+ * ---------------------------------------------------------------------
+ *
+ *      #0058f9  -- primary blue
+ *      #eff6ff  -- very light blue
+ *      #0f172a  -- near-black text
+ *      #4b5563  -- muted body text
+ *      #6b7280  -- lighter muted (meta + received)
+ *      #e5e7eb  -- border grey
+ *      #ffffff  -- card white
+ *      #f3f4f6  -- surface grey
+ *
+ *      state pill palette:
+ *        new         -- #1d4ed8 / #eff6ff / #bfdbfe  (blue)
+ *        viewed      -- #4b5563 / #f3f4f6 / #e5e7eb  (grey)
+ *        quoted      -- #1e40af / #dbeafe / #93c5fd  (deep blue)
+ *        shortlisted -- #b45309 / #fffbeb / #fde68a  (amber)
+ *        won         -- #047857 / #ecfdf5 / #a7f3d0  (green)
+ *        lost        -- #b91c1c / #fef2f2 / #fecaca  (red)
+ *        expired     -- #6b7280 / #f3f4f6 / #d1d5db  (grey)
+ *        declined    -- #6b7280 / #f3f4f6 / #d1d5db  (grey)
+ */
+
+/* ---------------------------------------------------------------------
+ * Row container
+ * --------------------------------------------------------------------- */
+
+.row {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1fr)
+    minmax(0, 2fr)
+    minmax(0, 1.4fr)
+    minmax(0, 1.4fr)
+    auto
+    auto;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 20px;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+
+@media (max-width: 900px) {
+  /* Between tablet and narrow desktop, hide the location column to
+     free horizontal space for the timestamp. Location is the least
+     critical context -- the provider can see it on the detail page. */
+  .row {
+    grid-template-columns:
+      minmax(0, 1fr)
+      minmax(0, 2fr)
+      minmax(0, 1.6fr)
+      auto
+      auto;
+  }
+
+  .meta {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .row {
+    grid-template-columns: 1fr auto;
+    row-gap: 10px;
+    align-items: flex-start;
+  }
+
+  .meta {
+    display: block;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Columns
+ * --------------------------------------------------------------------- */
+
+.ref {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0058f9;
+  white-space: nowrap;
+}
+
+.service {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #0f172a;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta {
+  font-size: 13px;
+  font-weight: 500;
+  color: #6b7280;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.received {
+  font-size: 13px;
+  font-weight: 500;
+  color: #6b7280;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .ref,
+  .service,
+  .meta,
+  .received {
+    grid-column: 1 / -1;
+    white-space: normal;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * State pill
+ * --------------------------------------------------------------------- */
+
+.state {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.stateNew {
+  background-color: #eff6ff;
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+}
+
+.stateViewed {
+  background-color: #f3f4f6;
+  color: #4b5563;
+  border-color: #e5e7eb;
+}
+
+.stateQuoted {
+  background-color: #dbeafe;
+  color: #1e40af;
+  border-color: #93c5fd;
+}
+
+.stateShortlisted {
+  background-color: #fffbeb;
+  color: #b45309;
+  border-color: #fde68a;
+}
+
+.stateWon {
+  background-color: #ecfdf5;
+  color: #047857;
+  border-color: #a7f3d0;
+}
+
+.stateLost {
+  background-color: #fef2f2;
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+.stateExpired,
+.stateDeclined {
+  background-color: #f3f4f6;
+  color: #6b7280;
+  border-color: #d1d5db;
+}
+
+/* ---------------------------------------------------------------------
+ * Action button
+ * --------------------------------------------------------------------- */
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #0058f9;
+  background-color: #ffffff;
+  border: 1px solid #0058f9;
+  border-radius: 6px;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.action:hover {
+  background-color: #eff6ff;
+}
+
+.action:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+@media (max-width: 767px) {
+  .action {
+    grid-column: 2;
+    grid-row: 1 / span 5;
+    align-self: center;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Accessibility -- reduced motion
+ * --------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .action {
+    transition: none;
+  }
+}

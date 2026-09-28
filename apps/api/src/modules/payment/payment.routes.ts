@@ -1,5 +1,5 @@
 /**
- * @businessplus/api — payment routes
+ * @businessplus/api -- payment routes
  *
  * Express router binding the payment handlers to their URLs, plus the
  * per-route middleware chain. Same discipline as every other feature
@@ -15,6 +15,7 @@
  *
  *     POST   /api/v1/payments/credits/purchase
  *     POST   /api/v1/payments/subscriptions/checkout
+ *     GET    /api/v1/payments/catalog                 (auth, any role)
  *     GET    /api/v1/payments/orders
  *     GET    /api/v1/payments/orders/:id
  *     POST   /api/v1/payments/webhook
@@ -22,18 +23,27 @@
  *     GET    /api/v1/payments/cancel/:flow/:orderId
  *
  * ═════════════════════════════════════════════════════════════════════
- * MIDDLEWARE PER ROUTE — THREE DISTINCT POSTURES
+ * MIDDLEWARE PER ROUTE -- FOUR DISTINCT POSTURES
  * ═════════════════════════════════════════════════════════════════════
  *
  *   1. AUTHENTICATED + PROVIDER-ONLY:
  *        POST /credits/purchase
  *        POST /subscriptions/checkout
- *      Chain: authenticate → authorize('provider') → validateBody → handler
+ *      Chain: authenticate -> authorize('provider') -> validateBody -> handler
  *
- *   2. AUTHENTICATED (any role):
+ *   2. AUTHENTICATED, ANY ROLE:
+ *        GET /catalog
  *        GET /orders
  *        GET /orders/:id
- *      Chain: authenticate → (validateParams for /:id) → handler
+ *      Chain: authenticate -> (validateParams for /:id) -> handler
+ *
+ *      `/catalog` is deliberately NOT provider-gated. It returns
+ *      what the CALLING USER can buy, resolved from their country.
+ *      A customer calling it today gets the "no provider profile"
+ *      unavailable state; a future customer job-payment page will
+ *      consume it for customer-currency pricing. See
+ *      `payment.controller.ts` "WHY `GET /payments/catalog` IS
+ *      AUTHENTICATED FOR ANY ROLE".
  *
  *   3. PUBLIC (no auth, no authorize):
  *        POST /webhook
@@ -47,11 +57,11 @@
  *
  *      The webhook's AUTHENTICATION is its PayPal signature, verified
  *      inside the service. The return/cancel endpoints are public
- *      because the user's auth cookie may not flow across domains —
+ *      because the user's auth cookie may not flow across domains --
  *      the frontend performs the actual ownership check.
  *
  * ═════════════════════════════════════════════════════════════════════
- * ROUTE ORDERING — STATIC BEFORE PARAM
+ * ROUTE ORDERING -- STATIC BEFORE PARAM
  * ═════════════════════════════════════════════════════════════════════
  *
  *   The rule (see handoff §20): static paths MUST be declared before
@@ -61,19 +71,28 @@
  *
  *     POST /credits/purchase          (fully static)
  *     POST /subscriptions/checkout    (fully static)
+ *     GET  /catalog                   (fully static)         ← v26
  *     POST /webhook                   (fully static)
  *     GET  /orders                    (fully static)
- *     GET  /orders/:id                (param — after /orders)
+ *     GET  /orders/:id                (param -- after /orders)
  *     GET  /return/:flow/:orderId     (static prefix, params after)
  *     GET  /cancel/:flow/:orderId     (same)
  *
- *   `/orders` is declared before `/orders/:id` — Express would not
+ *   `/catalog` is declared with the other static paths, well before
+ *   any `/:param` route. It does not collide with anything today --
+ *   the constraint is discipline for future additions. If someone
+ *   later adds `GET /catalog/:countryCode` (an admin-only "look up
+ *   any country's pricing" route), the static `/catalog` stays
+ *   declared first, and the param variant goes after it -- exactly
+ *   the pattern `/orders` and `/orders/:id` already follow.
+ *
+ *   `/orders` is declared before `/orders/:id` -- Express would not
  *   actually confuse the two (different segment counts), but the
  *   discipline holds and future additions (e.g. `/orders/count`) MUST
  *   be declared before `/:id`.
  *
  *   `/webhook` is declared before `/return/:flow` and `/cancel/:flow`
- *   for readability only — no collision exists.
+ *   for readability only -- no collision exists.
  */
 
 import { Router } from 'express';
@@ -120,7 +139,20 @@ paymentRouter.post(
   paymentController.createSubscriptionCheckout,
 );
 
-// ── Webhook (public — signature-verified inside) ────────────────────────────
+// ── Pricing catalog (auth, any role) ────────────────────────────────────────
+//
+// Returns the pricing catalog for the CALLER'S COUNTRY. Always 200 on
+// a valid session -- "no pricing in your country" is a normal state
+// expressed inside the response body, not an HTTP error. See the
+// controller's header for why this endpoint is not provider-gated.
+
+paymentRouter.get(
+  '/catalog',
+  authenticate,
+  paymentController.getPricingCatalog,
+);
+
+// ── Webhook (public -- signature-verified inside) ───────────────────────────
 //
 // No `authenticate`, no `validateBody`. PayPal cannot authenticate as a
 // BusinessPlus user; the signature IS the authentication. The raw body

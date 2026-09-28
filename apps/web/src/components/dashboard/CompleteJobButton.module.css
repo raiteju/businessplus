@@ -1,0 +1,255 @@
+/*
+ * @businessplus/web -- CompleteJobButton styles
+ *
+ * Companion stylesheet for
+ * components/dashboard/CompleteJobButton.tsx. Every class referenced
+ * in the TSX is defined here. A missing class resolves to
+ * `undefined` and the browser silently falls back to UA defaults
+ * (handoff Lesson #188) -- the failure mode is a visual regression,
+ * not a build error.
+ *
+ * ---------------------------------------------------------------------
+ * CLASS INVENTORY (all 10 referenced by the TSX)
+ * ---------------------------------------------------------------------
+ *
+ *   idle phase:        wrapper, error, trigger, triggerIcon
+ *   confirming phase:  confirmBox, confirmTitle, confirmHint,
+ *                      error, actions, cancel, confirm
+ *
+ *   `.error` is shared by both phases -- rendered above the trigger
+ *   in idle (a previous failed attempt) and inside the confirm box
+ *   in confirming (a failure during that attempt).
+ *
+ * ---------------------------------------------------------------------
+ * TWO VISUAL STATES
+ * ---------------------------------------------------------------------
+ *
+ *   Idle (trigger)
+ *     An outline button -- secondary affordance. Completing a job is
+ *     a deliberate step but not the page's primary action (that is
+ *     "Leave a review" once eligible). Outline styling keeps the
+ *     hierarchy honest: the eye lands on the trigger, reads it, and
+ *     understands it as an invitation, not an imperative.
+ *
+ *   Confirming (panel)
+ *     A light-blue panel with a blue left border. The border and
+ *     fill signal "this is a distinct state; you are inside a
+ *     decision now". Two buttons: Cancel (secondary) and Confirm
+ *     (primary blue).
+ *
+ *   The panel does NOT use red/amber styling -- completing a job is
+ *   a positive, forward action, not a destructive one. Warm colours
+ *   would falsely signal danger.
+ *
+ * ---------------------------------------------------------------------
+ * TOKENS
+ * ---------------------------------------------------------------------
+ *
+ *      #0058f9  -- primary blue
+ *      #0046c7  -- primary blue hover
+ *      #eff6ff  -- very light blue (confirm panel bg, trigger hover)
+ *      #bfdbfe  -- light blue (confirm panel border)
+ *      #0f172a  -- near-black text
+ *      #4b5563  -- muted body text
+ *      #6b7280  -- lighter muted
+ *      #9ca3af  -- placeholder grey / disabled button grey
+ *      #d1d5db  -- default border grey
+ *      #e5e7eb  -- lighter border grey
+ *      #f3f4f6  -- surface grey (cancel hover)
+ *      #f9fafb  -- lighter surface
+ *      #ffffff  -- card white
+ *      #dc2626  -- error red
+ *      #fef2f2  -- error red bg
+ *      #fecaca  -- error red border
+ */
+
+/* ---------------------------------------------------------------------
+ * Idle phase -- wrapper + trigger button
+ * --------------------------------------------------------------------- */
+
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 18px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #0058f9;
+  background-color: #ffffff;
+  border: 1px solid #0058f9;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
+}
+
+.trigger:hover {
+  background-color: #eff6ff;
+  color: #0046c7;
+  border-color: #0046c7;
+}
+
+.trigger:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.triggerIcon {
+  flex-shrink: 0;
+  color: currentColor;
+}
+
+/* ---------------------------------------------------------------------
+ * Confirming phase -- panel
+ * --------------------------------------------------------------------- */
+
+.confirmBox {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 20px;
+  background-color: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-left: 3px solid #0058f9;
+  border-radius: 10px;
+}
+
+.confirmTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #0f172a;
+}
+
+.confirmHint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #4b5563;
+}
+
+/* ---------------------------------------------------------------------
+ * Actions row -- Cancel (secondary) on the left, Confirm (primary)
+ * on the right. Reversed from the reply-form convention (which puts
+ * the primary action on the right of a single-button row) -- here
+ * both buttons render together, so the convention is
+ * cancel-left / confirm-right.
+ * --------------------------------------------------------------------- */
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.cancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #4b5563;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.cancel:hover:not(:disabled) {
+  color: #0f172a;
+  background-color: #f3f4f6;
+  border-color: #9ca3af;
+}
+
+.cancel:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.cancel:disabled {
+  color: #9ca3af;
+  cursor: not-allowed;
+}
+
+.confirm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 18px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #ffffff;
+  background-color: #0058f9;
+  border: 1px solid #0058f9;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.confirm:hover:not(:disabled) {
+  background-color: #0046c7;
+  border-color: #0046c7;
+}
+
+.confirm:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.confirm:disabled {
+  background-color: #9ca3af;
+  border-color: #9ca3af;
+  cursor: not-allowed;
+}
+
+/* ---------------------------------------------------------------------
+ * Error -- shared by both phases
+ * --------------------------------------------------------------------- */
+
+.error {
+  margin: 0;
+  padding: 10px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #b91c1c;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+}
+
+/* ---------------------------------------------------------------------
+ * Reduced motion
+ * --------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .trigger,
+  .cancel,
+  .confirm {
+    transition: none;
+  }
+}

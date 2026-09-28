@@ -1,39 +1,30 @@
 /**
- * @businessplus/api — provider service (business logic)
+ * @businessplus/api - provider service (business logic)
  *
  * Orchestration layer for provider profile operations. Owns:
  *
  *   - Stub creation at registration (called by `auth.service.ts`)
- *   - Wire mapping (`LeanProviderProfile` → `ProviderProfileView`)
- *   - PATCH semantics (empty body rejection, field-level validation)
+ *   - Wire mapping (`LeanProviderProfile` -> `ProviderProfileView`)
+ *   - PATCH semantics (empty body rejection, field-level validation,
+ *     city change validation, location derivation)
  *   - Narrow internal setters (`setStatus`, `setTier`) used by admin
  *     and the Phase 8.4 subscription service
  *
  * Dependency direction:
- *   controller → service → repository
- *   auth.service → service → repository   (for the register stub)
- *   subscription.service → service → repository   (for tier sync)
+ *   controller -> service -> repository
+ *   auth.service -> service -> repository   (for the register stub)
+ *   subscription.service -> service -> repository   (for tier sync)
+ *   provider.service -> geo.service -> geo.repository   (for city
+ *     validation on PATCH; see "CITY CHANGE" below)
  *
- * ROLE ENFORCEMENT — BY MIDDLEWARE, NOT HERE
+ * ROLE ENFORCEMENT - BY MIDDLEWARE, NOT HERE
  *
  *   Every public function assumes the caller has already verified
  *   the user is a provider (via `authorize('provider')` middleware on
  *   the route, or via the caller's own logic in the auth register
- *   path). This service does NOT query `User.role`. Reasons:
+ *   path). This service does NOT query `User.role`.
  *
- *     1. An extra DB read per call for a decision the middleware
- *        already made is pure waste.
- *
- *     2. The service layer is deliberately HTTP-agnostic — it takes
- *        typed inputs and returns typed outputs. Adding "is this
- *        user allowed?" logic here would pull authorization policy
- *        down from the boundary where it belongs.
- *
- *     3. When role-enforcement changes (e.g. a provider loses their
- *        role), the change happens in one place — the authorize
- *        middleware — not scattered across N services.
- *
- * WIRE MAPPING — THE ONLY PLACE STORAGE SHAPE MEETS CONTRACT SHAPE
+ * WIRE MAPPING - THE ONLY PLACE STORAGE SHAPE MEETS CONTRACT SHAPE
  *
  *   `toProfileView` is the single conversion from `LeanProviderProfile`
  *   to `ProviderProfileView`. Two non-obvious conversions:
@@ -44,60 +35,99 @@
  *       `[lon, lat]` tuple. Conversion happens here, nowhere else.
  *
  *     - `lastLeadAt`, `createdAt`, `updatedAt`: `Date` in storage,
- *       ISO 8601 string on the wire. Same convention as every other
- *       `toWireX` mapper in the codebase.
+ *       ISO 8601 string on the wire.
  *
- * PATCH SEMANTICS — EMPTY BODY REJECTED AT THE SERVICE LAYER
+ * PATCH SEMANTICS - EMPTY BODY REJECTED AT THE SERVICE LAYER
  *
  *   The HTTP convention in this project is PATCH with an empty body
- *   returns 422 (Locked Decision #22). The route validator rejects
- *   most empty bodies, but internal callers (a service-to-service
- *   call) can still reach this function with `{}`. Enforcing the rule
- *   here means the invariant holds regardless of entry point.
+ *   returns 422. The route validator rejects most empty bodies, but
+ *   internal callers (a service-to-service call) can still reach this
+ *   function with `{}`. Enforcing the rule here means the invariant
+ *   holds regardless of entry point.
  *
  *   Additionally: `undefined` on a nullable field means "don't
  *   change"; explicit `null` means "clear". The repository owns that
- *   distinction (`UpdateProviderProfilePatch`). This service just
- *   forwards user input as-is.
+ *   distinction. This service forwards user input as-is, except for
+ *   the derivation logic documented in "CITY CHANGE" below.
+ *
+ * CITY CHANGE - VALIDATION AND LOCATION DERIVATION
+ *
+ *   A provider can change their base city via PATCH. This service
+ *   enforces two invariants when `cityId` is present:
+ *
+ *     1. VALIDATION. The new `cityId` must reference an active City
+ *        document. Lookup goes through `geo.service.findActiveCityById`,
+ *        which shares the geo cache (`bp:geo:city:id:<objectId>`) with
+ *        the resolver -- zero extra DB cost when the city was already
+ *        resolved for the current request.
+ *
+ *        Failure is a 422 `PROVIDER_CITY_NOT_FOUND`, not a 404. The
+ *        request is well-formed; the value is not acceptable. A 404
+ *        would imply the ENDPOINT is missing, which is wrong.
+ *
+ *     2. LOCATION DERIVATION. If the client changes `cityId` but does
+ *        NOT provide an explicit `location`, this service derives
+ *        `location` from the new city's center point. Rationale:
+ *        `cityId` and `location` must stay consistent, or the
+ *        matching engine's `$geoNear` radius filter operates against
+ *        the old city's coordinates. The provider's exact address is
+ *        a future geocoding slice; for now, "city center" is a valid
+ *        placeholder that keeps the invariants intact.
+ *
+ *        If the client provides BOTH `cityId` and an explicit
+ *        `location`, the explicit location wins. This supports a
+ *        future client that geocodes addresses client-side.
+ *
+ *   SERVICE-CITY CONSISTENCY IS NOT ENFORCED HERE.
+ *
+ *     A provider can technically PATCH their city without also
+ *     updating `services`, ending up with a services list that is
+ *     not offered in the new city. This is intentionally accepted:
+ *
+ *       - The matching engine filters candidates by (city, service),
+ *         so a provider with an inconsistent service list simply
+ *         does not appear in any candidate pool for the new city.
+ *         Correctness is preserved at the point of use.
+ *
+ *       - The provider editor (Web) re-fetches the catalog after a
+ *         city change and prompts the provider to re-select. The
+ *         client is the right enforcement point for a "review your
+ *         services" UX prompt.
+ *
+ *       - Server-side enforcement would require a catalog lookup per
+ *         PATCH, adding cross-module coupling (provider -> catalog)
+ *         for a check the client already performs. If real-world
+ *         data shows clients sending inconsistent lists, we revisit
+ *         with a 422 code like `PROVIDER_SERVICE_NOT_IN_CITY`.
  *
  * STUB CREATION AT REGISTRATION
  *
  *   When a new user registers with `role: 'provider'`, the auth flow
- *   calls `createStubForProvider` to satisfy the 1:1 invariant
- *   immediately. The stub carries:
+ *   calls `createStubForProvider`. The stub carries:
  *
- *     - `services: []`             — not matchable until they add services
- *     - `location: city center`    — a valid GeoJSON point placeholder
- *     - `serviceRadiusKm: null`    — "use the city default"
- *     - model defaults             — `status: 'active'`, `tier: 'full'`,
+ *     - `services: []`             - not matchable until they add services
+ *     - `location: city center`    - a valid GeoJSON point placeholder
+ *     - `serviceRadiusKm: null`    - "use the city default"
+ *     - model defaults             - `status: 'active'`, `tier: 'full'`,
  *                                    `rating: 0`, `completedJobs: 0`
- *
- *   The register flow provides the `cityId` (from `geoContext`) and
- *   the city center coordinates (loaded once for the request). This
- *   service trusts both.
- *
- *   If stub creation fails, the register flow should roll back the
- *   User insert — a provider without a profile is broken. Callers
- *   are responsible for that compensation; this service throws on
- *   failure and does not attempt partial recovery.
  *
  * WIRE-LEVEL UNIQUENESS ERRORS
  *
  *   Duplicate `userId` (E11000 from the unique index) surfaces from
  *   the repository as a raw error. This service does NOT translate
- *   it — the caller (auth.service, or a future admin provider-create
- *   endpoint) knows the context and can produce the appropriate
- *   user-facing message ("this user already has a provider profile").
- *   Wrapping it here would lose that context.
+ *   it -- the caller knows the context and can produce the
+ *   appropriate user-facing message.
  */
 
 import { Types } from 'mongoose';
 
 import { ApiError } from '../../shared/core/ApiError';
+import { findActiveCityById } from '../geo/geo.service';
 
 import * as providerRepo from './provider.repository';
 
 import type {
+  City,
   ProviderProfileView,
   ProviderStatus,
   SubscriptionTier,
@@ -110,20 +140,16 @@ import type {
   UpdateProviderProfilePatch,
 } from './provider.repository';
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Wire mapping
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Convert a lean storage document to the wire contract.
  *
- * The `location` field is the only structural conversion — everything
- * else is a direct field copy with `Date` → ISO string coercion and
- * `ObjectId` → string flattening.
- *
- * Trusts the invariant that `location.coordinates` is a two-element
- * `[lon, lat]` tuple — the model's validator enforces this at write
- * time, so the destructure here is safe.
+ * The `location` field is the only structural conversion -- everything
+ * else is a direct field copy with `Date` -> ISO string coercion and
+ * `ObjectId` -> string flattening.
  */
 function toProfileView(lean: LeanProviderProfile): ProviderProfileView {
   const [lon, lat] = lean.location.coordinates;
@@ -148,11 +174,8 @@ function toProfileView(lean: LeanProviderProfile): ProviderProfileView {
 /**
  * Convert a wire `GeoPoint` (readonly tuple) to the repository's
  * input shape (mutable tuple). The readonly/mutable mismatch is a
- * TypeScript artifact — the repository needs a mutable tuple because
+ * TypeScript artifact -- the repository needs a mutable tuple because
  * Mongoose's schema declares the coordinates field as `[number, number]`.
- *
- * Spreading into a new array is the safe way to strip readonly-ness
- * without a type assertion.
  */
 function toGeoJsonInput(point: GeoPoint): {
   readonly type: 'Point';
@@ -164,31 +187,15 @@ function toGeoJsonInput(point: GeoPoint): {
   };
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Stub creation (called from auth register)
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Create a minimal provider profile for a newly registered user.
  *
  * Called by `auth.service.register` when the chosen role is
- * `'provider'`. The stub has no services and a placeholder location
- * (the city center) so the 1:1 invariant `User(role:provider) ↔
- * ProviderProfile` holds immediately, even before the provider fills
- * in their real details via `PATCH /provider/profile`.
- *
- * The caller must pass the target city's ID and center coordinates.
- * This function does NOT query the City model — the register flow
- * already has the resolved city from `geoContext`, and re-reading it
- * would double the DB cost for zero benefit.
- *
- * Throws on repository failure. The register flow is expected to
- * compensate (delete the User) if this fails — a provider without a
- * profile is broken state that must not persist.
- *
- * NOTE: `cityCenter` is a wire-form `GeoPoint` (`[lon, lat]`). The
- * service converts to GeoJSON Point for storage. Callers pass the
- * wire form so they don't need to know about storage details.
+ * `'provider'`. See "STUB CREATION AT REGISTRATION" in the file header.
  */
 export async function createStubForProvider(
   userId: string,
@@ -209,18 +216,14 @@ export async function createStubForProvider(
   return toProfileView(created);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Reads
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Fetch the authenticated provider's own profile.
  *
- * Throws 404 if no profile exists for the userId. This is the
- * expected outcome for a customer-role user who somehow reached a
- * provider-only route (the middleware should have blocked them, but
- * belt-and-suspenders). It is also the correct outcome for a
- * provider whose profile was hard-deleted by an admin.
+ * Throws 404 if no profile exists for the userId.
  */
 export async function getOwnProfile(
   userId: string,
@@ -234,32 +237,51 @@ export async function getOwnProfile(
   return toProfileView(lean);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Updates
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Apply a PATCH update to the authenticated provider's profile.
  *
  * Semantics:
- *   - Empty body (no fields set) → 422. Matches the project-wide
- *     "PATCH with empty body = 422" rule (Locked Decision #22).
- *   - `undefined` fields → not touched (built into the repository's
- *     `UpdateProviderProfilePatch` contract).
- *   - `null` on `serviceRadiusKm` → explicitly clear ("use city
- *     default").
- *   - `location` in wire form (`[lon, lat]`) → converted to GeoJSON
+ *   - Empty body (no fields set) -> 422.
+ *   - `undefined` fields -> not touched.
+ *   - `null` on `serviceRadiusKm` -> explicitly clear.
+ *   - `location` in wire form (`[lon, lat]`) -> converted to GeoJSON
  *     Point before hitting the repository.
- *
- * Returns the post-update wire view. Does NOT re-read for a
- * consistency check — the repository's `findOneAndUpdate` with
- * `new: true` returns the committed document.
+ *   - `cityId` present -> validated against active cities; if the
+ *     client did not also send `location`, derived from the new
+ *     city's center. See "CITY CHANGE" in the file header.
  */
 export async function updateOwnProfile(
   userId: string,
   input: UpdateProviderProfileInput,
 ): Promise<ProviderProfileView> {
-  const patch = toRepositoryPatch(input);
+  // Resolve city change first (if any) -- both for validation and to
+  // obtain the city center for location derivation.
+  let newCity: City | null = null;
+  if (input.cityId !== undefined) {
+    newCity = await findActiveCityById(input.cityId);
+    if (newCity === null) {
+      throw ApiError.unprocessableEntity(
+        'The selected city is not available',
+        [`cityId: '${input.cityId}' does not reference an active city`],
+        { code: 'PROVIDER_CITY_NOT_FOUND' },
+      );
+    }
+  }
+
+  // Build the effective input. When the client changed the city but
+  // did NOT send an explicit location, derive location from the new
+  // city's center point. This keeps `cityId` and `location` in sync
+  // without requiring the client to know the center coordinates.
+  const effectiveInput: UpdateProviderProfileInput =
+    newCity !== null && input.location === undefined
+      ? { ...input, location: newCity.center }
+      : input;
+
+  const patch = toRepositoryPatch(effectiveInput);
 
   if (Object.keys(patch).length === 0) {
     // PATCH with no effective fields. The route validator usually
@@ -273,9 +295,6 @@ export async function updateOwnProfile(
 
   const updated = await providerRepo.updateProfileByUserId(userId, patch);
   if (!updated) {
-    // The user has no profile — most likely a customer-role account
-    // that bypassed the middleware, or a provider whose profile was
-    // deleted mid-session.
     throw ApiError.notFound('Provider profile not found', {
       code: 'PROVIDER_PROFILE_NOT_FOUND',
     });
@@ -288,15 +307,12 @@ export async function updateOwnProfile(
  *
  * Only fields that the caller actually set are copied. `location`
  * (wire tuple) is converted to the repository's GeoJSON input form.
- *
- * Returning an empty object when nothing was set lets the caller
- * (updateOwnProfile) detect the empty-body case without a second
- * pass over the input.
  */
 function toRepositoryPatch(
   input: UpdateProviderProfileInput,
 ): UpdateProviderProfilePatch {
   const patch: {
+    cityId?: string;
     services?: readonly string[];
     location?: {
       readonly type: 'Point';
@@ -306,6 +322,9 @@ function toRepositoryPatch(
     status?: ProviderStatus;
   } = {};
 
+  if (input.cityId !== undefined) {
+    patch.cityId = input.cityId;
+  }
   if (input.services !== undefined) {
     patch.services = input.services;
   }
@@ -322,12 +341,12 @@ function toRepositoryPatch(
   return patch;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Internal setters (called by admin / subscription / system processes)
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
- * Set the provider-side status. UNRESTRICTED — accepts `'suspended'`,
+ * Set the provider-side status. UNRESTRICTED -- accepts `'suspended'`,
  * which `UpdateProviderProfileInput` deliberately excludes.
  *
  * Called by:
@@ -335,9 +354,6 @@ function toRepositoryPatch(
  *   - The provider's own "pause" action, routed through
  *     `updateOwnProfile` (which does enforce the restriction)
  *   - Internal system processes that need to hard-disable a provider
- *     without going through the normal PATCH route
- *
- * Returns the updated view. Throws 404 if the userId has no profile.
  */
 export async function setStatus(
   userId: string,
@@ -355,15 +371,6 @@ export async function setStatus(
 /**
  * Set the cached tier. Called by the Phase 8.4 subscription service
  * whenever a provider's `Subscription.tier` changes.
- *
- * The `tier` field on `ProviderProfile` is a cache of the Subscription
- * source of truth. This setter exists so the cache stays in sync via
- * a single narrow call, rather than the subscription service
- * constructing a broader patch.
- *
- * Returns the updated view. Throws 404 if the userId has no profile —
- * which for the subscription service means "the provider never
- * finished onboarding", a real bug worth surfacing loudly.
  */
 export async function setTier(
   userId: string,
@@ -378,24 +385,17 @@ export async function setTier(
   return toProfileView(updated);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Internals exposed to sibling services in the same module tree
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
- * The set of ObjectIds passed to the repository when a provider
- * submits a new services list. Exported as a narrow helper so a
- * future admin bulk-import script can reuse the validation without
- * reimplementing it.
- *
- * Not used internally yet — kept here because the repository already
- * exposes `toObjectIdArray` semantics via its throw-on-invalid rule,
- * and a caller-side pre-check would duplicate the logic. If a caller
- * ever needs "all services must belong to this provider's city", that
- * check belongs in a future catalog validation step, not here.
+ * Validate ObjectId format for a list of service IDs. Exported as a
+ * narrow helper so a future admin bulk-import script can reuse the
+ * validation without reimplementing it.
  *
  * Currently unused; kept private to the module to satisfy
- * `noUnusedLocals` — remove this block if a use case doesn't appear
+ * `noUnusedLocals` -- remove this block if a use case does not appear
  * by Phase 8.3.
  */
 function assertValidServiceIds(ids: readonly string[]): readonly string[] {
@@ -412,6 +412,5 @@ function assertValidServiceIds(ids: readonly string[]): readonly string[] {
 }
 
 // Reference the helper so `noUnusedLocals` does not fire while the
-// admin bulk-import caller does not yet exist. Removed once the caller
-// imports this function.
+// admin bulk-import caller does not yet exist.
 void assertValidServiceIds;

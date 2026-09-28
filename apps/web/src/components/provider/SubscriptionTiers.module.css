@@ -1,0 +1,280 @@
+/*
+ * @businessplus/web -- SubscriptionTiers styles
+ *
+ * Companion stylesheet for SubscriptionTiers.tsx. Every class
+ * referenced in the TSX must exist here (Codebase Rule).
+ *
+ * ---------------------------------------------------------------------
+ * STRUCTURE
+ * ---------------------------------------------------------------------
+ *
+ *   Three visual blocks stacked vertically:
+ *
+ *     1. Period toggle -- three pills in a row, one selected
+ *     2. Optional error banner (only when the Server Action failed)
+ *     3. Two-up tier grid -- Limited and Full cards
+ *
+ *   The tier grid stays two columns at every viewport above 640px.
+ *   Below that it collapses to a single column so the price and CTA
+ *   on each card stay readable rather than crushing into a half-width
+ *   tile.
+ *
+ * ---------------------------------------------------------------------
+ * PERIOD TOGGLE -- same hidden-radio pattern as CreditsPurchaseForm
+ * ---------------------------------------------------------------------
+ *
+ *   Native `<input type="radio">` visually hidden inside a `<label>`.
+ *   `display: none` would remove the input from the accessibility
+ *   tree -- the sr-only pattern (`position: absolute; opacity: 0`
+ *   with 1x1 dims) is required. See `CreditsPurchaseForm.module.css`
+ *   for the same rationale.
+ *
+ * ---------------------------------------------------------------------
+ * SELECTED STATE IS APPLIED BY REACT
+ * ---------------------------------------------------------------------
+ *
+ *   `.periodOptionSelected` is toggled by the TSX based on state
+ *   (`period === p.id`). We do NOT use `:checked ~ span` sibling
+ *   selectors -- one source of truth. See
+ *   `CreditsPurchaseForm.module.css` for the full rationale.
+ *
+ * ---------------------------------------------------------------------
+ * REUSED RED FAMILY
+ * ---------------------------------------------------------------------
+ *
+ *   `.errorBanner` uses the same palette as `OrderRow.module.css`'s
+ *   `.statusFailed` and `CreditsPurchaseForm.module.css`'s
+ *   `.errorBanner` so failures read identically across the app.
+ */
+
+/* -- Wrapper -- */
+
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+/* -- Period toggle fieldset -- */
+
+.periodFieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.periodFieldset:disabled .periodOption {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.periodLegend {
+  display: block;
+  padding: 0;
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text, #111827);
+  letter-spacing: 0.01em;
+}
+
+.periodRow {
+  display: inline-flex;
+  gap: 0;
+  padding: 4px;
+  border: 1px solid var(--color-border-subtle, #e5e7eb);
+  border-radius: 999px;
+  background: var(--color-surface-subtle, #f9fafb);
+}
+
+/* -- Period option (label) -- */
+
+.periodOption {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  cursor: pointer;
+  user-select: none;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-muted, #6b7280);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.periodOption:hover {
+  color: var(--color-text, #111827);
+}
+
+.periodOption:focus-within {
+  outline: 2px solid var(--color-primary, #2563eb);
+  outline-offset: 2px;
+}
+
+.periodOptionSelected {
+  background: var(--color-surface, #ffffff);
+  color: var(--color-text, #111827);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+/* -- Hidden radio -- */
+
+.periodInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.periodLabel {
+  line-height: 1;
+}
+
+.periodDiscount {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #166534;
+  background: #dcfce7;
+  padding: 2px 6px;
+  border-radius: 4px;
+  line-height: 1.2;
+}
+
+/*
+ * When the parent option is not selected, de-emphasize the discount
+ * pill so it does not compete with the option label. On the selected
+ * option the badge returns to full saturation.
+ */
+.periodOption:not(.periodOptionSelected) .periodDiscount {
+  opacity: 0.65;
+}
+
+/* -- Error banner -- */
+
+.errorBanner {
+  padding: 12px 14px;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  background: #fee2e2;
+  color: #7f1d1d;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* -- Tier grid -- */
+
+.tierGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 640px) {
+  .tierGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* -- Tier card -- */
+
+.tierCard {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px 20px 20px;
+  border: 1px solid var(--color-border-subtle, #e5e7eb);
+  border-radius: 12px;
+  background: var(--color-surface, #ffffff);
+}
+
+.tierHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tierName {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--color-text, #111827);
+  margin: 0;
+  letter-spacing: 0.01em;
+}
+
+.tierPrice {
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--color-text, #111827);
+  margin: 4px 0 0;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.tierPeriodSuffix {
+  font-size: 13px;
+  color: var(--color-text-muted, #6b7280);
+  margin: 0;
+}
+
+.tierEffectiveMonthly {
+  font-size: 12px;
+  color: #166534;
+  margin: 2px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.tierDescription {
+  font-size: 14px;
+  color: var(--color-text-muted, #6b7280);
+  margin: 0;
+  line-height: 1.55;
+  flex: 1 1 auto;
+}
+
+/* -- Tier button -- */
+
+.tierButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 11px 18px;
+  border: 1px solid var(--color-primary, #2563eb);
+  border-radius: 10px;
+  background: var(--color-primary, #2563eb);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.tierButton:hover:not(:disabled) {
+  background: var(--color-primary-hover, #1d4ed8);
+  border-color: var(--color-primary-hover, #1d4ed8);
+}
+
+.tierButton:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+/* -- Terms note -- */
+
+.termsNote {
+  font-size: 12px;
+  color: var(--color-text-muted, #6b7280);
+  line-height: 1.55;
+  margin: 0;
+  text-align: center;
+}

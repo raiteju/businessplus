@@ -1,0 +1,102 @@
+/*
+ * @businessplus/web - account media library page styles
+ *
+ * Companion stylesheet for `app/(marketing)/(standard)/account/
+ * media/page.tsx`. Every class referenced there is defined here. A
+ * missing class resolves to `undefined` and the browser silently
+ * falls back to UA defaults (handoff Lesson #188).
+ *
+ * ---------------------------------------------------------------------
+ * WHAT THIS FILE OWNS
+ * ---------------------------------------------------------------------
+ *
+ *   Three things:
+ *
+ *     1. Page header -- the "Media library" title and its subtitle
+ *        paragraph. Same visual language as `/account/profile` and
+ *        `/provider/profile`.
+ *
+ *     2. `.card` -- the white rounded container that holds the
+ *        `<MediaLibraryGrid>`. The grid's own stylesheet
+ *        (`MediaLibraryGrid.module.css`) styles the tiles INSIDE
+ *        the card; this file owns the card shell itself.
+ *
+ *     3. The bottom margin that gives the card breathing room above
+ *        the `SiteFooter` rendered by the `(standard)` layout.
+ *
+ * ---------------------------------------------------------------------
+ * WHY THE CARD IS HERE, NOT IN THE GRID
+ * ---------------------------------------------------------------------
+ *
+ *   The grid renders as a self-contained component -- it can be
+ *   embedded in a different shell (a modal, a tabbed settings page,
+ *   a two-column layout with a sidebar) without being locked to a
+ *   particular card shape. Same split as `CustomerProfileForm` on
+ *   the account profile page: the page owns the surrounding chrome,
+ *   the child owns its own internals.
+ *
+ * ---------------------------------------------------------------------
+ * TOKENS
+ * ---------------------------------------------------------------------
+ *
+ *   Same palette as the rest of the Web app:
+ *
+ *      #0f172a  -- near-black heading text
+ *      #6b7280  -- muted subtitle text
+ *      #e5e7eb  -- card border grey
+ *      #ffffff  -- card surface
+ */
+
+/* ---------------------------------------------------------------------
+ * Page header
+ * --------------------------------------------------------------------- */
+
+.header {
+  margin: 0 0 24px;
+}
+
+.title {
+  margin: 0 0 6px;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: #0f172a;
+}
+
+@media (max-width: 640px) {
+  .title {
+    font-size: 24px;
+  }
+}
+
+.subtitle {
+  margin: 0;
+  max-width: 640px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #6b7280;
+}
+
+/* ---------------------------------------------------------------------
+ * Card shell
+ *
+ * Holds the <MediaLibraryGrid>. The grid's own stylesheet handles
+ * every internal class (grid, tiles, empty state, error banner);
+ * this file only styles the outer container.
+ * --------------------------------------------------------------------- */
+
+.card {
+  margin: 0 0 48px;
+  padding: 32px;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+}
+
+@media (max-width: 640px) {
+  .card {
+    padding: 20px;
+    border-radius: 10px;
+  }
+}

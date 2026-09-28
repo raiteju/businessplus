@@ -1,0 +1,647 @@
+/*
+ * @businessplus/web - quotation form styles
+ *
+ * Companion stylesheet for `components/provider/QuotationForm.tsx`.
+ * Every class referenced there is defined here. A missing class
+ * resolves to `undefined` and the browser silently falls back to UA
+ * defaults (handoff Lesson #188).
+ *
+ * ---------------------------------------------------------------------
+ * LAYOUT - VERTICAL FIELD STACK
+ * ---------------------------------------------------------------------
+ *
+ *   Each `.field` is a self-contained block: label, help text, and
+ *   the input. Fields stack with consistent vertical rhythm. Message
+ *   banners (error, success) render between the last field and the
+ *   submit button.
+ *
+ * ---------------------------------------------------------------------
+ * DURATION ROW - NUMBER INPUT + SEGMENTED UNIT BUTTONS
+ * ---------------------------------------------------------------------
+ *
+ *   Two controls side by side:
+ *
+ *     [ 4 ]   [ Hours | Days | Weeks | Months ]
+ *
+ *   `.durationRow` is a flex container; the value input has a fixed
+ *   width, the segmented control flexes to fit the remaining space.
+ *
+ *   `.durationSegmented` is a button group styled as a single pill.
+ *   Adjacent segments share borders (via negative margin collapse) so
+ *   the group reads as one control rather than four separate buttons.
+ *   The active segment gets the primary blue fill.
+ *
+ *   Why segmented buttons instead of a native `<select>`: native
+ *   dropdown positioning is browser-controlled and inconsistent across
+ *   engines. The segmented control renders all four options inline,
+ *   so the user picks in one click and there is no positioning
+ *   problem to solve.
+ *
+ * ---------------------------------------------------------------------
+ * ATTACHMENTS -- AFTER THE PICKER RE-WIRE
+ * ---------------------------------------------------------------------
+ *
+ *   Same visual language as `ReviewForm.module.css`'s photo grid --
+ *   one shared pattern for "user picks N files, thumbnails render in
+ *   a grid":
+ *
+ *     [ thumb ][ thumb ][ + Add ]
+ *
+ *   `.attachmentGrid` is a CSS Grid with `auto-fill / minmax(96px,
+ *   1fr)` -- 4 tiles on desktop, 3 on a phone, no media query.
+ *
+ *   `.attachmentTile` is a 1:1 square with `overflow: hidden` and a
+ *   light border, mirroring `.photoTile` in the review form. The
+ *   tile branches on `resourceType`:
+ *
+ *     image  ->  `.attachmentThumb` (an <img>, object-fit: cover)
+ *     raw    ->  `.attachmentFileLabel` (a centered format token)
+ *
+ *   See "TWO TILE CONTENTS -- IMAGE VS. RAW" below.
+ *
+ *   `.attachmentRemove` is a small circular delete button overlaid
+ *   top-right (24x24, dark translucent background, white X). This
+ *   button performs LOCAL removal -- it filters one file out of the
+ *   parent's `attachments` array without touching the picker.
+ *
+ *   `.attachmentAddTile` is the `+ Add` / `Edit` tile: dashed
+ *   border, 1:1 aspect ratio, blue on hover. Opening it launches
+ *   the shared `<MediaPicker>` modal.
+ *
+ *   THREE CLASSES WERE REMOVED in an earlier revision. The inline
+ *   uploader used to live in the TSX; that flow moved into the
+ *   shared `<MediaPicker>` component, and the styles it depended
+ *   on are now dead:
+ *
+ *     .attachmentInput      -- the hidden <input type="file">.
+ *     .attachmentStatus     -- the "Uploading 2 files..." line.
+ *     .attachmentErrorMsg   -- the per-batch upload error line.
+ *
+ *   `.optionalLabel` is the small "(optional)" marker next to the
+ *   "Attachments" label. Lighter weight and muted color so it reads
+ *   as a qualifier, not part of the field name.
+ *
+ * ---------------------------------------------------------------------
+ * TWO TILE CONTENTS -- IMAGE VS. RAW
+ * ---------------------------------------------------------------------
+ *
+ *   `MediaAsset.resourceType` tells us exactly what kind of asset we
+ *   have. The tile renders one of two content shapes, and the CSS
+ *   for each fills the same 1:1 square:
+ *
+ *     .attachmentThumb      -- fills the tile via object-fit: cover.
+ *                              Renders when the asset is an image.
+ *
+ *     .attachmentFileLabel  -- fills the tile via display: flex and
+ *                              centers the format token (PDF, DOCX,
+ *                              XLSX, ...). Renders when the asset is
+ *                              raw. The 13px uppercase token at this
+ *                              size is legible in a 96px square and
+ *                              matches the corresponding token in
+ *                              `MediaPicker.module.css` (.tileFileLabel)
+ *                              and `MediaLibraryGrid.module.css`
+ *                              (.previewFileLabel) so the three
+ *                              surfaces read as one design.
+ *
+ *   Before this revision, the tile rendered `<img>` unconditionally.
+ *   A raw asset (PDF) has a valid `secureUrl` pointing at the file,
+ *   but the browser cannot render a PDF as an inline image, so the
+ *   tile showed a broken-image icon. The upload and API storage were
+ *   always correct; only the client-side preview was wrong.
+ *
+ * ---------------------------------------------------------------------
+ * TOKENS
+ * ---------------------------------------------------------------------
+ *
+ *   Same palette as the rest of the Web app:
+ *
+ *      #0058f9  -- primary blue
+ *      #0046c7  -- primary blue hover
+ *      #eff6ff  -- very light blue (add-tile hover background)
+ *      #0f172a  -- near-black text
+ *      #4b5563  -- muted body text
+ *      #6b7280  -- lighter muted
+ *      #9ca3af  -- placeholder grey
+ *      #d1d5db  -- default border grey
+ *      #e5e7eb  -- lighter border grey
+ *      #f3f4f6  -- surface grey
+ *      #f9fafb  -- lighter surface
+ *      #ffffff  -- card white
+ *      -- semantic: success #047857 / #ecfdf5 / #a7f3d0
+ *                   error   #b91c1c / #fef2f2 / #fecaca
+ */
+
+/* ---------------------------------------------------------------------
+ * Form shell
+ * --------------------------------------------------------------------- */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* ---------------------------------------------------------------------
+ * Field - label + help + input
+ * --------------------------------------------------------------------- */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.label {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #0f172a;
+}
+
+.help {
+  margin: 0 0 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+/* ---------------------------------------------------------------------
+ * Basic text / number / date inputs
+ * --------------------------------------------------------------------- */
+
+.input,
+.textarea {
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #0f172a;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-family: inherit;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.textarea {
+  resize: vertical;
+  min-height: 80px;
+}
+
+.input::placeholder,
+.textarea::placeholder {
+  color: #9ca3af;
+  font-weight: 400;
+}
+
+.input:hover:not(:disabled),
+.textarea:hover:not(:disabled) {
+  border-color: #9ca3af;
+}
+
+.input:focus-visible,
+.textarea:focus-visible {
+  outline: none;
+  border-color: #0058f9;
+  box-shadow: 0 0 0 3px rgba(0, 88, 249, 0.15);
+}
+
+.input:disabled,
+.textarea:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ---------------------------------------------------------------------
+ * Amount input - currency prefix
+ * --------------------------------------------------------------------- */
+
+.inputWithPrefix {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background-color: #ffffff;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.inputWithPrefix:focus-within {
+  border-color: #0058f9;
+  box-shadow: 0 0 0 3px rgba(0, 88, 249, 0.15);
+}
+
+.inputWithPrefix:hover {
+  border-color: #9ca3af;
+}
+
+.inputWithPrefix:focus-within:hover {
+  border-color: #0058f9;
+}
+
+.inputPrefix {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 12px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #6b7280;
+  background-color: #f9fafb;
+  border-right: 1px solid #e5e7eb;
+  border-top-left-radius: 8px;
+  border-bottom-left-radius: 8px;
+  white-space: nowrap;
+}
+
+.inputPrefixed {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #0f172a;
+  background-color: transparent;
+  border: none;
+  outline: none;
+  font-family: inherit;
+}
+
+.inputPrefixed::placeholder {
+  color: #9ca3af;
+  font-weight: 400;
+}
+
+.inputPrefixed:disabled {
+  cursor: not-allowed;
+}
+
+/* ---------------------------------------------------------------------
+ * Duration row - value input + segmented unit buttons
+ * --------------------------------------------------------------------- */
+
+.durationRow {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.durationValueInput {
+  flex: 0 0 96px;
+  padding: 10px 12px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #0f172a;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-family: inherit;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.durationValueInput::placeholder {
+  color: #9ca3af;
+  font-weight: 400;
+}
+
+.durationValueInput:hover:not(:disabled) {
+  border-color: #9ca3af;
+}
+
+.durationValueInput:focus-visible {
+  outline: none;
+  border-color: #0058f9;
+  box-shadow: 0 0 0 3px rgba(0, 88, 249, 0.15);
+}
+
+.durationValueInput:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ---------------------------------------------------------------------
+ * Segmented unit control
+ *
+ * Four buttons styled as a single group. Adjacent segments overlap by
+ * 1px so the shared border reads as a single hairline rather than a
+ * double-wide seam. The active segment carries the primary fill.
+ *
+ * Rounded corners are applied only on the outer edges (first/last
+ * child) so the group reads as one pill.
+ * --------------------------------------------------------------------- */
+
+.durationSegmented {
+  display: inline-flex;
+  align-items: stretch;
+  flex: 1;
+  min-width: 0;
+  max-width: 320px;
+}
+
+.durationSegment {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #4b5563;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
+}
+
+/* Collapse adjacent borders into a single hairline. */
+.durationSegment + .durationSegment {
+  margin-left: -1px;
+}
+
+.durationSegment:first-child {
+  border-top-left-radius: 8px;
+  border-bottom-left-radius: 8px;
+}
+
+.durationSegment:last-child {
+  border-top-right-radius: 8px;
+  border-bottom-right-radius: 8px;
+}
+
+.durationSegment:hover:not(:disabled):not(.durationSegmentActive) {
+  background-color: #f9fafb;
+  border-color: #9ca3af;
+  z-index: 1;
+}
+
+.durationSegment:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+  z-index: 2;
+}
+
+.durationSegment:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.durationSegmentActive {
+  color: #ffffff;
+  background-color: #0058f9;
+  border-color: #0058f9;
+  z-index: 1;
+}
+
+.durationSegmentActive:hover:not(:disabled) {
+  background-color: #0046c7;
+  border-color: #0046c7;
+}
+
+/* ---------------------------------------------------------------------
+ * Character count under the message textarea
+ * --------------------------------------------------------------------- */
+
+.charCount {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: #9ca3af;
+  text-align: right;
+}
+
+/* ---------------------------------------------------------------------
+ * Optional marker next to the "Attachments" label
+ *
+ * Lighter weight and muted color so "(optional)" reads as a
+ * qualifier of the label, not part of the field name.
+ * --------------------------------------------------------------------- */
+
+.optionalLabel {
+  font-weight: 400;
+  color: #6b7280;
+}
+
+/* ---------------------------------------------------------------------
+ * Attachments - grid, tiles, add tile
+ *
+ * See the file header "ATTACHMENTS -- AFTER THE PICKER RE-WIRE" and
+ * "TWO TILE CONTENTS -- IMAGE VS. RAW" for the layout and the two
+ * content shapes.
+ * --------------------------------------------------------------------- */
+
+.attachmentGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.attachmentTile {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  border-radius: 8px;
+  overflow: hidden;
+  background-color: #f3f4f6;
+  border: 1px solid #e5e7eb;
+}
+
+/* Image content -- fills the tile, aspect-cropped. */
+
+.attachmentThumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Raw content -- centered format token (PDF, DOCX, XLSX, ...).
+   Fills the tile so the label centers both horizontally and
+   vertically. Matches the corresponding token style in
+   `MediaPicker.module.css` (.tileFileLabel) and
+   `MediaLibraryGrid.module.css` (.previewFileLabel). */
+
+.attachmentFileLabel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #6b7280;
+  text-align: center;
+  word-break: break-word;
+}
+
+.attachmentRemove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: #ffffff;
+  background-color: rgba(15, 23, 42, 0.72);
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    transform 120ms ease;
+}
+
+.attachmentRemove:hover:not(:disabled) {
+  background-color: rgba(15, 23, 42, 0.92);
+  transform: scale(1.06);
+}
+
+.attachmentRemove:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.attachmentRemove:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.attachmentAddTile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  aspect-ratio: 1 / 1;
+  padding: 8px;
+  color: #4b5563;
+  background-color: #ffffff;
+  border: 1.5px dashed #d1d5db;
+  border-radius: 8px;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    color 120ms ease,
+    background-color 120ms ease;
+}
+
+.attachmentAddTile:hover:not(:disabled) {
+  color: #0058f9;
+  border-color: #0058f9;
+  background-color: #eff6ff;
+}
+
+.attachmentAddTile:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.attachmentAddTile:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.attachmentAddLabel {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+/* ---------------------------------------------------------------------
+ * Message banners
+ * --------------------------------------------------------------------- */
+
+.errorBanner,
+.successBanner {
+  padding: 12px 16px;
+  font-size: 14px;
+  line-height: 1.5;
+  border-radius: 8px;
+}
+
+.errorBanner {
+  color: #b91c1c;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+}
+
+.successBanner {
+  color: #047857;
+  background-color: #ecfdf5;
+  border: 1px solid #a7f3d0;
+}
+
+/* ---------------------------------------------------------------------
+ * Submit button
+ * --------------------------------------------------------------------- */
+
+.submitBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 13px 24px;
+  margin-top: 4px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #ffffff;
+  background-color: #0058f9;
+  border: 1px solid #0058f9;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    opacity 120ms ease;
+}
+
+.submitBtn:hover:not(:disabled) {
+  background-color: #0046c7;
+  border-color: #0046c7;
+}
+
+.submitBtn:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.submitBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ---------------------------------------------------------------------
+ * Accessibility - reduced motion
+ * --------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .input,
+  .textarea,
+  .inputWithPrefix,
+  .durationValueInput,
+  .durationSegment,
+  .attachmentRemove,
+  .attachmentAddTile,
+  .submitBtn {
+    transition: none;
+  }
+
+  .attachmentRemove:hover:not(:disabled) {
+    transform: none;
+  }
+}

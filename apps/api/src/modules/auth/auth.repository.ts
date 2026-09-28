@@ -29,6 +29,24 @@
  *   path in the codebase — every other "delete" is a soft-delete via
  *   `status: 'deleted'`. The rationale is documented on the function
  *   itself.
+ *
+ * SET AVATAR (setAvatarUrl)
+ *
+ *   Added alongside the Web-side avatar picker on /provider/profile.
+ *   `avatarUrl` is a scalar field on the User document — the write is
+ *   a single `$set`, no side effects, no cascade.
+ *
+ *   The stored value is a Cloudinary public_id (e.g.
+ *   `businessplus/avatars/xyz`) for Cloudinary-uploaded avatars, OR
+ *   an absolute URL for Google OAuth avatars (`payload.picture`). The
+ *   Web-side `UserAvatar` component handles both shapes at render
+ *   time — see `apps/web/src/lib/cloudinary-url.ts`
+ *   "ABSOLUTE-URL PASSTHROUGH" for why a mixed shape is tolerated.
+ *
+ *   Passing `null` clears the avatar (reverts to initials). This is
+ *   the explicit-clear semantics every other nullable field in this
+ *   module uses (`serviceRadiusKm` on the provider profile,
+ *   `passwordResetTokenHash` here).
  */
 
 import { Types } from 'mongoose';
@@ -215,6 +233,35 @@ export async function updatePasswordHash(
   await User.updateOne(
     { _id: userId },
     { $set: { passwordHash } },
+  ).exec();
+}
+
+/**
+ * Set or clear the user's avatar.
+ *
+ * The stored value is either a Cloudinary public_id or an absolute URL
+ * — see the file header "SET AVATAR (setAvatarUrl)" for the two
+ * supported shapes and why the field tolerates both.
+ *
+ * Passing `null` clears the avatar; the Web-side renderer falls back to
+ * initials. Same explicit-clear semantics as every other nullable
+ * field in this module.
+ *
+ * Silent no-op on a malformed ObjectId, matching the pattern of
+ * `setRefreshTokenHash` / `updatePasswordHash`. The service layer
+ * pre-checks user existence via `findById`, so a missing-user case
+ * surfaces as a 404 there rather than a silent no-op here.
+ */
+export async function setAvatarUrl(
+  userId: string,
+  avatarUrl: string | null,
+): Promise<void> {
+  if (!Types.ObjectId.isValid(userId)) {
+    return;
+  }
+  await User.updateOne(
+    { _id: userId },
+    { $set: { avatarUrl } },
   ).exec();
 }
 

@@ -1,0 +1,308 @@
+/*
+ * @businessplus/web - customer profile editor styles
+ *
+ * Companion stylesheet for `CustomerProfileForm.tsx`. Every class
+ * referenced there is defined here. A missing class resolves to
+ * `undefined` and the browser silently falls back to UA defaults
+ * (handoff Lesson #188) -- the failure mode is a visual regression,
+ * not a build error.
+ *
+ * ---------------------------------------------------------------------
+ * LAYOUT -- TWO STACKED SECTIONS
+ * ---------------------------------------------------------------------
+ *
+ *   The component renders as a fragment of two sibling `.section`
+ *   blocks:
+ *
+ *     [ Profile photo   -- avatar + Choose / Change / Remove       ]
+ *     [ Account details -- read-only name + email, as a <dl>       ]
+ *
+ *   The parent page supplies the outer card (background, border,
+ *   radius, padding). This stylesheet only styles the internals of
+ *   each section.
+ *
+ * ---------------------------------------------------------------------
+ * AVATAR SECTION -- AFTER THE PICKER RE-WIRE
+ * ---------------------------------------------------------------------
+ *
+ *   The 80x80 `UserAvatar` (size="lg") sits on the left of a flex
+ *   row; the button cluster sits on the right. `flex-wrap: wrap`
+ *   handles narrow screens without a media query.
+ *
+ *   `.btnAvatarUpload` is the primary action (blue outline);
+ *   `.btnAvatarRemove` is the secondary destructive action (muted
+ *   text button, error-palette hover).
+ *
+ *   `.avatarStatus` and `.avatarErrorMsg` are status lines below
+ *   the row -- saving feedback and last-error text.
+ *
+ *   ONE CLASS WAS REMOVED in this revision:
+ *
+ *     .avatarInput   -- the visually hidden <input type="file">.
+ *
+ *   The inline file input used to live in the TSX; it moved into the
+ *   shared `<MediaPicker>` component during the Slice C re-wire. The
+ *   upload flow that button triggered is now the picker's concern;
+ *   this component only renders the current avatar preview and the
+ *   buttons that open the picker or clear the avatar.
+ *
+ *   If you grep for `.avatarInput` anywhere in the repo and find a
+ *   reference, the reference is stale.
+ *
+ * ---------------------------------------------------------------------
+ * READ-ONLY IDENTITY BLOCK
+ * ---------------------------------------------------------------------
+ *
+ *   The name and email rows are a `<dl>` (description list) with
+ *   `.readonlyRow` divs wrapping each pair. Each row uses a
+ *   two-column grid: fixed-width label on the left, value on the
+ *   right. This is the standard way to render a label-value pair
+ *   that is NOT editable -- distinct from the input styling used
+ *   elsewhere in the app so the value cannot be mistaken for an
+ *   editable field.
+ *
+ *   At narrow widths the row collapses to a single column: label
+ *   above value. This is what the `@media (max-width: 480px)`
+ *   block handles.
+ *
+ * ---------------------------------------------------------------------
+ * TOKENS
+ * ---------------------------------------------------------------------
+ *
+ *      #0058f9  -- primary blue
+ *      #0046c7  -- primary blue hover
+ *      #eff6ff  -- very light blue
+ *      #0f172a  -- near-black text
+ *      #4b5563  -- muted body text
+ *      #6b7280  -- lighter muted
+ *      #9ca3af  -- placeholder grey
+ *      #d1d5db  -- default border grey
+ *      #e5e7eb  -- lighter border grey
+ *      #f3f4f6  -- surface grey
+ *      #f9fafb  -- lighter surface
+ *      #ffffff  -- card white
+ *      #b91c1c  -- error text
+ *      #fef2f2  -- error background
+ *      #fecaca  -- error border
+ */
+
+/* ---------------------------------------------------------------------
+ * Section shell -- label + help + content
+ *
+ * The parent page supplies the outer card. Each section here gets a
+ * hairline top border (except the first) so the two sections read as
+ * distinct blocks within that card.
+ * --------------------------------------------------------------------- */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 24px 0;
+  border-top: 1px solid #f3f4f6;
+}
+
+.section:first-of-type {
+  padding-top: 0;
+  border-top: none;
+}
+
+.section:last-of-type {
+  padding-bottom: 0;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #0f172a;
+}
+
+.help {
+  margin: 0 0 8px;
+  max-width: 640px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #6b7280;
+}
+
+/* ---------------------------------------------------------------------
+ * Avatar section -- profile photo row
+ *
+ * Layout: [ avatar ]  [ Choose/Change ][ Remove ]  (flex row, wrap)
+ * --------------------------------------------------------------------- */
+
+.avatarRow {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.avatarActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/*
+ * Shared base for the two avatar controls. Explicit border required
+ * on every <button> (handoff Lesson #154).
+ */
+.btnAvatarUpload,
+.btnAvatarRemove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 20px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease,
+    opacity 120ms ease;
+}
+
+/* Primary action: outline-blue, matching the provider profile form's
+   Choose / Change button. */
+.btnAvatarUpload {
+  color: #0058f9;
+  background-color: #ffffff;
+  border: 1px solid #0058f9;
+}
+
+.btnAvatarUpload:hover:not(:disabled) {
+  color: #0046c7;
+  background-color: #eff6ff;
+  border-color: #0046c7;
+}
+
+.btnAvatarUpload:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.btnAvatarUpload:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Destructive action: muted text button whose hover uses the error
+   palette. No filled red -- the action is reversible (the user can
+   pick another photo), so a loud button would overstate the risk. */
+.btnAvatarRemove {
+  color: #6b7280;
+  background-color: transparent;
+  border: 1px solid #e5e7eb;
+}
+
+.btnAvatarRemove:hover:not(:disabled) {
+  color: #b91c1c;
+  background-color: #fef2f2;
+  border-color: #fecaca;
+}
+
+.btnAvatarRemove:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.btnAvatarRemove:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Status line: "Saving photo..." -- neutral weight. */
+.avatarStatus {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+/* Error line: save or server failure. Inline, not a full banner. */
+.avatarErrorMsg {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #b91c1c;
+  font-weight: 500;
+}
+
+@media (max-width: 640px) {
+  .avatarRow {
+    gap: 14px;
+  }
+
+  .avatarActions {
+    gap: 8px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Read-only identity block (name + email)
+ *
+ * Each `.readonlyRow` is a two-column grid: a fixed-width label and
+ * the value. Narrow screens collapse to label-above-value. This
+ * pattern visually distinguishes "this is the value" from "this is
+ * an input" -- important because there is no edit surface here.
+ * --------------------------------------------------------------------- */
+
+.readonlyList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+}
+
+.readonlyRow {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+}
+
+.readonlyLabel {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #6b7280;
+  letter-spacing: 0.01em;
+}
+
+.readonlyValue {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #0f172a;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .readonlyRow {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Accessibility -- reduced motion
+ * --------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .btnAvatarUpload,
+  .btnAvatarRemove {
+    transition: none;
+  }
+}

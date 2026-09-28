@@ -1,0 +1,474 @@
+/*
+ * apps/web/src/components/shared/NotificationBell.module.css
+ *
+ * Companion stylesheet for components/shared/NotificationBell.tsx.
+ *
+ * Every class referenced in the TSX is defined here. A missing class
+ * resolves to `undefined` and the browser silently falls back to UA
+ * defaults (handoff Lesson #188) -- the failure mode is a visual
+ * regression, not a build error. Keep this list in sync with the TSX.
+ *
+ * ---------------------------------------------------------------------
+ * WHY THIS FILE EXISTS
+ * ---------------------------------------------------------------------
+ *
+ *   The bell markup, styles, and helpers were duplicated in
+ *   ProviderHeader.tsx (`.dropdownWrap`, `.iconButton`, `.badge`,
+ *   `.dropdown`, `.notification*`) and MarketingHeader.tsx
+ *   (`.bellWrap`, `.bellButton`, `.bellBadge`, `.bellDropdown`,
+ *   `.bellItem*`). The two class-name families covered the same
+ *   visual object with two different palettes. This file collapses
+ *   both into a single set of class names, and splits the palette
+ *   difference into variant modifiers.
+ *
+ * ---------------------------------------------------------------------
+ * VARIANTS
+ * ---------------------------------------------------------------------
+ *
+ *   `provider`  -- white header surface, dark grey bell icon, red
+ *                  unread badge, 40x40 trigger tile. Used in the
+ *                  provider surface.
+ *
+ *   `marketing` -- primary-blue utility strip, white bell icon,
+ *                  white unread badge (blue number on white), 32x32
+ *                  trigger tile. Used in the marketing header.
+ *
+ *   The DROPDOWN panel itself is identical between variants: white
+ *   surface, dark text, standard elevation. Only the trigger and
+ *   the badge are palette-switched.
+ *
+ * ---------------------------------------------------------------------
+ * CLASS INVENTORY (all 21 referenced by the TSX)
+ * ---------------------------------------------------------------------
+ *
+ *   wrapper, button, buttonProvider, buttonMarketing,
+ *   badge, badgeProvider, badgeMarketing,
+ *   dropdown, header, title, count,
+ *   empty, emptyTitle, emptyBody,
+ *   list, item, itemTitle, itemBody, itemTime,
+ *   footer, footerButton
+ *
+ * ---------------------------------------------------------------------
+ * PALETTE (provider variant)
+ * ---------------------------------------------------------------------
+ *
+ *      #0058f9  -- primary blue
+ *      #eff6ff  -- very light blue
+ *      #0f172a  -- near-black text
+ *      #4b5563  -- muted body text
+ *      #6b7280  -- lighter muted
+ *      #9ca3af  -- placeholder grey
+ *      #e5e7eb  -- default border grey
+ *      #f3f4f6  -- surface grey
+ *      #f9fafb  -- lighter surface (hover bg)
+ *      #ffffff  -- card white
+ *      #dc2626  -- badge red
+ *
+ *   Marketing variant uses `currentColor` for the icon, `#ffffff`
+ *   for the badge surface, and `#0058f9` for the badge number.
+ *
+ * ---------------------------------------------------------------------
+ * Z-INDEX
+ * ---------------------------------------------------------------------
+ *
+ *   The dropdown lives inside the wrapper, which lives inside the
+ *   page header. The header itself creates a stacking context
+ *   (position: sticky + z-index), so the number below is scoped to
+ *   that context -- it only needs to beat sibling elements inside
+ *   the header, not page-level overlays.
+ *
+ *   `100` is high enough for both headers, and low enough that the
+ *   marketing drawer (which portals to document.body) still wins.
+ */
+
+/* ---------------------------------------------------------------------
+ * Wrapper -- positioning anchor for the dropdown
+ * --------------------------------------------------------------------- */
+
+.wrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* ---------------------------------------------------------------------
+ * Trigger button -- shared geometry
+ * --------------------------------------------------------------------- */
+
+.button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    opacity 120ms ease;
+}
+
+/* ---------------------------------------------------------------------
+ * Trigger button -- provider variant
+ * --------------------------------------------------------------------- */
+
+.buttonProvider {
+  width: 40px;
+  height: 40px;
+  color: #4b5563;
+  border-radius: 8px;
+}
+
+.buttonProvider:hover {
+  color: #0f172a;
+  background-color: #f3f4f6;
+}
+
+.buttonProvider:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.buttonProvider[aria-expanded='true'] {
+  color: #0058f9;
+  background-color: #eff6ff;
+}
+
+/* ---------------------------------------------------------------------
+ * Trigger button -- marketing variant
+ * --------------------------------------------------------------------- */
+
+.buttonMarketing {
+  width: 32px;
+  height: 32px;
+  color: inherit;
+  border-radius: 6px;
+  opacity: 0.9;
+}
+
+.buttonMarketing:hover {
+  opacity: 1;
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.buttonMarketing:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.buttonMarketing[aria-expanded='true'] {
+  opacity: 1;
+  background-color: rgba(255, 255, 255, 0.18);
+}
+
+/* ---------------------------------------------------------------------
+ * Badge -- shared geometry
+ * --------------------------------------------------------------------- */
+
+.badge {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------------------
+ * Badge -- provider variant
+ *
+ * Red pill on white header. A 2px white ring separates the badge from
+ * the bell icon strokes underneath.
+ * --------------------------------------------------------------------- */
+
+.badgeProvider {
+  top: 4px;
+  right: 2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  color: #ffffff;
+  background-color: #dc2626;
+  border: 2px solid #ffffff;
+}
+
+/* ---------------------------------------------------------------------
+ * Badge -- marketing variant
+ *
+ * White pill on primary-blue strip. Blue number, no ring -- the
+ * white fill already separates it from the strip.
+ * --------------------------------------------------------------------- */
+
+.badgeMarketing {
+  top: 1px;
+  right: 1px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  color: #0058f9;
+  background-color: #ffffff;
+  border: 0;
+}
+
+/* ---------------------------------------------------------------------
+ * Dropdown panel -- shared chrome, identical in both variants
+ * --------------------------------------------------------------------- */
+
+.dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 100;
+  width: 320px;
+  max-width: calc(100vw - 32px);
+  background-color: #ffffff;
+  color: #0f172a;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  box-shadow:
+    0 10px 24px rgba(15, 23, 42, 0.08),
+    0 2px 6px rgba(15, 23, 42, 0.06);
+  overflow: hidden;
+  text-align: left;
+  animation: bellDropdownIn 120ms ease-out;
+}
+
+@keyframes bellDropdownIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Dropdown header -- title row + optional unread count pill
+ * --------------------------------------------------------------------- */
+
+.header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid #f3f4f6;
+}
+
+.title {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  font-size: 11px;
+  font-weight: 600;
+  color: #0058f9;
+  background-color: #eff6ff;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------------
+ * Empty state
+ * --------------------------------------------------------------------- */
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 24px 20px;
+  text-align: center;
+}
+
+.emptyTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.emptyBody {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+/* ---------------------------------------------------------------------
+ * Notification list
+ *
+ * Capped at 360px with internal scroll -- the caller controls how
+ * many items are passed in; this cap protects the viewport when a
+ * layout passes a large slice.
+ * --------------------------------------------------------------------- */
+
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+/* ---------------------------------------------------------------------
+ * Notification item
+ *
+ * Two-column grid:
+ *
+ *   [ title ............ time ]
+ *   [ body ................. ]
+ *
+ * Title ellipsis-truncates; body clamps to two lines. Long content
+ * never pushes the dropdown taller than the list cap.
+ * --------------------------------------------------------------------- */
+
+.item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto auto;
+  gap: 2px 12px;
+  width: 100%;
+  padding: 12px 16px;
+  text-align: left;
+  background-color: transparent;
+  border: none;
+  border-bottom: 1px solid #f3f4f6;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.item:hover {
+  background-color: #f9fafb;
+}
+
+.item:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: -2px;
+}
+
+.itemTitle {
+  grid-column: 1;
+  grid-row: 1;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.itemTime {
+  grid-column: 2;
+  grid-row: 1;
+  font-size: 11px;
+  font-weight: 500;
+  color: #9ca3af;
+  white-space: nowrap;
+  align-self: start;
+  padding-top: 2px;
+}
+
+.itemBody {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #4b5563;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ---------------------------------------------------------------------
+ * Footer -- "Mark all as read"
+ * --------------------------------------------------------------------- */
+
+.footer {
+  display: flex;
+  justify-content: center;
+  padding: 8px 12px;
+  background-color: #f9fafb;
+  border-top: 1px solid #f3f4f6;
+}
+
+.footerButton {
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #0058f9;
+  background-color: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.footerButton:hover {
+  background-color: #eff6ff;
+}
+
+.footerButton:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------------
+ * Responsive -- narrow viewports
+ *
+ * The dropdown is 320px wide. On phones under 480px we shrink it to
+ * 300px and pin its right edge 8px past the trigger -- the trigger
+ * itself sits near the right edge of both headers, so a right-aligned
+ * dropdown would clip on the outside otherwise.
+ * --------------------------------------------------------------------- */
+
+@media (max-width: 480px) {
+  .dropdown {
+    width: 300px;
+    right: -8px;
+  }
+
+  .header {
+    padding: 12px 14px 8px;
+  }
+
+  .item {
+    padding: 10px 14px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Reduced motion
+ * --------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .button,
+  .item,
+  .footerButton {
+    transition: none;
+  }
+
+  .dropdown {
+    animation: none;
+  }
+}

@@ -1,19 +1,19 @@
 /**
- * @businessplus/api — payment service
+ * @businessplus/api -- payment service
  *
  * Orchestration for the payment subsystem. Composes three primitives:
  *
- *   - `payment.repository.ts`  — the audit trail (Order, Transaction,
+ *   - `payment.repository.ts`  -- the audit trail (Order, Transaction,
  *                                 WebhookEvent)
- *   - `paypal.client.ts`       — outbound HTTP to PayPal
- *   - `subscription.repository.ts` (Phase 8.4) — the side effects
- *                                 that fulfillment applies
+ *   - `paypal.client.ts`       -- outbound HTTP to PayPal
+ *   - `pricing.service.ts`     -- resolves the caller's country price
+ *                                 book and currency
  *
  * This file's PUBLIC surface is the two checkout-initiation functions
  * (`createCreditPurchaseCheckout`, `createSubscriptionCheckout`) plus
- * two reads (`getOrderForUser`, `listOrdersForUser`). FULFILLMENT —
+ * two reads (`getOrderForUser`, `listOrdersForUser`). FULFILLMENT --
  * the side effects that turn `Order.status: 'paid'` into an active
- * Subscription or a credited wallet — lives in
+ * Subscription or a credited wallet -- lives in
  * `paypal-webhook.service.ts`, because fulfillment is triggered by
  * webhook, not by the synchronous checkout return.
  *
@@ -21,9 +21,9 @@
  * THE TWO-PHASE FLOW (WHY CHECKOUT AND FULFILLMENT ARE SEPARATE FILES)
  * ═════════════════════════════════════════════════════════════════════
  *
- *   Phase A — CHECKOUT (this file):
+ *   Phase A -- CHECKOUT (this file):
  *
- *     1. Customer clicks "Buy 10 credits" (or "Subscribe to Full").
+ *     1. Provider clicks "Buy 10 credits" (or "Subscribe to Full").
  *     2. POST /credits/purchase hits this service.
  *     3. We create an Order (`status: 'pending'`).
  *     4. We create a PaymentTransaction (`status: 'pending'`).
@@ -31,11 +31,11 @@
  *     6. We attach PayPal's ID to our Order + mark the transaction
  *        completed.
  *     7. We return `{ approvalUrl }` to the frontend.
- *     8. Frontend redirects the customer to PayPal.
+ *     8. Frontend redirects the provider to PayPal.
  *
- *   Phase B — FULFILLMENT (`paypal-webhook.service.ts`):
+ *   Phase B -- FULFILLMENT (`paypal-webhook.service.ts`):
  *
- *     9. Customer approves on PayPal.
+ *     9. Provider approves on PayPal.
  *    10. PayPal sends `PAYMENT.CAPTURE.COMPLETED` (or
  *        `BILLING.SUBSCRIPTION.ACTIVATED`) webhook.
  *    11. `paypal-webhook.service` finds the Order by
@@ -46,45 +46,91 @@
  *   Splitting the two phases is what makes the SYSTEM tolerant of
  *   failure:
  *
- *     - If the customer closes the tab before approving → Order stays
+ *     - If the provider closes the tab before approving -> Order stays
  *       `pending`, no side effect. Reconciliation cancels it after N
  *       hours.
- *     - If the customer approves but our webhook handler is down →
+ *     - If the provider approves but our webhook handler is down ->
  *       the webhook is stored verbatim (never lost), and a replay
  *       sweep fulfills when the handler is back up.
- *     - If our checkout call succeeds but our own DB write fails →
+ *     - If our checkout call succeeds but our own DB write fails ->
  *       the Order is `pending` with no paypalOrderId, the
  *       transaction is `completed` with PayPal's ID. A reconciliation
  *       job uses the transaction's providerPayload to back-fill the
  *       order.
  *
  * ═════════════════════════════════════════════════════════════════════
- * `subscriptionId` IN SubscriptionCheckoutResult — WHAT IT MEANS
+ * PRICING IS NOW DATA, NOT CODE (v26 -- this revision)
  * ═════════════════════════════════════════════════════════════════════
  *
- *   The wire contract declares `SubscriptionCheckoutResult.subscriptionId:
- *   string`. Ambiguity: is it OUR future Subscription._id (which does
- *   not exist yet — it is created on webhook fulfillment) or PayPal's
- *   subscription ID?
+ *   Before this revision, the credit pack catalog and subscription
+ *   tier pricing were declared as `const CREDIT_PACKS` and
+ *   `const SUBSCRIPTION_PRICING` in THIS FILE. Adding a new country
+ *   meant a developer edited code, opened a PR, waited for deploy.
  *
- *   DECISION: our Order._id. Rationale:
+ *   That model is dead. Pricing is now data:
  *
- *     - Parallels `PurchaseCreditsResult.orderId` — both fields are
- *       "our internal ID of the resource that will fulfill the
- *       payment".
- *     - The frontend can use it to query `GET /payments/orders/:id`
- *       and check `Order.status` to see whether fulfillment has
- *       landed.
- *     - PayPal's subscription ID is retrievable as `Order.paypalOrderId`
- *       if the frontend ever needs it.
+ *     - Each Country has a `PricingCatalog` document (see
+ *       `PricingCatalog.model.ts`).
+ *     - The catalog carries its own `currency` (denormalized from
+ *       Country), `creditPacks`, `subscriptions`, and `tax`.
+ *     - Admin console (Phase 13c, future slice) is the only writer
+ *       after the seed.
  *
- *   Both IDs identify "the thing the customer is paying for right
- *   now". Our ID is the one that persists across the approval
- *   boundary and can be used to look up the eventual Subscription
- *   after fulfillment completes.
+ *   The two checkout functions below NO LONGER hold price data.
+ *   They:
+ *
+ *     1. Call `pricingService.getActiveCatalogForProviderOrThrow(...)`
+ *        to resolve which catalog applies to the caller.
+ *     2. Read the specific pack / tier from that catalog.
+ *     3. Create the Order with the catalog's currency and amount.
+ *
+ *   This means the price the customer sees on the checkout page
+ *   (from `GET /payments/catalog`) and the price the Order records
+ *   BOTH come from the same DB row. No more "frontend constant and
+ *   backend constant must stay in sync" hazard.
  *
  * ═════════════════════════════════════════════════════════════════════
- * IDEMPOTENCY — NAMESPACED KEYS (Locked Decision #67)
+ * FEATURE GATES ARE ENFORCED HERE, NOT IN THE READ PATH
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   The catalog carries `creditPurchaseEnabled` and
+ *   `subscriptionEnabled` booleans (see the model header for why
+ *   these are per-country). The READ path
+ *   (`pricing.service.resolvePricingForUser`) maps a `false` to a
+ *   UI "coming soon" state. The WRITE path here maps a `false` to a
+ *   hard 400 -- because a checkout that reaches this service with
+ *   the feature disabled means either:
+ *
+ *     - The client is circumventing the UI (direct API call), OR
+ *     - An admin disabled the feature in the seconds between page
+ *       render and click.
+ *
+ *   Both cases must FAIL, not silently charge.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * SUBSCRIPTIONS ARE UAE-ONLY TODAY -- CURRENCY GUARD
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   `createSubscriptionCheckout` enforces a hard AED-only guard.
+ *   Subscriptions require PayPal BILLING PLANS -- one plan per
+ *   (currency, tier, period) combination -- and the PayPal dashboard
+ *   has only been provisioned with AED plans.
+ *
+ *   The seed (`seed-pricing.ts`) reflects this: Nepal and USA
+ *   catalogs ship with `subscriptionEnabled: false`. When those
+ *   markets activate, an admin must FIRST provision the NPR / USD
+ *   plans in PayPal, set the corresponding env vars, and only THEN
+ *   flip the country's `subscriptionEnabled` to true.
+ *
+ *   The guard in this file catches the case where the two are out
+ *   of step: a catalog with `subscriptionEnabled: true` but a
+ *   currency other than AED. That would mean "admin enabled subs
+ *   for a country whose PayPal plans do not exist", which would
+ *   fail at the PayPal API call. We fail earlier with a clearer
+ *   error.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * IDEMPOTENCY -- NAMESPACED KEYS (Locked Decision #67)
  * ═════════════════════════════════════════════════════════════════════
  *
  *   Every outbound write carries two distinct idempotency keys:
@@ -99,7 +145,7 @@
  *       resource. Only effective within PayPal's 72-hour dedup
  *       window.
  *
- *   For Phase 10 we use the SAME string for both — one UUID per
+ *   For Phase 10 we use the SAME string for both -- one UUID per
  *   logical operation. If the two ever need to diverge (e.g. PayPal
  *   requires UUID format but our internal convention allows longer
  *   strings), split them here.
@@ -110,14 +156,14 @@
  *     `paypal-create-subscription-{orderId}` (subscription checkout)
  *
  * ═════════════════════════════════════════════════════════════════════
- * WRITE ORDER ON SUCCESS — TRANSACTION FIRST, THEN ORDER
+ * WRITE ORDER ON SUCCESS -- TRANSACTION FIRST, THEN ORDER
  * ═════════════════════════════════════════════════════════════════════
  *
  *   After a successful PayPal call, two DB writes are needed:
  *
- *     1. Update the PaymentTransaction — status: 'completed',
+ *     1. Update the PaymentTransaction -- status: 'completed',
  *        providerPayload: rawResponse.
- *     2. Update the Order — attach PayPal's ID, status: 'pending'
+ *     2. Update the Order -- attach PayPal's ID, status: 'pending'
  *        stays (fulfillment is still pending the webhook).
  *
  *   The transaction write runs FIRST. Rationale: the transaction row
@@ -128,30 +174,9 @@
  *   `paypalOrderId` from `transaction.providerPayload`.
  *
  *   Reverse order would leave an Order pointing at a PayPal resource
- *   that no transaction audit confirms — the audit trail would be
+ *   that no transaction audit confirms -- the audit trail would be
  *   misleading, which is exactly the failure mode the whole
  *   three-collection design exists to prevent.
- *
- * ═════════════════════════════════════════════════════════════════════
- * PRICING AND PLAN IDS — PHASE 10 CONSTANTS
- * ═════════════════════════════════════════════════════════════════════
- *
- *   Two pricing decisions live here as module constants:
- *
- *     `CREDIT_PACKS`               — pack size → price in minor units
- *     `PAYPAL_PLAN_IDS`            — (tier, period) → PayPal plan ID
- *
- *   Both are Phase 10 static. Moving them to `PlatformConfig` is a
- *   Phase 11+ refinement (admin-tunable pricing) — flagged here so the
- *   follow-up is not lost.
- *
- *   The plan IDs read from `process.env` directly (not via
- *   `config/env.ts`) because they are PayPal-feature-specific and
- *   should fail at CALL time, not boot time. A deployment that never
- *   enables subscriptions must not be forced to set them. Same
- *   rationale as `PAYPAL_CLIENT_ID` being declared `.optional()` in
- *   env.ts. A follow-up turn will consolidate all three into env.ts
- *   with the same optional pattern; for now they live here.
  *
  * ESM import note:
  *   `Types` is imported as a value because this service constructs
@@ -161,13 +186,10 @@
 import { Types } from 'mongoose';
 
 import { ApiError } from '../../shared/core/ApiError';
-import {
-  PLATFORM_CONFIG_SINGLETON_ID,
-  PlatformConfig,
-} from '../../shared/models/PlatformConfig.model';
 
 import * as repo from './payment.repository';
 import * as paypal from './paypal.client';
+import * as pricingService from './pricing.service';
 
 import type {
   BillingPeriod,
@@ -183,39 +205,39 @@ import type {
   OrderItemSubdoc,
   OrderSchema as LeanOrder,
 } from '../../shared/models/Order.model';
-import type { PlatformConfigSchema } from '../../shared/models/PlatformConfig.model';
 import type { CreateSubscriptionCheckoutInput } from '@businessplus/shared-types';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Constants — pricing and plan IDs (Phase 10 static)
+// Constants -- PayPal plan IDs (Phase 10 static, unchanged from v25)
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Credit pack catalog: pack size → price in MINOR units of the
- * platform's default currency. Currency resolution happens at call
- * time from `PlatformConfig.defaultCurrency` — the same (documented)
- * Phase 9 limitation that everything else uses.
- *
- * The prices assume AED minor units (fils) since Dubai is the launch
- * city. When per-city currency lands, this table becomes a function of
- * `(cityId, packSize)`.
- */
-const CREDIT_PACKS = {
-  10: 5000, //  50.00 AED
-  25: 11000, // 110.00 AED  (small bulk discount)
-  50: 20000, // 200.00 AED
-} as const;
-
-type CreditPackSize = keyof typeof CREDIT_PACKS;
-
-/**
  * PayPal billing plan IDs, one per (tier, period) pair. Read from
- * `process.env` at module load — an absent value is surfaced as a
+ * `process.env` at module load -- an absent value is surfaced as a
  * `PaypalConfigError` at call time (see `resolvePaypalPlanId`).
+ *
+ * ── WHY THIS IS STILL AED-ONLY ──
+ *
+ *   The catalog can now be priced in any currency, but PayPal
+ *   subscriptions require pre-provisioned billing plans in PayPal's
+ *   dashboard -- one per (currency, tier, period). The launch slice
+ *   only provisions AED plans. Nepal / USA subscriptions activate
+ *   in a future slice (see the file header "SUBSCRIPTIONS ARE
+ *   UAE-ONLY TODAY").
+ *
+ *   When a second currency activates, this map becomes:
+ *
+ *     Record<CurrencyCode, Record<SubscriptionTier,
+ *       Record<BillingPeriod, string | undefined>>>
+ *
+ *   with env vars named `PAYPAL_PLAN_ID_{CURRENCY}_{TIER}_{PERIOD}`
+ *   (e.g. `PAYPAL_PLAN_ID_NPR_LIMITED_MONTHLY`). That refactor is
+ *   deliberately deferred until the NPR/USD plans exist in PayPal,
+ *   so this file does not carry dead env-var scaffolding.
  *
  * The `inactive` row is declared for completeness so the `Record` type
  * is total; subscription checkout never accepts `inactive` (validated
- * by the input type — `CreateSubscriptionCheckoutInput.tier` is
+ * by the input type -- `CreateSubscriptionCheckoutInput.tier` is
  * `Exclude<SubscriptionTier, 'inactive'>`).
  */
 const PAYPAL_PLAN_IDS: Record<
@@ -240,35 +262,41 @@ const PAYPAL_PLAN_IDS: Record<
 };
 
 /**
- * Subscription display pricing — used to populate the Order's line
- * item and total. The ACTUAL recurring amount is enforced by PayPal's
- * billing plan; this table is what we show the user before they leave
- * our site. Keep them in sync with the plan definitions in the PayPal
- * dashboard.
+ * The only currency for which PayPal subscription billing plans are
+ * provisioned today. Enforced as a hard guard in
+ * `createSubscriptionCheckout` -- see the file header "SUBSCRIPTIONS
+ * ARE UAE-ONLY TODAY".
  */
-const SUBSCRIPTION_PRICING = {
-  limited: { monthly: 2900, quarterly: 7900, yearly: 29000 },
-  full: { monthly: 9900, quarterly: 26900, yearly: 99000 },
-} as const;
+const SUBSCRIPTION_SUPPORTED_CURRENCY: CurrencyCode = 'AED';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Public API — credit purchase checkout
+// Public API -- credit purchase checkout
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Initiate a credit-pack purchase. Creates an Order + PaymentTransaction,
- * calls PayPal to create the order, and returns the approval URL.
+ * Initiate a credit-pack purchase. Resolves the caller's pricing
+ * catalog, validates the pack size against it, creates an Order +
+ * PaymentTransaction, calls PayPal to create the order, and returns
+ * the approval URL.
  *
  * The credits are NOT granted here. They land when the
- * `PAYMENT.CAPTURE.COMPLETED` webhook fires and `paypal-webhook.service`
- * calls `grantCredits(providerId, packSize, 'purchase', ...)`.
+ * `PAYMENT.CAPTURE.COMPLETED` webhook fires and
+ * `paypal-webhook.service` calls
+ * `grantCredits(providerId, packSize, 'purchase', ...)`.
  *
  * Throws:
- *   - 400 `INVALID_PACK_SIZE`    — packSize is not one of the known
- *                                   pack sizes.
- *   - 500 `PLATFORM_CONFIG_MISSING` — config singleton absent.
- *   - 500 `PAYPAL_CONFIG_MISSING` — PAYPAL_CLIENT_ID / SECRET absent.
- *   - 502 `PAYPAL_API_ERROR`     — PayPal returned a non-2xx.
+ *   - 400 `INVALID_INPUT`            -- malformed userId.
+ *   - 400 `PRICING_NOT_CONFIGURED`   -- no active catalog for the
+ *                                       provider's country.
+ *   - 400 `CREDIT_PURCHASE_DISABLED` -- catalog exists, but the
+ *                                       admin toggled credit
+ *                                       purchase off for the
+ *                                       country.
+ *   - 400 `INVALID_PACK_SIZE`        -- packSize not in the catalog.
+ *   - 500 `PAYPAL_CONFIG_MISSING`    -- credentials absent.
+ *   - 502 `PAYPAL_API_ERROR`         -- PayPal returned a non-2xx.
+ *   - 502 `PAYPAL_NO_APPROVAL_URL`   -- PayPal returned an order
+ *                                       with no link.
  */
 export async function createCreditPurchaseCheckout(
   userId: string,
@@ -281,23 +309,56 @@ export async function createCreditPurchaseCheckout(
     });
   }
 
-  // ── 2. Validate pack size against the catalog ──
-  if (!isKnownCreditPack(packSize)) {
+  // ── 2. Resolve the caller's pricing catalog ──
+  //
+  // `getActiveCatalogForProviderOrThrow` walks
+  // ProviderProfile -> City -> Country -> PricingCatalog and throws
+  // `PRICING_NOT_CONFIGURED` if any link is missing. This is the
+  // write-path entry -- the read path (used by the credits page
+  // render) never throws.
+  const { catalog, currency } =
+    await pricingService.getActiveCatalogForProviderOrThrow(userId);
+
+  // ── 3. Check the credit-purchase feature flag ──
+  //
+  // A country can have a live catalog (subscriptions enabled) but
+  // credit purchase disabled -- e.g. a future "subscription-only"
+  // market. Fail with a distinct code so the frontend can render a
+  // specific message.
+  if (!catalog.creditPurchaseEnabled) {
     throw ApiError.badRequest(
-      `Unknown credit pack size. Supported: ${Object.keys(CREDIT_PACKS).join(', ')}.`,
+      'Credit purchases are not enabled in your region.',
+      { code: 'CREDIT_PURCHASE_DISABLED' },
+    );
+  }
+
+  // ── 4. Find the requested pack in the catalog ──
+  //
+  // The wire request carries `packSize` (a bare number); the
+  // catalog carries the authoritative price for that size. If the
+  // admin removed a pack (or the client sent a stale size), we fail
+  // with the same code the old constant-based validator used, so
+  // the frontend error handling does not need to change.
+  const pack = catalog.creditPacks.find((p) => p.size === packSize);
+  if (pack === undefined) {
+    const available = catalog.creditPacks
+      .map((p) => p.size)
+      .join(', ');
+    throw ApiError.badRequest(
+      `Unknown credit pack size. Supported in your region: ${available}.`,
       { code: 'INVALID_PACK_SIZE' },
     );
   }
 
-  const amountMinor = CREDIT_PACKS[packSize];
-  const currency = await resolveDefaultCurrency();
+  const amountMinor = pack.amountMinor;
 
-  // ── 3. Insert the Order (status: 'pending') ──
+  // ── 5. Insert the Order (status: 'pending') ──
   //
-  // The Order is created BEFORE we talk to PayPal. If the PayPal call
-  // fails, the Order stays `pending` and is cleaned up by the
-  // reconciliation sweep. That trade-off is intentional: an Order row
-  // with a failed PayPal call is BETTER AUDIT than no row at all.
+  // The Order is created BEFORE we talk to PayPal. If the PayPal
+  // call fails, the Order stays `pending` and is cleaned up by the
+  // reconciliation sweep. That trade-off is intentional: an Order
+  // row with a failed PayPal call is BETTER AUDIT than no row at
+  // all.
   const items: readonly OrderItemSubdoc[] = [
     {
       id: new Types.ObjectId().toString(),
@@ -318,11 +379,11 @@ export async function createCreditPurchaseCheckout(
     total: { amountMinor, currency },
   });
 
-  // ── 4. Insert the PaymentTransaction (status: 'pending') ──
+  // ── 6. Insert the PaymentTransaction (status: 'pending') ──
   //
   // The transaction's idempotency key is namespaced and Order-scoped.
-  // It doubles as the `PayPal-Request-Id` on the outbound call — see
-  // the file header ("IDEMPOTENCY — NAMESPACED KEYS").
+  // It doubles as the `PayPal-Request-Id` on the outbound call --
+  // see the file header ("IDEMPOTENCY -- NAMESPACED KEYS").
   const transactionKey = `paypal-create-order-${order._id.toString()}`;
   const txInsert = await repo.insertPaymentTransaction({
     orderId: order._id.toString(),
@@ -331,12 +392,12 @@ export async function createCreditPurchaseCheckout(
     idempotencyKey: transactionKey,
   });
 
-  // ── 5. Call PayPal ──
+  // ── 7. Call PayPal ──
   //
   // Return URL points at the API (not the web UI) so the API can
-  // perform a server-side confirmation read, then redirect the browser
-  // to the frontend. Same for cancel. See `payment.controller.ts` for
-  // the receiving endpoints (Phase 10, a later file).
+  // perform a server-side confirmation read, then redirect the
+  // browser to the frontend. Same for cancel. See
+  // `payment.controller.ts` for the receiving endpoints.
   const returnUrl = buildReturnUrl('credit', order._id.toString());
   const cancelUrl = buildCancelUrl('credit', order._id.toString());
 
@@ -349,7 +410,7 @@ export async function createCreditPurchaseCheckout(
           quantity: 1,
           unitAmountMinor: amountMinor,
           currency,
-          description: `BusinessPlus credit pack — ${packSize} credits`,
+          description: `BusinessPlus credit pack -- ${packSize} credits`,
         },
       ],
       currency,
@@ -367,18 +428,15 @@ export async function createCreditPurchaseCheckout(
         providerPayload: err.rawBody,
         failureReason: err.message,
       });
-      throw ApiError.badGateway(
-        'PayPal rejected the checkout request.',
-        {
-          code: 'PAYPAL_API_ERROR',
-          metadata: {
-            paypalErrorName: err.paypalErrorName,
-            httpStatus: err.httpStatus,
-          },
+      throw ApiError.badGateway('PayPal rejected the checkout request.', {
+        code: 'PAYPAL_API_ERROR',
+        metadata: {
+          paypalErrorName: err.paypalErrorName,
+          httpStatus: err.httpStatus,
         },
-      );
+      });
     }
-    // Config error or unexpected throw — surface as 500. The
+    // Config error or unexpected throw -- surface as 500. The
     // transaction row stays `pending`, which is honest: we do not
     // know what PayPal's state is.
     if (err instanceof paypal.PaypalConfigError) {
@@ -389,7 +447,7 @@ export async function createCreditPurchaseCheckout(
     throw err;
   }
 
-  // ── 6. Persist PayPal's result — TRANSACTION FIRST, THEN ORDER ──
+  // ── 8. Persist PayPal's result -- TRANSACTION FIRST, THEN ORDER ──
   //
   // See "WRITE ORDER ON SUCCESS" in the file header.
   await repo.updateTransactionStatus(txInsert.transaction._id.toString(), {
@@ -400,12 +458,12 @@ export async function createCreditPurchaseCheckout(
 
   await repo.attachPaypalOrderId(order._id.toString(), paypalOrder.id);
 
-  // ── 7. Return the wire result ──
+  // ── 9. Return the wire result ──
   if (paypalOrder.approvalUrl === null) {
-    // PayPal returned no `approve` link — the customer cannot pay.
+    // PayPal returned no `approve` link -- the provider cannot pay.
     // This is a PayPal-side anomaly (rare but real: their API has
     // returned orders without links on several occasions). Surface it
-    // as 502 so the frontend shows an error and the customer can retry.
+    // as 502 so the frontend shows an error and the provider can retry.
     throw ApiError.badGateway(
       'PayPal did not return an approval URL. Please try again.',
       { code: 'PAYPAL_NO_APPROVAL_URL' },
@@ -421,12 +479,14 @@ export async function createCreditPurchaseCheckout(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Public API — subscription checkout
+// Public API -- subscription checkout
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Initiate a subscription purchase. Creates an Order + PaymentTransaction,
- * calls PayPal to create the subscription, and returns the approval URL.
+ * Initiate a subscription purchase. Resolves the caller's pricing
+ * catalog, validates the tier against it, creates an Order +
+ * PaymentTransaction, calls PayPal to create the subscription, and
+ * returns the approval URL.
  *
  * The Subscription row is NOT created here. It lands when the
  * `BILLING.SUBSCRIPTION.ACTIVATED` webhook fires and
@@ -434,13 +494,22 @@ export async function createCreditPurchaseCheckout(
  * Phase 8.4 repository.
  *
  * Throws:
- *   - 400 `INVALID_INPUT`        — malformed userId.
- *   - 500 `PLATFORM_CONFIG_MISSING` — config singleton absent.
- *   - 500 `PAYPAL_PLAN_NOT_CONFIGURED` — the plan ID for the requested
- *                                         (tier, period) is absent
- *                                         from the environment.
- *   - 500 `PAYPAL_CONFIG_MISSING` — PAYPAL_CLIENT_ID / SECRET absent.
- *   - 502 `PAYPAL_API_ERROR`     — PayPal returned a non-2xx.
+ *   - 400 `INVALID_INPUT`               -- malformed userId.
+ *   - 400 `PRICING_NOT_CONFIGURED`      -- no active catalog for
+ *                                          the provider's country.
+ *   - 400 `SUBSCRIPTION_DISABLED`       -- catalog exists, but the
+ *                                          admin toggled
+ *                                          subscriptions off for
+ *                                          the country.
+ *   - 500 `PAYPAL_PLAN_NOT_CONFIGURED`  -- the plan ID for the
+ *                                          requested (tier, period)
+ *                                          is absent, OR the
+ *                                          caller's currency is not
+ *                                          AED (see "SUBSCRIPTIONS
+ *                                          ARE UAE-ONLY TODAY").
+ *   - 500 `PAYPAL_CONFIG_MISSING`       -- credentials absent.
+ *   - 502 `PAYPAL_API_ERROR`            -- PayPal returned a
+ *                                          non-2xx.
  */
 export async function createSubscriptionCheckout(
   userId: string,
@@ -452,24 +521,69 @@ export async function createSubscriptionCheckout(
     });
   }
 
-  // ── 1. Resolve the PayPal plan ID ──
+  // ── 1. Resolve the caller's pricing catalog ──
+  const { catalog, currency } =
+    await pricingService.getActiveCatalogForProviderOrThrow(userId);
+
+  // ── 2. Check the subscription feature flag ──
+  if (!catalog.subscriptionEnabled) {
+    throw ApiError.badRequest(
+      'Subscriptions are not enabled in your region yet.',
+      { code: 'SUBSCRIPTION_DISABLED' },
+    );
+  }
+
+  // ── 3. Currency guard (UAE-only subscriptions today) ──
   //
-  // If this deployment has not provisioned the plans, the call fails
-  // here with a clear 500 BEFORE we touch the DB. That is deliberate:
-  // we do not want to leave an Order row for a subscription that
-  // cannot possibly be created.
+  // See "SUBSCRIPTIONS ARE UAE-ONLY TODAY" in the file header. If
+  // an admin enables subscriptions for a non-AED country before
+  // provisioning PayPal plans for that currency, we fail here with
+  // a clear code rather than letting the PayPal API call fail with
+  // an opaque error.
+  if (currency !== SUBSCRIPTION_SUPPORTED_CURRENCY) {
+    throw ApiError.internal(
+      `Subscriptions are not yet configured for ${currency}. ` +
+        `PayPal billing plans must be provisioned for this currency ` +
+        `before subscriptions can be enabled.`,
+      { code: 'PAYPAL_PLAN_NOT_CONFIGURED' },
+    );
+  }
+
+  // ── 4. Find the requested tier in the catalog ──
+  //
+  // `input.tier` excludes `'inactive'` at the type level, so we
+  // know it is 'limited' or 'full'. The find should always succeed
+  // (the catalog was validated by the service layer to have both
+  // tiers when subscriptionEnabled is true) -- but we check
+  // defensively so a manual DB edit cannot produce a silent bad
+  // Order.
+  const tier = catalog.subscriptions.find((t) => t.tier === input.tier);
+  if (tier === undefined) {
+    throw ApiError.internal(
+      `Subscription tier '${input.tier}' is missing from the ` +
+        `pricing catalog for ${currency}. Contact support.`,
+      { code: 'PRICING_NOT_CONFIGURED' },
+    );
+  }
+
+  // Read the period price from the tier. `input.billingPeriod` is a
+  // `BillingPeriod` union and the tier's fields are named after the
+  // same three values, so this is a direct property read -- no
+  // conditional, no lookup table, no string parsing.
+  const amountMinor = tier[input.billingPeriod];
+
+  // ── 5. Resolve the PayPal plan ID ──
+  //
+  // Fails with a clear 500 BEFORE we touch the DB if the plan is
+  // not configured. That is deliberate: we do not want to leave an
+  // Order row for a subscription that cannot possibly be created.
   const planId = resolvePaypalPlanId(input.tier, input.billingPeriod);
 
-  // ── 2. Resolve display pricing + currency ──
-  const amountMinor =
-    SUBSCRIPTION_PRICING[input.tier][input.billingPeriod];
-  const currency = await resolveDefaultCurrency();
-
-  // ── 3. Insert the Order ──
+  // ── 6. Insert the Order ──
   const items: readonly OrderItemSubdoc[] = [
     {
       id: new Types.ObjectId().toString(),
-      description: `${input.tier} tier — ${input.billingPeriod}`,
+      description: `${input.tier} tier -- ${input.billingPeriod}`,
       quantity: 1,
       unitPrice: { amountMinor, currency },
       subtotal: { amountMinor, currency },
@@ -486,15 +600,15 @@ export async function createSubscriptionCheckout(
     total: { amountMinor, currency },
   });
 
-  // ── 4. Insert the PaymentTransaction ──
+  // ── 7. Insert the PaymentTransaction ──
   //
   // The transaction type is `authorization` rather than `capture`:
-  // the customer's approval on PayPal activates a billing mandate,
+  // the provider's approval on PayPal activates a billing mandate,
   // which is closer to an authorization than a one-time capture. The
   // actual charges recur on PayPal's side; each one produces its own
   // webhook (`PAYMENT.SALE.COMPLETED`) that our handler records but
-  // does NOT create a new Order for — Orders track the CUSTOMER-FACING
-  // purchase, not every recurring charge.
+  // does NOT create a new Order for -- Orders track the
+  // CUSTOMER-FACING purchase, not every recurring charge.
   const transactionKey = `paypal-create-subscription-${order._id.toString()}`;
   const txInsert = await repo.insertPaymentTransaction({
     orderId: order._id.toString(),
@@ -503,7 +617,7 @@ export async function createSubscriptionCheckout(
     idempotencyKey: transactionKey,
   });
 
-  // ── 5. Call PayPal ──
+  // ── 8. Call PayPal ──
   const returnUrl = buildReturnUrl('subscription', order._id.toString());
   const cancelUrl = buildCancelUrl('subscription', order._id.toString());
 
@@ -522,16 +636,13 @@ export async function createSubscriptionCheckout(
         providerPayload: err.rawBody,
         failureReason: err.message,
       });
-      throw ApiError.badGateway(
-        'PayPal rejected the subscription request.',
-        {
-          code: 'PAYPAL_API_ERROR',
-          metadata: {
-            paypalErrorName: err.paypalErrorName,
-            httpStatus: err.httpStatus,
-          },
+      throw ApiError.badGateway('PayPal rejected the subscription request.', {
+        code: 'PAYPAL_API_ERROR',
+        metadata: {
+          paypalErrorName: err.paypalErrorName,
+          httpStatus: err.httpStatus,
         },
-      );
+      });
     }
     if (err instanceof paypal.PaypalConfigError) {
       throw ApiError.internal(err.message, {
@@ -541,7 +652,7 @@ export async function createSubscriptionCheckout(
     throw err;
   }
 
-  // ── 6. Persist PayPal's result — TRANSACTION FIRST, THEN ORDER ──
+  // ── 9. Persist PayPal's result -- TRANSACTION FIRST, THEN ORDER ──
   await repo.updateTransactionStatus(txInsert.transaction._id.toString(), {
     status: 'completed',
     paypalTransactionId: paypalSubscription.id,
@@ -550,10 +661,12 @@ export async function createSubscriptionCheckout(
 
   await repo.attachPaypalOrderId(order._id.toString(), paypalSubscription.id);
 
-  // ── 7. Return the wire result ──
+  // ── 10. Return the wire result ──
   //
-  // `subscriptionId` is OUR Order._id, NOT PayPal's — see the file
-  // header ("`subscriptionId` IN SubscriptionCheckoutResult").
+  // `subscriptionId` is OUR Order._id, NOT PayPal's -- the wire
+  // contract documents this decision (see
+  // `packages/shared-types/src/payment.ts`'s
+  // `SubscriptionCheckoutResult` comment).
   if (paypalSubscription.approvalUrl === null) {
     throw ApiError.badGateway(
       'PayPal did not return an approval URL. Please try again.',
@@ -568,17 +681,17 @@ export async function createSubscriptionCheckout(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Public API — reads
+// Public API -- reads
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
  * Fetch one of the caller's own Orders. Ownership is enforced by
  * comparing `order.userId` against the authenticated `userId`. A
- * foreign Order yields 404 — same discipline as every other scoped
+ * foreign Order yields 404 -- same discipline as every other scoped
  * read in the codebase.
  *
  * Also used by the return_url flow (the frontend after PayPal
- * redirects back) so the customer can see "did my payment succeed?".
+ * redirects back) so the provider can see "did my payment succeed?".
  */
 export async function getOrderForUser(
   orderId: string,
@@ -594,7 +707,7 @@ export async function getOrderForUser(
   }
 
   if (order.userId === null || order.userId.toString() !== userId) {
-    // 404 not 403 — same ownership discipline as the rest of the API.
+    // 404 not 403 -- same ownership discipline as the rest of the API.
     throw ApiError.notFound('Order not found.', { code: 'ORDER_NOT_FOUND' });
   }
 
@@ -605,9 +718,9 @@ export async function getOrderForUser(
  * Paginated list of a user's Orders, newest first. The dashboard's
  * "Payment history" tab.
  *
- * The `statuses` filter is not exposed on this read — the UI shows
- * every order the user has ever placed. Admin tooling (Phase 13) will
- * add its own filtered variant.
+ * The `statuses` filter is not exposed on this read -- the UI shows
+ * every order the user has ever placed. Admin tooling (Phase 13)
+ * will add its own filtered variant.
  */
 export async function listOrdersForUser(
   userId: string,
@@ -645,61 +758,19 @@ export async function listOrdersForUser(
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Type guard — is `size` one of the known credit pack sizes?
- *
- * Uses `Object.prototype.hasOwnProperty` on the numeric keys of the
- * `CREDIT_PACKS` const object rather than `in` so a hypothetical
- * inherited key (e.g. `toString`) is not treated as a pack size.
- */
-function isKnownCreditPack(size: number): size is CreditPackSize {
-  if (!Number.isInteger(size) || size <= 0) {
-    return false;
-  }
-  return Object.prototype.hasOwnProperty.call(CREDIT_PACKS, size);
-}
-
-/**
- * Resolve the platform's default currency. Same contract as the
- * private helper in `entitlement.service.ts` and
- * `quotation.service.ts` — throws 500 on a missing document rather
- * than silently defaulting.
- *
- * The returned value is cast to `CurrencyCode` because the
- * `PlatformConfig.defaultCurrency` field is a plain string at the
- * schema level (the currency enum lives only on `moneySchema`). The
- * money sub-schema's own enum validator is the last line of defense
- * if the cast is ever wrong.
- */
-async function resolveDefaultCurrency(): Promise<CurrencyCode> {
-  const config = await loadPlatformConfigOrThrow();
-  return config.defaultCurrency as CurrencyCode;
-}
-
-/**
- * Load the PlatformConfig singleton.
- */
-async function loadPlatformConfigOrThrow(): Promise<PlatformConfigSchema> {
-  const config = await PlatformConfig.findById(PLATFORM_CONFIG_SINGLETON_ID)
-    .lean<PlatformConfigSchema>()
-    .exec();
-  if (config === null) {
-    throw ApiError.internal(
-      'Platform configuration is missing. An administrator must run ' +
-        'the config seed to restore service.',
-      { code: 'PLATFORM_CONFIG_MISSING' },
-    );
-  }
-  return config;
-}
-
-/**
  * Resolve the PayPal plan ID for a (tier, period) pair. Throws 500
- * with a clear code when the plan is not configured — the operator
+ * with a clear code when the plan is not configured -- the operator
  * must create the plan in PayPal's dashboard and set the env var.
  *
  * `CreateSubscriptionCheckoutInput.tier` is
  * `Exclude<SubscriptionTier, 'inactive'>`, so `inactive` is
  * unreachable here. The type system enforces that at the call site.
+ *
+ * Currency is NOT a parameter: this function is only called from
+ * `createSubscriptionCheckout` AFTER the currency guard has already
+ * confirmed AED. When multi-currency subscriptions activate, this
+ * function gains a currency parameter and the `PAYPAL_PLAN_IDS`
+ * map is restructured -- see the constant's comment for the plan.
  */
 function resolvePaypalPlanId(
   tier: SubscriptionTier,
@@ -718,9 +789,9 @@ function resolvePaypalPlanId(
 
 /**
  * Build the PayPal `return_url` for a checkout. Points at the API's
- * own receiving endpoint — see `payment.controller.ts` (a later
- * Phase 10 file). The API performs a server-side confirmation read,
- * then redirects the browser to the frontend.
+ * own receiving endpoint -- see `payment.controller.ts`. The API
+ * performs a server-side confirmation read, then redirects the
+ * browser to the frontend.
  *
  * `flow` distinguishes credit vs. subscription (the receiving
  * endpoint has different follow-up work for each). `orderId` is our
@@ -739,10 +810,10 @@ function buildCancelUrl(flow: 'credit' | 'subscription', orderId: string): strin
 /**
  * Map a lean Order document to the wire contract shape.
  *
- * Storage → wire conversions:
- *   - ObjectId → hex string (every reference field).
- *   - Date → ISO 8601 string (every timestamp).
- *   - Nullable Dates → null preserved.
+ * Storage -> wire conversions:
+ *   - ObjectId -> hex string (every reference field).
+ *   - Date -> ISO 8601 string (every timestamp).
+ *   - Nullable Dates -> null preserved.
  *   - `items[].{unitPrice, subtotal}` are MoneySubdocs already; the
  *     contract's Money shape is structurally identical, so no deep
  *     transform is needed.

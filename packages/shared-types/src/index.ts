@@ -31,6 +31,13 @@
  *     and document why the name was shadowed.
  *
  * `index.ts` is NOT in this list — a barrel never re-exports itself.
+ *
+ * ALPHABETICAL NOTE FOR `./pricing`
+ *
+ *   `./pricing` sorts between `./platform-config` and `./provider`
+ *   ("platform" < "pricing" < "provider" — compare character by
+ *   character: pla < pri < pro). The line is placed there to keep
+ *   the alphabetical discipline the file header promises.
  */
 
 export * from './api';
@@ -41,10 +48,12 @@ export * from './currency';
 export * from './events';
 export * from './geo';
 export * from './matching';
+export * from './media';
 export * from './moderation';
 export * from './notification';
 export * from './payment';
 export * from './platform-config';
+export * from './pricing';
 export * from './provider';
 export * from './queues';
 export * from './quotation';

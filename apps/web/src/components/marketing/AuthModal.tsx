@@ -1,184 +1,116 @@
 'use client';
 
 /**
- * @businessplus/web — AuthModal
+ * @businessplus/web - AuthModal
  *
- * Single modal that presents both the sign-in and register flows,
- * swapping its contents in place based on the `mode` prop. Handles
- * form submission via the `signIn` / `signUp` Server Actions, drives
- * loading state with `useTransition`, and displays the API's error
- * message inline on failure.
+ * Single modal that presents the sign-in flow, the register flow, and
+ * a nested forgot-password subview. Handles email/password submission
+ * via the `signIn` / `signUp` Server Actions, Google sign-in via
+ * Google Identity Services (GIS) + the `googleLogin` Server Action,
+ * password recovery via `requestPasswordReset`, drives loading state
+ * with `useTransition`, and displays the API's error message inline
+ * on failure.
  *
- * ═════════════════════════════════════════════════════════════════════
- * ROLE — CUSTOMER VS PROVIDER (FIXED)
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
+ * FORGOT PASSWORD -- SUBVIEW, NOT A THIRD MODE
+ * ---------------------------------------------------------------------
  *
- *   The API's `POST /auth/register` requires a `role` field on every
- *   registration. The previous revision of this file (and its
- *   companion `auth.action.ts`) omitted it — every signup failed Zod
- *   validation with "role: Role must be customer or provider".
+ *   `AuthMode` (exported) stays `'sign-in' | 'register'`. The
+ *   forgot-password flow is a LOCAL subview toggled by a state
+ *   variable, not a new top-level mode.
  *
- *   The role comes from the TRIGGER, not the form. Reasoning:
+ *   Why: the modal's `mode` prop is owned by `AuthModalProvider` and
+ *   driven by external trigger points ("Sign In" button, "Register"
+ *   button, "Get Started Now" provider CTA). Forgot-password is never
+ *   triggered externally -- it is always reached by a link inside the
+ *   sign-in form. Making it a fourth `AuthMode` value would force the
+ *   provider to widen its state union and every consumer to consider
+ *   a mode they never open. A local subview keeps the change
+ *   contained to this file.
  *
- *     - Users don't know which role they want mid-form. They know
- *       when they click "Join BusinessPlus" vs "Get Started Now".
- *     - A picker inside the modal forces a decision at the wrong
- *       moment, after the user has mentally committed to signing up.
- *     - Marketing surfaces already express the intent. "Get Started
- *       Now" (customer CTA) and "Join BusinessPlus" (provider CTA)
- *       are the two funnels; the modal just carries the intent.
+ *   The subview resets to `'form'` whenever `mode` changes (e.g. the
+ *   user clicks "Register" from the forgot-password footer).
  *
- *   The `role` prop is set by the provider (`AuthModalProvider`) and
- *   reflects only in the register-mode subtitle — the user sees
- *   "Join as a service provider" vs "Join to post requests". No form
- *   field, no toggle, no picker. The user's intent is honored, not
- *   re-asked.
+ * ---------------------------------------------------------------------
+ * REMEMBER ME -- WEB-SIDE STORAGE, NOT API-SIDE TTL
+ * ---------------------------------------------------------------------
  *
- *   The nav "Register" button defaults to `'customer'` — the modal
- *   has no way to know the visitor's intent from that click alone.
- *   Future surface: a "Want to offer services? Join as a provider"
- *   link in the register footer or on the post-signup landing. That
- *   lands with the `/become-a-provider` page (Phase 8.1 follow-up).
+ *   The `remember` state is passed to `signIn` / `signUp` /
+ *   `googleLogin`; the Server Action forwards it to
+ *   `setSessionCookies`, which sets an explicit `maxAge` when `true`
+ *   and omits it when `false` (session cookie). See `lib/session.ts`
+ *   "REMEMBER ME" for the full reasoning.
  *
- * ═════════════════════════════════════════════════════════════════════
- * CONTROLLED COMPONENT — MODE + OPEN LIVE IN THE PROVIDER
- * ═════════════════════════════════════════════════════════════════════
+ *   The API's refresh-token TTL is ALWAYS 30 days. "Remember me" only
+ *   decides whether the browser drops the cookies on exit.
  *
- *   This modal is fully controlled. `open`, `mode`, and `role` are
- *   props; the modal calls `onOpenChange` / `onModeChange` to request
- *   changes.
+ *   Default is CHECKED -- matches consumer-marketplace convention
+ *   (Amazon, Netflix, AirBnB, Upwork). Users who care uncheck it.
  *
- *   The reason for a provider (`AuthModalProvider.tsx`) rather than
- *   local state: MULTIPLE trigger points. The mobile drawer has
- *   "Sign In" and "Register" buttons; the desktop nav has the same
- *   two; and future surfaces (cart, checkout, service detail) will
- *   add more. They all need to open the SAME modal instance with a
- *   preset mode and role.
+ * ---------------------------------------------------------------------
+ * POST-LOGIN ROUTING - ROLE-AWARE, WITH A CART EXCEPTION
+ * ---------------------------------------------------------------------
  *
- *   A provider is the standard pattern — a React Context holds the
- *   `open`, `mode`, and `role` state, exposes an `useAuthModal()`
- *   hook that returns `{ openSignIn, openRegister, openProviderRegister }`,
- *   and renders a single `<AuthModal />` at the tree root. Every
- *   trigger just calls the hook.
+ *   After a successful authentication (email/password OR Google):
  *
- * ═════════════════════════════════════════════════════════════════════
- * WHY ONE MODAL, NOT TWO
- * ═════════════════════════════════════════════════════════════════════
+ *     provider -> `router.push('/provider')`
+ *     admin    -> `router.push('/dashboard')`  (temporary)
+ *     customer -> `router.push('/dashboard')` UNLESS on /cart/*,
+ *                 in which case `router.refresh()` keeps the route
  *
- *   Sign-in and register share ~80% of their structure: same dialog
- *   shell, same email field, same password field (with different
- *   autocomplete hints), same social row, same footer.
+ * ---------------------------------------------------------------------
+ * GOOGLE SIGN-IN -- GIS + REF FOR THE LATEST HANDLER
+ * ---------------------------------------------------------------------
  *
- *   Two separate modals would duplicate all of that and require the
- *   provider to keep two pieces of `open` state in sync. One modal
- *   with a `mode` prop keeps the swap atomic.
+ *   Google Identity Services loads lazily when the modal opens, and
+ *   its `initialize` call captures a callback closure. That closure
+ *   must always see the LATEST `remember` state -- but the effect
+ *   that registers the callback does NOT re-run on every toggle
+ *   (re-initializing GIS on every keystroke is wasteful and can break
+ *   the popup binding).
  *
- *   The mode switch is a link at the bottom ("Don't have an account?
- *   Register"). Clicking it calls `onModeChange('register')`. The
- *   `role` prop persists across mode switches — switching to sign-in
- *   and back to register re-enters the same role.
+ *   The fix is a `useRef` holding the current handler. The GIS
+ *   callback (registered once) reads `handlerRef.current(...)` and
+ *   therefore always dispatches to the latest closure.
  *
- * ═════════════════════════════════════════════════════════════════════
- * FORM STATE — CONTROLLED INPUTS
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
+ * FORM STATE - CONTROLLED INPUTS
+ * ---------------------------------------------------------------------
  *
- *   Email, password, and name are controlled via `useState`. That's
- *   more code than `useRef` + uncontrolled inputs, but it buys three
- *   things we need:
+ *   Email, password, and name are controlled via `useState`.
+ *   `forgotEmail` is a SEPARATE field so toggling into forgot-password
+ *   does not disturb the sign-in form. On open, it seeds from the
+ *   sign-in email so a user who typed their email first doesn't
+ *   retype it.
  *
- *     1. Clearing the password field on mode switch.
- *     2. Clearing the whole form on close, so reopening starts fresh.
- *     3. Reading the values inside the transition callback without
- *        touching the DOM.
- *
- *   Autocomplete attributes are set per industry standard:
- *     - email:              autoComplete="email"
- *     - sign-in password:   autoComplete="current-password"
- *     - register password:  autoComplete="new-password"
- *     - name:               autoComplete="name"
- *
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
  * SUBMISSION VIA useTransition
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
  *
  *   `startTransition(async () => { ... })` wraps the Server Action
- *   call. React 19 tracks the returned promise; `isPending` stays
- *   `true` until it settles, at which point React applies any
- *   pending state updates (including the re-render triggered by
- *   `router.refresh()`).
+ *   call. Two critical details:
  *
- *   Two critical details:
+ *     1. `onSubmit` calls `event.preventDefault()` FIRST.
+ *     2. The transition callback awaits inside try/catch -- async
+ *        transition callbacks do NOT reject the outer promise.
  *
- *     1. `onSubmit` calls `event.preventDefault()` FIRST. Without it
- *        the browser performs a native form submission, navigates
- *        away, and the transition never runs.
+ *   HTML5 native validation runs BEFORE `onSubmit` fires.
  *
- *     2. The transition callback awaits the Server Action inside
- *        try/catch. Async transition callbacks do NOT reject the
- *        outer promise — an unhandled error inside them bubbles to
- *        the nearest error boundary. So we catch `ApiError`
- *        explicitly and set the error state.
+ *   The forgot-password flow does NOT use `useTransition` -- it is a
+ *   fire-and-forget POST with no navigation. A plain `isPending`
+ *   boolean is simpler and avoids the "flip transition during modal
+ *   close" interaction with the primary form.
  *
- *   HTML5 native validation (`required`, `type="email"`) runs BEFORE
- *   `onSubmit` fires. If the browser blocks submission, our handler
- *   is never called. That's fine and desirable.
- *
- * ═════════════════════════════════════════════════════════════════════
- * POST-SUCCESS — router.refresh()
- * ═════════════════════════════════════════════════════════════════════
- *
- *   On success, the Server Action has already written the session
- *   cookies via `setSessionCookies()`. Those cookies are on the
- *   RESPONSE, not on the current request — so Server Components
- *   rendered before the action ran still think the user is signed
- *   out.
- *
- *   `router.refresh()` forces a fresh render of the current route.
- *   The modal closes at the same time.
- *
- *   FUTURE: for `role === 'provider'` registrations, we may want to
- *   redirect to a dedicated provider onboarding flow (`/become-a-
- *   provider` or `/dashboard/onboarding`). That lands with the
- *   Phase 8.1 onboarding slice — the redirect target doesn't exist
- *   yet, so we can't wire it here without a 404. For now, provider
- *   registration lands on the homepage like any other sign-up.
- *
- * ═════════════════════════════════════════════════════════════════════
- * GOOGLE OAUTH — PLACEHOLDER, NOT YET WIRED
- * ═════════════════════════════════════════════════════════════════════
- *
- *   The design shows a "Continue with Google" button. The API has
- *   `POST /auth/google`, but OAuth requires a full browser redirect
- *   dance: user → Google consent → API callback → API returns
- *   tokens → Web sets cookies. That flow needs Route Handlers under
- *   `app/api/auth/google/*`.
- *
- *   That's a separate slice. For now, the button is disabled with a
- *   `title` tooltip. When the OAuth slice lands, the button becomes
- *   an `<a href="/api/auth/google/start">` and the disabled
- *   attribute comes off. One-line change.
- *
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
  * FOCUS + KEYBOARD BEHAVIOR
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
  *
- *   - Focus moves to the first input on open AND on every mode
- *     switch while open.
+ *   - Focus moves to the first input on open AND on every mode switch
+ *     AND on the forgot-password subview transition.
  *   - Tab is trapped inside the dialog.
  *   - Escape closes (unless a submission is in flight).
  *   - Backdrop click closes (same guard).
  *   - Body scroll is locked while open.
- *
- * ═════════════════════════════════════════════════════════════════════
- * WHAT THIS FILE DOES NOT DO
- * ═════════════════════════════════════════════════════════════════════
- *
- *   - No role picker. See "ROLE — CUSTOMER VS PROVIDER" in the
- *     header for why.
- *   - No "Forgot password?" link. Separate slice.
- *   - No email verification UI. The API auto-logs-in on register.
- *   - No field-level error mapping. The API returns a single
- *     `errors[0]` code; we display it as a single banner.
  */
 
 import {
@@ -191,64 +123,113 @@ import {
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
 
-import type { RegisterInput } from '@businessplus/shared-types';
+import type { RegisterInput, UserRole } from '@businessplus/shared-types';
 
-import { signIn, signUp } from '../../lib/actions/auth.action';
+import {
+  googleLogin,
+  requestPasswordReset,
+  signIn,
+  signUp,
+} from '../../lib/actions/auth.action';
 
 import styles from './AuthModal.module.css';
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
+// Google Identity Services -- minimal global type
+// -----------------------------------------------------------------------------
+
+interface GsiCredentialResponse {
+  readonly credential: string;
+  readonly select_by?: string;
+  readonly clientId?: string;
+}
+
+interface GsiIdConfiguration {
+  readonly client_id: string;
+  readonly callback: (response: GsiCredentialResponse) => void;
+  readonly auto_select?: boolean;
+  readonly cancel_on_tap_outside?: boolean;
+  readonly use_fedcm_for_prompt?: boolean;
+}
+
+interface GsiButtonConfiguration {
+  readonly type?: 'standard' | 'icon';
+  readonly theme?: 'outline' | 'filled_blue' | 'filled_black';
+  readonly size?: 'large' | 'medium' | 'small';
+  readonly text?:
+    | 'signin_with'
+    | 'signup_with'
+    | 'continue_with'
+    | 'signin';
+  readonly shape?: 'rectangular' | 'pill' | 'circle' | 'square';
+  readonly logo_alignment?: 'left' | 'center';
+  readonly width?: number;
+  readonly locale?: string;
+}
+
+interface GsiIdApi {
+  initialize: (config: GsiIdConfiguration) => void;
+  renderButton: (
+    parent: HTMLElement,
+    options: GsiButtonConfiguration,
+  ) => void;
+  disableAutoSelect: () => void;
+}
+
+interface GsiAccountsApi {
+  readonly id: GsiIdApi;
+}
+
+interface GoogleGlobal {
+  readonly accounts: GsiAccountsApi;
+}
+
+declare global {
+  interface Window {
+    google?: GoogleGlobal;
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Constants
+// -----------------------------------------------------------------------------
+
+const GIS_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
+const GIS_SCRIPT_ID = 'google-identity-services';
+
+// -----------------------------------------------------------------------------
 // Types
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
-/**
- * The two modes this modal supports. Declared locally because the
- * provider (a sibling file) needs the same union.
- */
 export type AuthMode = 'sign-in' | 'register';
-
-/**
- * The role assigned to a register submission. Reuses the shared-types
- * union (`Extract<UserRole, 'customer' | 'provider'>`) so a bad value
- * is a compile error at the call site, not a runtime surprise from
- * the API's validator.
- */
 export type AuthRegisterRole = RegisterInput['role'];
 
 /**
- * Inferred return type of the Server Actions. The action file is
- * `'use server'` so it cannot export types (see its header), but the
- * inferred shape is fully available via TypeScript's utility types.
+ * Local subview state for the sign-in branch. The register branch
+ * never uses this -- it is always `'form'`.
+ *
+ * See "FORGOT PASSWORD -- SUBVIEW, NOT A THIRD MODE" in the file
+ * header.
  */
+type SubView = 'form' | 'forgot-password';
+
 type ActionResult = Awaited<ReturnType<typeof signIn>>;
+type ForgotResult = Awaited<ReturnType<typeof requestPasswordReset>>;
 
 export interface AuthModalProps {
-  /** Whether the modal is open. Controlled by the provider. */
   readonly open: boolean;
-
-  /** Which form to show. Controlled by the provider. */
   readonly mode: AuthMode;
-
-  /**
-   * The role assigned to a register submission. Ignored while in
-   * sign-in mode. See "ROLE — CUSTOMER VS PROVIDER" in the file
-   * header for why this is a prop and not a form field.
-   */
   readonly role: AuthRegisterRole;
-
-  /** Request an open/closed change. */
   readonly onOpenChange: (open: boolean) => void;
-
-  /** Request a mode change (fired by the footer link). */
   readonly onModeChange: (mode: AuthMode) => void;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Copy — mode-dependent strings, kept in one place
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
+// Copy
+// -----------------------------------------------------------------------------
 
 interface ModeCopy {
   readonly title: string;
@@ -257,7 +238,6 @@ interface ModeCopy {
   readonly submitPendingLabel: string;
   readonly footerText: string;
   readonly footerCta: string;
-  /** The mode the footer CTA switches TO. */
   readonly footerTargetMode: AuthMode;
 }
 
@@ -266,40 +246,44 @@ const COPY: Record<AuthMode, ModeCopy> = {
     title: 'Sign in to BusinessPlus',
     subtitle: 'Welcome back. Enter your details to continue.',
     submitLabel: 'Sign in',
-    submitPendingLabel: 'Signing in…',
-    footerText: 'Don’t have an account?',
+    submitPendingLabel: 'Signing in...',
+    footerText: 'Don\u2019t have an account?',
     footerCta: 'Register',
     footerTargetMode: 'register',
   },
   register: {
     title: 'Create your account',
-    // Subtitle is role-aware — see `getRegisterSubtitle()` below.
     subtitle: '',
     submitLabel: 'Create account',
-    submitPendingLabel: 'Creating account…',
+    submitPendingLabel: 'Creating account...',
     footerText: 'Already have an account?',
     footerCta: 'Sign in',
     footerTargetMode: 'sign-in',
   },
 };
 
-/**
- * Role-specific subtitle for register mode. Communicates to the user
- * which funnel they're in so the sign-up doesn't feel ambiguous.
- *
- * Kept as a small helper rather than a computed field inside `COPY`
- * because the `role` isn't part of `AuthMode` — the copy table keys
- * by mode only.
- */
+const FORGOT_COPY = {
+  title: 'Reset your password',
+  subtitle:
+    'Enter the email you registered with and we\u2019ll send a reset link.',
+} as const;
+
+const FORGOT_SENT_COPY = {
+  title: 'Check your inbox',
+  subtitle:
+    'If that email is registered, we\u2019ve sent a password reset link. ' +
+    'The link expires in 30 minutes.',
+} as const;
+
 function getRegisterSubtitle(role: AuthRegisterRole): string {
   return role === 'provider'
     ? 'Join as a service provider and grow your business.'
     : 'Join to post requests and receive quotations.';
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Component
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 export function AuthModal({
   open,
@@ -309,54 +293,92 @@ export function AuthModal({
   onModeChange,
 }: AuthModalProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const titleId = useId();
 
-  // ── Controlled form state ──
+  // -- Sign-in / register form state --
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [remember, setRemember] = useState(true);
+
+  // -- Forgot-password subview state --
+  const [subView, setSubView] = useState<SubView>('form');
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotSuccess, setForgotSuccess] = useState(false);
+  const [isForgotPending, setIsForgotPending] = useState(false);
+
+  // -- Shared error state --
   const [error, setError] = useState<{
     message: string;
     code: string | null;
   } | null>(null);
 
-  // ── Transition for the Server Action ──
+  // -- Transition for the email/password Server Action --
   const [isPending, startTransition] = useTransition();
 
-  // ── Mounted flag for the portal ──
+  // -- Google sign-in state --
+  const [gisReady, setGisReady] = useState(false);
+  const [isGooglePending, setIsGooglePending] = useState(false);
+
+  // -- Mounted flag for the portal --
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  // ── Refs ──
+  // -- Refs --
   const dialogRef = useRef<HTMLDivElement>(null);
   const firstInputRef = useRef<HTMLInputElement>(null);
+  const googleBtnRef = useRef<HTMLDivElement>(null);
+
+  /**
+   * Latest Google-credential handler. The GIS callback (registered
+   * once by the effect below) reads through this ref so it always
+   * sees the current `remember` value. See "GOOGLE SIGN-IN -- GIS +
+   * REF FOR THE LATEST HANDLER" in the file header.
+   */
+  const googleHandlerRef = useRef<(idToken: string) => void>(() => {});
 
   const copy = COPY[mode];
   const subtitle =
     mode === 'register' ? getRegisterSubtitle(role) : copy.subtitle;
 
-  // ── Reset form when the modal closes ──
+  const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? '';
+
+  // Combined pending flag for sign-in/register forms. Forgot-password
+  // has its own pending flag -- see "SUBMISSION VIA useTransition".
+  const anyPending = isPending || isGooglePending || isForgotPending;
+
+  // -- Reset everything when the modal closes --
   useEffect(() => {
     if (!open) {
       setName('');
       setEmail('');
       setPassword('');
       setShowPassword(false);
+      setRemember(true);
+      setSubView('form');
+      setForgotEmail('');
+      setForgotSuccess(false);
+      setIsForgotPending(false);
       setError(null);
+      setIsGooglePending(false);
     }
   }, [open]);
 
-  // ── Clear password + error on mode switch ──
+  // -- Clear password / error / subview on mode switch --
   useEffect(() => {
     setPassword('');
     setShowPassword(false);
+    setSubView('form');
+    setForgotEmail('');
+    setForgotSuccess(false);
     setError(null);
   }, [mode]);
 
-  // ── Focus the first input on open AND on every mode switch ──
+  // -- Focus the first input on open, mode switch, and subview switch --
   useEffect(() => {
     if (!open) {
       return;
@@ -367,15 +389,15 @@ export function AuthModal({
     return () => {
       window.clearTimeout(handle);
     };
-  }, [open, mode]);
+  }, [open, mode, subView, forgotSuccess]);
 
-  // ── Escape closes (unless a submission is in flight) ──
+  // -- Escape closes (unless a submission is in flight) --
   const close = useCallback(() => {
-    if (isPending) {
+    if (anyPending) {
       return;
     }
     onOpenChange(false);
-  }, [isPending, onOpenChange]);
+  }, [anyPending, onOpenChange]);
 
   useEffect(() => {
     if (!open) {
@@ -392,7 +414,7 @@ export function AuthModal({
     };
   }, [open, close]);
 
-  // ── Body scroll lock while open ──
+  // -- Body scroll lock while open --
   useEffect(() => {
     if (!open) {
       return;
@@ -404,7 +426,7 @@ export function AuthModal({
     };
   }, [open]);
 
-  // ── Focus trap ──
+  // -- Focus trap --
   const handleDialogKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLDivElement>) => {
       if (event.key !== 'Tab') {
@@ -431,15 +453,201 @@ export function AuthModal({
     [],
   );
 
-  // ── Mode switch ──
+  // ---------------------------------------------------------------------------
+  // Subview transitions
+  // ---------------------------------------------------------------------------
+
+  const handleOpenForgot = useCallback(() => {
+    if (anyPending) {
+      return;
+    }
+    // Seed the forgot email from whatever the user already typed --
+    // a small courtesy that saves retyping.
+    setForgotEmail(email);
+    setForgotSuccess(false);
+    setError(null);
+    setSubView('forgot-password');
+  }, [anyPending, email]);
+
+  const handleBackToSignIn = useCallback(() => {
+    if (anyPending) {
+      return;
+    }
+    setSubView('form');
+    setForgotSuccess(false);
+    setError(null);
+    // If the user typed a forgot-email, carry it back into the
+    // sign-in form so they don't retype it.
+    if (forgotEmail.length > 0) {
+      setEmail(forgotEmail);
+    }
+  }, [anyPending, forgotEmail]);
+
   const handleModeSwitch = useCallback(() => {
-    if (isPending) {
+    if (anyPending) {
       return;
     }
     onModeChange(copy.footerTargetMode);
-  }, [isPending, onModeChange, copy.footerTargetMode]);
+  }, [anyPending, onModeChange, copy.footerTargetMode]);
 
-  // ── Form submission ──
+  // ---------------------------------------------------------------------------
+  // Shared routing helper -- used by both email/password and Google flows.
+  // ---------------------------------------------------------------------------
+
+  const routeByRole = useCallback(
+    (userRole: UserRole) => {
+      onOpenChange(false);
+
+      if (userRole === 'provider') {
+        router.push('/provider');
+        return;
+      }
+      if (userRole === 'admin') {
+        router.push('/dashboard');
+        return;
+      }
+
+      // Customer.
+      if (pathname.startsWith('/cart')) {
+        router.refresh();
+        return;
+      }
+      router.push('/dashboard');
+    },
+    [onOpenChange, pathname, router],
+  );
+
+  // ---------------------------------------------------------------------------
+  // GIS script load -- runs once when the modal is open, no-ops on
+  // subsequent opens because the script tag persists in <head>.
+  // ---------------------------------------------------------------------------
+
+  useEffect(() => {
+    if (!open || googleClientId.length === 0) {
+      return;
+    }
+
+    if (typeof window !== 'undefined' && window.google?.accounts?.id) {
+      setGisReady(true);
+      return;
+    }
+
+    if (document.getElementById(GIS_SCRIPT_ID) !== null) {
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.id = GIS_SCRIPT_ID;
+    script.src = GIS_SCRIPT_SRC;
+    script.async = true;
+    script.defer = true;
+    script.onload = () => {
+      setGisReady(true);
+    };
+    script.onerror = () => {
+      // eslint-disable-next-line no-console
+      console.error(
+        '[AuthModal] Failed to load Google Identity Services script. ' +
+          'Google sign-in will be unavailable.',
+      );
+    };
+    document.head.appendChild(script);
+  }, [open, googleClientId]);
+
+  // ---------------------------------------------------------------------------
+  // GIS button render -- only when the script is loaded AND the modal
+  // is open AND a client ID is configured.
+  //
+  // The callback dispatches through `googleHandlerRef.current` so it
+  // always sees the LATEST handler, without needing the effect to
+  // re-run on every `remember` toggle.
+  // ---------------------------------------------------------------------------
+
+  useEffect(() => {
+    if (!gisReady || !open || googleClientId.length === 0) {
+      return;
+    }
+    const container = googleBtnRef.current;
+    const gsi = window.google?.accounts?.id;
+    if (!container || !gsi) {
+      return;
+    }
+
+    container.innerHTML = '';
+
+    gsi.initialize({
+      client_id: googleClientId,
+      callback: (response: GsiCredentialResponse) => {
+        googleHandlerRef.current(response.credential);
+      },
+      auto_select: false,
+      cancel_on_tap_outside: true,
+      use_fedcm_for_prompt: true,
+    });
+
+    gsi.renderButton(container, {
+      type: 'standard',
+      theme: 'outline',
+      size: 'large',
+      text: mode === 'register' ? 'signup_with' : 'continue_with',
+      shape: 'rectangular',
+      logo_alignment: 'left',
+      width: 320,
+    });
+  }, [gisReady, open, googleClientId, mode]);
+
+  // ---------------------------------------------------------------------------
+  // Google credential handler
+  // ---------------------------------------------------------------------------
+
+  const handleGoogleCredential = useCallback(
+    async (idToken: string): Promise<void> => {
+      if (idToken.length === 0) {
+        setError({
+          message: 'Google returned an empty credential.',
+          code: 'GOOGLE_EMPTY_CREDENTIAL',
+        });
+        return;
+      }
+
+      setIsGooglePending(true);
+      setError(null);
+
+      try {
+        const result: ActionResult = await googleLogin(idToken, remember);
+
+        if (result.success) {
+          routeByRole(result.role);
+          return;
+        }
+
+        setError({ message: result.error, code: result.code });
+        setIsGooglePending(false);
+      } catch (err) {
+        setError({
+          message:
+            err instanceof Error
+              ? err.message
+              : 'Something went wrong. Please try again.',
+          code: null,
+        });
+        setIsGooglePending(false);
+      }
+    },
+    [remember, routeByRole],
+  );
+
+  // Keep the ref in sync with the latest handler.
+  useEffect(() => {
+    googleHandlerRef.current = (idToken: string) => {
+      void handleGoogleCredential(idToken);
+    };
+  }, [handleGoogleCredential]);
+
+  // ---------------------------------------------------------------------------
+  // Email/password submit handler (sign-in or register)
+  // ---------------------------------------------------------------------------
+
   const handleSubmit = useCallback(
     (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
@@ -449,12 +657,11 @@ export function AuthModal({
         try {
           const result: ActionResult =
             mode === 'sign-in'
-              ? await signIn(email, password)
-              : await signUp(name, email, password, role);
+              ? await signIn(email, password, remember)
+              : await signUp(name, email, password, role, remember);
 
           if (result.success) {
-            router.refresh();
-            onOpenChange(false);
+            routeByRole(result.role);
           } else {
             setError({ message: result.error, code: result.code });
           }
@@ -475,15 +682,71 @@ export function AuthModal({
       password,
       name,
       role,
-      router,
-      onOpenChange,
+      remember,
+      routeByRole,
       startTransition,
     ],
+  );
+
+  // ---------------------------------------------------------------------------
+  // Forgot-password submit handler
+  // ---------------------------------------------------------------------------
+
+  const handleForgotSubmit = useCallback(
+    async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+      event.preventDefault();
+
+      if (isForgotPending) {
+        return;
+      }
+
+      setIsForgotPending(true);
+      setError(null);
+
+      try {
+        const result: ForgotResult = await requestPasswordReset(forgotEmail);
+
+        if (result.success) {
+          setForgotSuccess(true);
+        } else {
+          setError({ message: result.error, code: result.code });
+        }
+      } catch (err) {
+        setError({
+          message:
+            err instanceof Error
+              ? err.message
+              : 'Something went wrong. Please try again.',
+          code: null,
+        });
+      } finally {
+        setIsForgotPending(false);
+      }
+    },
+    [forgotEmail, isForgotPending],
   );
 
   if (!mounted || !open) {
     return null;
   }
+
+  // ---- Derived ----
+
+  const isForgotView = subView === 'forgot-password';
+
+  const headerTitle = isForgotView
+    ? forgotSuccess
+      ? FORGOT_SENT_COPY.title
+      : FORGOT_COPY.title
+    : copy.title;
+
+  const headerSubtitle = isForgotView
+    ? forgotSuccess
+      ? FORGOT_SENT_COPY.subtitle
+      : FORGOT_COPY.subtitle
+    : subtitle;
+
+  const showGoogleButton = googleClientId.length > 0;
 
   return createPortal(
     <div className={styles.layer} role="presentation">
@@ -500,151 +763,270 @@ export function AuthModal({
         <header className={styles.header}>
           <div className={styles.titleGroup}>
             <h2 id={titleId} className={styles.title}>
-              {copy.title}
+              {headerTitle}
             </h2>
-            <p className={styles.subtitle}>{subtitle}</p>
+            <p className={styles.subtitle}>{headerSubtitle}</p>
           </div>
           <button
             type="button"
             className={styles.close}
             onClick={close}
-            disabled={isPending}
+            disabled={anyPending}
             aria-label="Close"
           >
             <CloseIcon />
           </button>
         </header>
 
-        <form className={styles.form} onSubmit={handleSubmit}>
-          {mode === 'register' && (
-            <label className={styles.field}>
-              <span className={styles.label}>Full name</span>
-              <span className={styles.inputWrap}>
-                <input
-                  ref={firstInputRef}
-                  type="text"
-                  name="name"
-                  className={styles.input}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  autoComplete="name"
-                  required
-                  disabled={isPending}
-                  placeholder="Your name"
-                />
-              </span>
-            </label>
-          )}
+        {/* ============================================================
+            Forgot-password subview
+           ============================================================ */}
+        {isForgotView && (
+          <>
+            {forgotSuccess ? (
+              <div className={styles.forgotSuccess}>
+                <MailSentIcon className={styles.forgotSuccessIcon} />
+                <p className={styles.forgotSuccessBody}>
+                  We sent a reset link to{' '}
+                  <strong>{forgotEmail}</strong>.
+                </p>
+              </div>
+            ) : (
+              <form
+                className={styles.form}
+                onSubmit={(e) => {
+                  void handleForgotSubmit(e);
+                }}
+              >
+                <label className={styles.field}>
+                  <span className={styles.label}>Email</span>
+                  <span className={styles.inputWrap}>
+                    <input
+                      ref={firstInputRef}
+                      type="email"
+                      name="forgot-email"
+                      className={styles.input}
+                      value={forgotEmail}
+                      onChange={(e) => setForgotEmail(e.target.value)}
+                      autoComplete="email"
+                      required
+                      disabled={isForgotPending}
+                      placeholder="you@example.com"
+                    />
+                  </span>
+                </label>
 
-          <label className={styles.field}>
-            <span className={styles.label}>Email</span>
-            <span className={styles.inputWrap}>
-              <input
-                ref={mode === 'sign-in' ? firstInputRef : undefined}
-                type="email"
-                name="email"
-                className={styles.input}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                autoComplete="email"
-                required
-                disabled={isPending}
-                placeholder="you@example.com"
-              />
-            </span>
-          </label>
+                {error !== null && (
+                  <div className={styles.error} role="alert">
+                    <AlertIcon className={styles.errorIcon} />
+                    <span>{error.message}</span>
+                  </div>
+                )}
 
-          <label className={styles.field}>
-            <span className={styles.label}>Password</span>
-            <span className={styles.inputWrap}>
-              <input
-                type={showPassword ? 'text' : 'password'}
-                name="password"
-                className={`${styles.input} ${styles.inputWithToggle}`}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete={
-                  mode === 'register' ? 'new-password' : 'current-password'
-                }
-                required
-                minLength={mode === 'register' ? 8 : undefined}
-                disabled={isPending}
-                placeholder={
-                  mode === 'register' ? 'At least 8 characters' : 'Your password'
-                }
-              />
+                <button
+                  type="submit"
+                  className={styles.submit}
+                  disabled={isForgotPending}
+                >
+                  {isForgotPending ? (
+                    <>
+                      <SpinnerIcon />
+                      Sending...
+                    </>
+                  ) : (
+                    'Send reset link'
+                  )}
+                </button>
+              </form>
+            )}
+
+            <p className={styles.footer}>
               <button
                 type="button"
-                className={styles.toggleVisibility}
-                onClick={() => setShowPassword((v) => !v)}
-                disabled={isPending}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                tabIndex={-1}
+                className={styles.footerLink}
+                onClick={handleBackToSignIn}
+                disabled={isForgotPending}
               >
-                {showPassword ? <EyeOffIcon /> : <EyeIcon />}
+                &larr; Back to sign in
               </button>
-            </span>
-          </label>
+            </p>
+          </>
+        )}
 
-          {error !== null && (
-            <div className={styles.error} role="alert">
-              <AlertIcon className={styles.errorIcon} />
-              <span>{error.message}</span>
-            </div>
-          )}
+        {/* ============================================================
+            Sign-in / register form
+           ============================================================ */}
+        {!isForgotView && (
+          <>
+            <form className={styles.form} onSubmit={handleSubmit}>
+              {mode === 'register' && (
+                <label className={styles.field}>
+                  <span className={styles.label}>Full name</span>
+                  <span className={styles.inputWrap}>
+                    <input
+                      ref={firstInputRef}
+                      type="text"
+                      name="name"
+                      className={styles.input}
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      autoComplete="name"
+                      required
+                      disabled={anyPending}
+                      placeholder="Your name"
+                    />
+                  </span>
+                </label>
+              )}
 
-          <button
-            type="submit"
-            className={styles.submit}
-            disabled={isPending}
-          >
-            {isPending ? (
-              <>
-                <SpinnerIcon />
-                {copy.submitPendingLabel}
-              </>
-            ) : (
-              copy.submitLabel
-            )}
-          </button>
+              <label className={styles.field}>
+                <span className={styles.label}>Email</span>
+                <span className={styles.inputWrap}>
+                  <input
+                    ref={mode === 'sign-in' ? firstInputRef : undefined}
+                    type="email"
+                    name="email"
+                    className={styles.input}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    autoComplete="email"
+                    required
+                    disabled={anyPending}
+                    placeholder="you@example.com"
+                  />
+                </span>
+              </label>
 
-          <div className={styles.divider} aria-hidden="true">
-            or continue with
-          </div>
+              <label className={styles.field}>
+                <span className={styles.label}>Password</span>
+                <span className={styles.inputWrap}>
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    name="password"
+                    className={`${styles.input} ${styles.inputWithToggle}`}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    autoComplete={
+                      mode === 'register' ? 'new-password' : 'current-password'
+                    }
+                    required
+                    minLength={mode === 'register' ? 8 : undefined}
+                    disabled={anyPending}
+                    placeholder={
+                      mode === 'register'
+                        ? 'At least 8 characters'
+                        : 'Your password'
+                    }
+                  />
+                  <button
+                    type="button"
+                    className={styles.toggleVisibility}
+                    onClick={() => setShowPassword((v) => !v)}
+                    disabled={anyPending}
+                    aria-label={
+                      showPassword ? 'Hide password' : 'Show password'
+                    }
+                    tabIndex={-1}
+                  >
+                    {showPassword ? <EyeOffIcon /> : <EyeIcon />}
+                  </button>
+                </span>
+              </label>
 
-          <div className={styles.socialRow}>
-            <button
-              type="button"
-              className={styles.socialBtn}
-              disabled
-              title="Google sign-in coming soon"
-            >
-              <GoogleIcon />
-              Continue with Google
-            </button>
-          </div>
-        </form>
+              {/* -- Remember me / Forgot password -- */}
+              <div className={styles.rememberRow}>
+                <label className={styles.checkboxLabel}>
+                  <input
+                    type="checkbox"
+                    className={styles.checkbox}
+                    checked={remember}
+                    onChange={(e) => setRemember(e.target.checked)}
+                    disabled={anyPending}
+                  />
+                  <span>Remember me</span>
+                </label>
 
-        <p className={styles.footer}>
-          {copy.footerText}{' '}
-          <button
-            type="button"
-            className={styles.footerLink}
-            onClick={handleModeSwitch}
-            disabled={isPending}
-          >
-            {copy.footerCta}
-          </button>
-        </p>
+                {mode === 'sign-in' && (
+                  <button
+                    type="button"
+                    className={styles.forgotLink}
+                    onClick={handleOpenForgot}
+                    disabled={anyPending}
+                  >
+                    Forgot password?
+                  </button>
+                )}
+              </div>
+
+              {error !== null && (
+                <div className={styles.error} role="alert">
+                  <AlertIcon className={styles.errorIcon} />
+                  <span>{error.message}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className={styles.submit}
+                disabled={anyPending}
+              >
+                {isPending ? (
+                  <>
+                    <SpinnerIcon />
+                    {copy.submitPendingLabel}
+                  </>
+                ) : (
+                  copy.submitLabel
+                )}
+              </button>
+
+              <div className={styles.divider} aria-hidden="true">
+                or continue with
+              </div>
+
+              <div className={styles.socialRow}>
+                {showGoogleButton ? (
+                  <div
+                    ref={googleBtnRef}
+                    className={styles.googleButtonSlot}
+                    aria-busy={isGooglePending}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    className={styles.socialBtn}
+                    disabled
+                    title="Set NEXT_PUBLIC_GOOGLE_CLIENT_ID to enable Google sign-in"
+                  >
+                    <GoogleIcon />
+                    Continue with Google
+                  </button>
+                )}
+              </div>
+            </form>
+
+            <p className={styles.footer}>
+              {copy.footerText}{' '}
+              <button
+                type="button"
+                className={styles.footerLink}
+                onClick={handleModeSwitch}
+                disabled={anyPending}
+              >
+                {copy.footerCta}
+              </button>
+            </p>
+          </>
+        )}
       </div>
     </div>,
     document.body,
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Icons (Lucide paths, MIT)
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
+// Icons
+// -----------------------------------------------------------------------------
 
 interface IconProps {
   readonly className?: string;
@@ -745,6 +1127,26 @@ function SpinnerIcon() {
     >
       <circle cx="12" cy="12" r="9" opacity="0.25" />
       <path d="M21 12a9 9 0 0 0-9-9" />
+    </svg>
+  );
+}
+
+function MailSentIcon({ className }: IconProps) {
+  return (
+    <svg
+      className={className}
+      width="40"
+      height="40"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="m3 7 9 6 9-6" />
     </svg>
   );
 }

@@ -1,0 +1,253 @@
+/*
+ * @businessplus/web -- ReviewReplyForm styles
+ *
+ * Companion stylesheet for components/provider/ReviewReplyForm.tsx.
+ * Every class referenced in the TSX is defined here. A missing class
+ * resolves to `undefined` and the browser silently falls back to UA
+ * defaults (handoff Lesson #188) -- the failure mode is a visual
+ * regression, not a build error.
+ *
+ * ---------------------------------------------------------------------
+ * CLASS INVENTORY (all 8 referenced by the TSX)
+ * ---------------------------------------------------------------------
+ *
+ *   form, label, textarea, metaRow, helper, counter, counterError,
+ *   error, actions, submit
+ *
+ * ---------------------------------------------------------------------
+ * FORM SHAPE
+ * ---------------------------------------------------------------------
+ *
+ *   Vertical stack:
+ *
+ *     [ label ]
+ *     [ textarea          ]
+ *     [ helper .... counter]   <- meta row, space-between
+ *     [ error (conditional) ]
+ *     [ submit button      ]   <- right-aligned
+ *
+ *   The form is embedded inside a `.formCard` on the review detail
+ *   page, which already carries the outer chrome (white bg, border,
+ *   padding, border-radius). This stylesheet only owns the interior.
+ *
+ * ---------------------------------------------------------------------
+ * TEXTAREA
+ * ---------------------------------------------------------------------
+ *
+ *   - Monospace is deliberately NOT used -- a reply reads as prose,
+ *     not code.
+ *   - `resize: vertical` allows taller input but blocks horizontal
+ *     resize, which would break the card's width.
+ *   - The focus ring matches every other input in the codebase
+ *     (blue outline + soft halo).
+ *   - `white-space: pre-wrap` is set inline on the read-only reply
+ *     card elsewhere, not here -- the textarea preserves whitespace
+ *     by native behavior.
+ *
+ * ---------------------------------------------------------------------
+ * COUNTER
+ * ---------------------------------------------------------------------
+ *
+ *   Hidden by default. Rendered by the TSX only when the user is
+ *   within 200 characters of the limit. At the limit or over, the
+ *   `counterError` modifier flips the colour to red. The
+ *   `maxLength` attribute prevents actually going over, so the red
+ *   state is a defensive visual -- the counter would only turn red
+ *   if the cap were ever loosened on the client but not the server.
+ *
+ * ---------------------------------------------------------------------
+ * TOKENS
+ * ---------------------------------------------------------------------
+ *
+ *      #0058f9  -- primary blue
+ *      #0046c7  -- primary blue hover
+ *      #eff6ff  -- very light blue
+ *      #0f172a  -- near-black text
+ *      #4b5563  -- muted body text
+ *      #6b7280  -- lighter muted
+ *      #9ca3af  -- placeholder grey
+ *      #d1d5db  -- default border grey
+ *      #e5e7eb  -- lighter border grey
+ *      #f9fafb  -- lighter surface
+ *      #ffffff  -- card white
+ *      #dc2626  -- error red
+ *      #fef2f2  -- error red bg
+ *      #fecaca  -- error red border
+ */
+
+/* ---------------------------------------------------------------------
+ * Form wrapper
+ * --------------------------------------------------------------------- */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ---------------------------------------------------------------------
+ * Label
+ * --------------------------------------------------------------------- */
+
+.label {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #0f172a;
+}
+
+/* ---------------------------------------------------------------------
+ * Textarea
+ * --------------------------------------------------------------------- */
+
+.textarea {
+  width: 100%;
+  min-height: 120px;
+  padding: 12px 14px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #0f172a;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  outline: none;
+  resize: vertical;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.textarea::placeholder {
+  color: #9ca3af;
+}
+
+.textarea:hover:not(:disabled) {
+  border-color: #9ca3af;
+}
+
+.textarea:focus {
+  border-color: #0058f9;
+  box-shadow: 0 0 0 3px #eff6ff;
+}
+
+.textarea:disabled {
+  color: #6b7280;
+  background-color: #f9fafb;
+  cursor: not-allowed;
+}
+
+.textarea[aria-invalid='true'] {
+  border-color: #fecaca;
+}
+
+.textarea[aria-invalid='true']:focus {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 3px #fef2f2;
+}
+
+/* ---------------------------------------------------------------------
+ * Meta row -- helper text on the left, character counter on the right
+ * --------------------------------------------------------------------- */
+
+.metaRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-height: 18px;
+}
+
+.helper {
+  flex: 1 1 auto;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+.counter {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: #6b7280;
+  white-space: nowrap;
+}
+
+.counterError {
+  color: #dc2626;
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------------
+ * Error message
+ * --------------------------------------------------------------------- */
+
+.error {
+  margin: 0;
+  padding: 10px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #b91c1c;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+}
+
+/* ---------------------------------------------------------------------
+ * Actions row -- submit button, right-aligned
+ * --------------------------------------------------------------------- */
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+
+.submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 24px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #ffffff;
+  background-color: #0058f9;
+  border: 1px solid #0058f9;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    opacity 120ms ease;
+}
+
+.submit:hover:not(:disabled) {
+  background-color: #0046c7;
+  border-color: #0046c7;
+}
+
+.submit:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.submit:disabled {
+  background-color: #9ca3af;
+  border-color: #9ca3af;
+  cursor: not-allowed;
+}
+
+/* ---------------------------------------------------------------------
+ * Reduced motion
+ * --------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .textarea,
+  .submit {
+    transition: none;
+  }
+}

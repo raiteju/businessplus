@@ -226,9 +226,23 @@ export interface MatchingRunResult {
  *   - `inactive` — customer data masked (name blurred, no contact)
  *   - `limited`  — partial data, quota-aware
  *   - `full`     — full data
+ *
+ * QUOTEREQUESTID IS REQUIRED FOR SUBMISSION
+ *
+ *   `quoteRequestId` is included here (not just on the internal
+ *   `LeadAssignment` document) because the provider's quotation
+ *   submission form must send it as part of `CreateQuotationInput`.
+ *   Without this field on the wire, the Web client cannot construct
+ *   a valid submission and the provider cannot respond to a lead.
+ *
+ *   The ID is not a secret — the provider is already assigned to
+ *   this quote request and can see its `refNumber`, masked address,
+ *   form data, and attachments. The raw ObjectId is a mechanical
+ *   detail, not additional information.
  */
 export interface ProviderLeadView {
   readonly leadAssignmentId: string;
+  readonly quoteRequestId: string;
   readonly refNumber: string;
   readonly itemId: string;
   readonly serviceName: string;

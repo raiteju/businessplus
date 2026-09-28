@@ -1,0 +1,640 @@
+/*
+ * @businessplus/web - provider profile editor styles
+ *
+ * Companion stylesheet for `ProviderProfileForm.tsx`. Every class
+ * referenced there is defined here. A missing class resolves to
+ * `undefined` and the browser silently falls back to UA defaults
+ * (handoff Lesson #188) -- the failure mode is a visual regression,
+ * not a build error.
+ *
+ * ---------------------------------------------------------------------
+ * LAYOUT -- STACKED SECTIONS
+ * ---------------------------------------------------------------------
+ *
+ *   The form is a vertical stack of `.section` blocks:
+ *
+ *     [ Profile photo     -- avatar + Choose/Change/Remove controls ]
+ *     [ Base city         -- label, help, <select>                  ]
+ *     [ Services          -- label, help, grid or empty state       ]
+ *     [ Service radius    -- label, help, <input type=number>       ]
+ *     [ Availability      -- label, help, radio row                 ]
+ *     [ Error / Success   -- full-width banners (conditional)       ]
+ *     [ Actions           -- Cancel + Save, right-aligned           ]
+ *
+ *   Each section owns its own vertical rhythm. A top border on
+ *   non-first sections separates them visually -- consistent with
+ *   how the quotation detail page separates item groups.
+ *
+ * ---------------------------------------------------------------------
+ * AVATAR SECTION -- AFTER THE PICKER RE-WIRE
+ * ---------------------------------------------------------------------
+ *
+ *   The profile-photo section is the first section. It contains:
+ *
+ *     [ avatar ]  [ Choose photo / Change photo ]  [ Remove ]
+ *
+ *   `.avatarRow` is a horizontal flex: the 80px `UserAvatar` on the
+ *   left, the button column on the right. The avatar itself is
+ *   rendered by the shared `UserAvatar` component with `size="lg"`
+ *   (80x80); its own `.module.css` handles the shape, the fallback
+ *   color, and the initials typography.
+ *
+ *   `.btnAvatarUpload` is the primary action (blue outline); it
+ *   flips its label between "Choose photo" and "Change photo"
+ *   depending on whether an avatar already exists -- both share the
+ *   same class, only the text differs.
+ *
+ *   `.btnAvatarRemove` is a secondary action (muted text button,
+ *   right of the choose button). Rendered only when an avatar
+ *   exists. Its hover uses the error palette (subtle red) to signal
+ *   destruction without the weight of a filled red button.
+ *
+ *   `.avatarStatus` and `.avatarErrorMsg` are status lines rendered
+ *   BELOW the row: saving feedback and last-error text. They use
+ *   `aria-live="polite"` and `role="alert"` respectively in the TSX.
+ *
+ *   ONE CLASS WAS REMOVED in this revision:
+ *
+ *     .avatarInput   -- the visually hidden <input type="file">.
+ *
+ *   The inline file input used to live in the TSX; it moved into the
+ *   shared `<MediaPicker>` component during the Slice C re-wire. The
+ *   three-step upload flow (signature -> Cloudinary -> updateAvatar)
+ *   is now the picker's concern; this component only renders the
+ *   current avatar preview and the buttons that open the picker or
+ *   clear the avatar.
+ *
+ *   If you grep for `.avatarInput` anywhere in the repo and find a
+ *   reference, the reference is stale.
+ *
+ * ---------------------------------------------------------------------
+ * TOKENS -- WITH FALLBACKS
+ * ---------------------------------------------------------------------
+ *
+ *   Same palette as the rest of the Web app:
+ *
+ *      #0058f9  -- primary blue (focus ring, checked accent)
+ *      #0046c7  -- primary blue hover
+ *      #eff6ff  -- very light blue (checked background, focus ring)
+ *      #0f172a  -- near-black text
+ *      #4b5563  -- muted body text
+ *      #6b7280  -- lighter muted
+ *      #9ca3af  -- placeholder grey
+ *      #d1d5db  -- border grey
+ *      #e5e7eb  -- lighter border grey
+ *      #f3f4f6  -- surface grey
+ *      #f9fafb  -- lighter surface
+ *      #ffffff  -- card white
+ *      #b91c1c  -- error text
+ *      -- semantic: success #047857/#ecfdf5/#a7f3d0
+ *                   error   #b91c1c/#fef2f2/#fecaca
+ *
+ * ---------------------------------------------------------------------
+ * CONTROLS -- FULL WIDTH, MAX-WIDTH CAPS
+ * ---------------------------------------------------------------------
+ *
+ *   Inputs and the select span the form's width but are capped at
+ *   480px so they do not stretch into an unreadable single-line
+ *   field on wide screens. The service grid is intentionally
+ *   wider -- multi-column layout reads better for a list of tiles.
+ *
+ * ---------------------------------------------------------------------
+ * EXPLICIT BORDER ON EVERY BUTTON
+ * ---------------------------------------------------------------------
+ *
+ *   `.btnCancel`, `.btnSave`, `.btnAvatarUpload`, and
+ *   `.btnAvatarRemove` render as `<button>` elements. Borders
+ *   declared explicitly (handoff Lesson #154) so no UA ring leaks
+ *   through the reset.
+ */
+
+/* ---------------------------------------------------------------------
+ * Form shell
+ * --------------------------------------------------------------------- */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0 0 48px;
+  padding: 32px;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+}
+
+@media (max-width: 640px) {
+  .form {
+    padding: 20px;
+    border-radius: 10px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Section -- label + help + control group
+ *
+ * The first section has no top border; every subsequent section
+ * gets a hairline separator and consistent vertical rhythm.
+ * --------------------------------------------------------------------- */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 24px 0;
+  border-top: 1px solid #f3f4f6;
+}
+
+.section:first-of-type {
+  padding-top: 0;
+  border-top: none;
+}
+
+.section:last-of-type {
+  padding-bottom: 0;
+}
+
+/* ---------------------------------------------------------------------
+ * Labels and help text
+ * --------------------------------------------------------------------- */
+
+.label {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #0f172a;
+}
+
+.help {
+  margin: 0 0 8px;
+  max-width: 640px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #6b7280;
+}
+
+/* ---------------------------------------------------------------------
+ * Avatar section -- profile photo row
+ *
+ * Layout: [ avatar ]  [ Choose/Change ][ Remove ]  (flex row, wrap)
+ *
+ * The avatar is 80x80 (rendered by UserAvatar size="lg"). The action
+ * column is a vertical stack on narrow screens, horizontal on wide
+ * ones -- `flex-wrap: wrap` handles both without a media query.
+ * --------------------------------------------------------------------- */
+
+.avatarRow {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.avatarActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/*
+ * Shared button base for the two avatar controls. Explicit border
+ * required on every <button> (handoff Lesson #154).
+ */
+.btnAvatarUpload,
+.btnAvatarRemove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 20px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease,
+    opacity 120ms ease;
+}
+
+/* Primary action: outline-blue, matching the review form's trigger
+   button language. */
+.btnAvatarUpload {
+  color: #0058f9;
+  background-color: #ffffff;
+  border: 1px solid #0058f9;
+}
+
+.btnAvatarUpload:hover:not(:disabled) {
+  color: #0046c7;
+  background-color: #eff6ff;
+  border-color: #0046c7;
+}
+
+.btnAvatarUpload:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.btnAvatarUpload:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Destructive action: muted text button whose hover uses the error
+   palette. No filled red -- the action is reversible (the user can
+   pick another photo), so a loud button would overstate the risk. */
+.btnAvatarRemove {
+  color: #6b7280;
+  background-color: transparent;
+  border: 1px solid #e5e7eb;
+}
+
+.btnAvatarRemove:hover:not(:disabled) {
+  color: #b91c1c;
+  background-color: #fef2f2;
+  border-color: #fecaca;
+}
+
+.btnAvatarRemove:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.btnAvatarRemove:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Status line: "Saving photo..." and similar. Neutral weight so
+   it reads as feedback, not as a warning. */
+.avatarStatus {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+/* Error line: save or server failure. Same palette as the form's
+   top-level error banner, but inline (this is a per-section failure,
+   not a whole-form one). */
+.avatarErrorMsg {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #b91c1c;
+  font-weight: 500;
+}
+
+@media (max-width: 640px) {
+  .avatarRow {
+    gap: 14px;
+  }
+
+  .avatarActions {
+    gap: 8px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * City select
+ * --------------------------------------------------------------------- */
+
+.select {
+  width: 100%;
+  max-width: 480px;
+  padding: 10px 12px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #0f172a;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.select:hover:not(:disabled) {
+  border-color: #9ca3af;
+}
+
+.select:focus-visible {
+  outline: none;
+  border-color: #0058f9;
+  box-shadow: 0 0 0 3px rgba(0, 88, 249, 0.15);
+}
+
+.select:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ---------------------------------------------------------------------
+ * Services -- grid of checkbox tiles
+ * --------------------------------------------------------------------- */
+
+.serviceGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 4px;
+}
+
+@media (max-width: 640px) {
+  .serviceGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.serviceItem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  font-size: 14px;
+  line-height: 1.3;
+  color: #0f172a;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.serviceItem:hover {
+  border-color: #9ca3af;
+}
+
+.serviceItem:focus-within {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.serviceItemChecked {
+  background-color: #eff6ff;
+  border-color: #0058f9;
+}
+
+.serviceItemChecked:hover {
+  border-color: #0046c7;
+}
+
+.serviceCheckbox {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  accent-color: #0058f9;
+  cursor: pointer;
+}
+
+.serviceCheckbox:disabled {
+  cursor: not-allowed;
+}
+
+.serviceText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.serviceName {
+  font-weight: 600;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.serviceCategory {
+  font-size: 12px;
+  font-weight: 500;
+  color: #6b7280;
+}
+
+/* ---------------------------------------------------------------------
+ * Loading / empty state -- services
+ * --------------------------------------------------------------------- */
+
+.loadingBox,
+.emptyBox {
+  padding: 20px 24px;
+  font-size: 14px;
+  line-height: 1.5;
+  border-radius: 8px;
+}
+
+.loadingBox {
+  color: #4b5563;
+  background-color: #f9fafb;
+  border: 1px solid #e5e7eb;
+}
+
+.emptyBox {
+  color: #6b7280;
+  background-color: #f9fafb;
+  border: 1px dashed #d1d5db;
+  text-align: center;
+}
+
+/* ---------------------------------------------------------------------
+ * Radius input
+ * --------------------------------------------------------------------- */
+
+.input {
+  width: 100%;
+  max-width: 480px;
+  padding: 10px 12px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #0f172a;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.input::placeholder {
+  color: #9ca3af;
+  font-weight: 400;
+}
+
+.input:hover:not(:disabled) {
+  border-color: #9ca3af;
+}
+
+.input:focus-visible {
+  outline: none;
+  border-color: #0058f9;
+  box-shadow: 0 0 0 3px rgba(0, 88, 249, 0.15);
+}
+
+.input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ---------------------------------------------------------------------
+ * Status radio row
+ * --------------------------------------------------------------------- */
+
+.radioRow {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.radioItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #0f172a;
+  cursor: pointer;
+}
+
+.radioItem input[type='radio'] {
+  width: 16px;
+  height: 16px;
+  accent-color: #0058f9;
+  cursor: pointer;
+}
+
+.radioItem input[type='radio']:disabled {
+  cursor: not-allowed;
+}
+
+/* ---------------------------------------------------------------------
+ * Message banners
+ * --------------------------------------------------------------------- */
+
+.errorBanner,
+.successBanner {
+  margin-top: 16px;
+  padding: 12px 16px;
+  font-size: 14px;
+  line-height: 1.5;
+  border-radius: 8px;
+}
+
+.errorBanner {
+  color: #b91c1c;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+}
+
+.successBanner {
+  color: #047857;
+  background-color: #ecfdf5;
+  border: 1px solid #a7f3d0;
+}
+
+/* ---------------------------------------------------------------------
+ * Actions -- Cancel + Save
+ * --------------------------------------------------------------------- */
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 28px;
+  padding-top: 24px;
+  border-top: 1px solid #f3f4f6;
+}
+
+@media (max-width: 640px) {
+  .actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+}
+
+.btnCancel,
+.btnSave {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 140px;
+  padding: 11px 24px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease,
+    opacity 120ms ease;
+}
+
+.btnCancel {
+  color: #4b5563;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+}
+
+.btnCancel:hover:not(:disabled) {
+  background-color: #f9fafb;
+  border-color: #9ca3af;
+}
+
+.btnSave {
+  color: #ffffff;
+  background-color: #0058f9;
+  border: 1px solid #0058f9;
+}
+
+.btnSave:hover:not(:disabled) {
+  background-color: #0046c7;
+  border-color: #0046c7;
+}
+
+.btnCancel:focus-visible,
+.btnSave:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.btnCancel:disabled,
+.btnSave:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+  .btnCancel,
+  .btnSave {
+    width: 100%;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Accessibility -- reduced motion
+ * --------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .select,
+  .serviceItem,
+  .input,
+  .btnAvatarUpload,
+  .btnAvatarRemove,
+  .btnCancel,
+  .btnSave {
+    transition: none;
+  }
+}

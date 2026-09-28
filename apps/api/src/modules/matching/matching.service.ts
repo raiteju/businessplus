@@ -1,13 +1,13 @@
 /**
- * @businessplus/api — matching service
+ * @businessplus/api - matching service
  *
  * The 3-Match algorithm: given a quote request, discover eligible
  * providers per item, score them, and persist a ranked top-3 as
  * `LeadAssignment` rows. Runs in the worker (Phase 7 File 7), not on
- * Vercel — a matching run can take longer than the 10s function cap,
+ * Vercel - a matching run can take longer than the 10s function cap,
  * and the worker has no such constraint.
  *
- * ARCHITECTURE — PURE CORE, DI SHELL
+ * ARCHITECTURE - PURE CORE, DI SHELL
  *
  *   Every scoring component is a pure function (no I/O, no clock, no
  *   logger). The orchestration functions take a `MatchingDeps` object
@@ -26,11 +26,11 @@
  *   Components are normalized to [0, 1] before weighting, so the
  *   weights represent relative importance (see matching-weights.ts).
  *   The score can go slightly negative when activePenalty dominates
- *   — that is intended: a heavily-loaded, far, low-rated provider
+ *   - that is intended: a heavily-loaded, far, low-rated provider
  *   should rank below an idle, near, well-rated one even if the
  *   comparison is marginal.
  *
- * CANDIDATE ELIGIBILITY — TWO FILTERS, TWO LAYERS
+ * CANDIDATE ELIGIBILITY - TWO FILTERS, TWO LAYERS
  *
  *   1. Hard filters in the repository query:
  *        - ProviderProfile.status === 'active'
@@ -39,11 +39,11 @@
  *        - distance to job <= cityRadiusMeters
  *
  *   2. Soft filters in this service (post-discovery):
- *        - rating < MINIMUM_ACCEPTABLE_RATING AND ratingCount > 0 → exclude
+ *        - rating < MINIMUM_ACCEPTABLE_RATING AND ratingCount > 0 -> exclude
  *        - provider already has a non-terminal assignment on this item
- *          → exclude (rerun idempotency)
+ *          -> exclude (rerun idempotency)
  *
- * TOP-N SELECTION — DETERMINISTIC TIE-BREAKING
+ * TOP-N SELECTION - DETERMINISTIC TIE-BREAKING
  *
  *   Sort by score desc, then distance asc, then providerId asc.
  *   The third tie-breaker guarantees a total order for any input set,
@@ -52,7 +52,7 @@
  *   comparison so floating-point noise doesn't defeat the distance
  *   tie-break.
  *
- * STATE MACHINE — TRANSITIONS IN ONE PLACE
+ * STATE MACHINE - TRANSITIONS IN ONE PLACE
  *
  *   `VALID_TRANSITIONS` is the exhaustive table of legal moves for
  *   `LeadState`. Every state transition (viewed, quoted, won, ...)
@@ -66,7 +66,7 @@
  *     5. Updates the assignment atomically.
  *     6. Appends a `LeadEvent` audit row.
  *
- *   The audit write is not transactional with the update — see the
+ *   The audit write is not transactional with the update - see the
  *   "event-write discipline" note in `applyStateTransition`. The
  *   failure mode (assignment moved, no event) is recoverable via
  *   reconciliation; the opposite (event with no update) is not, so
@@ -96,22 +96,22 @@
  *
  *   SCOPE: the convention only applies to transitions whose metadata
  *   carries a `quotationId` field. Other metadata keys (`reason`,
- *   `note`, etc.) remain pure audit data — they go to the LeadEvent
+ *   `note`, etc.) remain pure audit data - they go to the LeadEvent
  *   only, never to the assignment document.
  *
- * INJECTED DEPENDENCIES — WHY `now()`
+ * INJECTED DEPENDENCIES - WHY `now()`
  *
  *   Freshness scoring compares `lastLeadAt` against the wall clock.
  *   Passing `now()` through `MatchingDeps` lets tests pin time to a
  *   fixed instant and assert exact scores without flakiness. The
  *   default is `() => new Date()`.
  *
- * QUOTE REQUEST MODEL — DIRECT IMPORT, FLAGGED
+ * QUOTE REQUEST MODEL - DIRECT IMPORT, FLAGGED
  *
  *   This file imports `QuoteRequest` directly rather than going through
  *   `quote-request.repository.ts`. That repository currently exposes
  *   owner-scoped reads (findByIdForCustomer) but not a generic
- *   `findById(id)` — the matching engine runs as the system, not on
+ *   `findById(id)` - the matching engine runs as the system, not on
  *   behalf of a customer. Adding `findById(id)` to the quote-request
  *   repository is a Phase 7 candidate refactor; until then, this
  *   direct read is a documented exception.
@@ -120,11 +120,11 @@
  *
  *   The service now has TWO responsibilities:
  *
- *     1. MATCHING ENGINE (internal) — triggered by the worker.
+ *     1. MATCHING ENGINE (internal) - triggered by the worker.
  *        `runMatchingForQuoteRequest`, `runMatchingForItem`,
  *        `applyStateTransition`.
  *
- *     2. PROVIDER LEAD SURFACE (external) — triggered by HTTP handlers.
+ *     2. PROVIDER LEAD SURFACE (external) - triggered by HTTP handlers.
  *        `listProviderLeads`, `getProviderLeadDetail`,
  *        `declineLeadAsProvider`.
  *
@@ -132,27 +132,27 @@
  *   appears (notifications, analytics, admin tooling), split into
  *   `matching-engine.service.ts` + `provider-leads.service.ts`.
  *
- * TIER MASKING — PHASE 8.2 APPROXIMATION
+ * TIER MASKING - PHASE 8.2 APPROXIMATION
  *
  *   The wire contract (`ProviderLeadView` in `matching.ts`) describes
  *   tier-based masking:
  *
- *     full     → all fields visible
- *     limited  → address street-level data nulled, formData visible
- *     inactive → street-level nulled, formData empty, note hidden
+ *     full     -> all fields visible
+ *     limited  -> address street-level data nulled, formData visible
+ *     inactive -> street-level nulled, formData empty, note hidden
  *
  *   Phase 8.2 reads `tier` directly from `ProviderProfile.tier` (a
  *   cached field). Phase 8.4 introduces a real entitlement service that
  *   composes subscription + quota + platform-mode into a single
  *   `Entitlement` object; the masking function will read from that
- *   instead. The masking *shape* — what each tier hides — is already
+ *   instead. The masking *shape* - what each tier hides - is already
  *   final.
  *
- * LOGGING — INJECTED INTERFACE, NOT PINO
+ * LOGGING - INJECTED INTERFACE, NOT PINO
  *
  *   `MatchingLogger` matches pino's call signature so the worker can
  *   pass its own logger without this file importing pino. Provider-
- *   facing HTTP operations use a console-backed fallback — acceptable
+ *   facing HTTP operations use a console-backed fallback - acceptable
  *   for Phase 8.2, since `pino-http` already logs the request lifecycle
  *   at the middleware layer.
  *
@@ -161,7 +161,7 @@
  *   Immediately after `insertAssignments` succeeds for an item, this
  *   service enqueues one `notifications.send_lead_assigned` job per
  *   new assignment via the shared `bullmq-producer.enqueue` API. The
- *   enqueue is NON-FATAL — the assignment already exists on disk, and
+ *   enqueue is NON-FATAL - the assignment already exists on disk, and
  *   the `maintenance.expire_leads` sweep (Phase 12) cleans up any
  *   lead that was never successfully notified. Same posture as the
  *   matching-enqueue in `quote-request.service.ts` Step 9.
@@ -223,9 +223,9 @@ import type {
   QuoteRequestSchema,
 } from '../../shared/models/QuoteRequest.model';
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Constants
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * How many providers to shortlist per item. The 3-Match algorithm's
@@ -240,7 +240,7 @@ const MATCH_TARGET_SIZE = 3;
  * and cannot transition further. Declared locally because the
  * `@businessplus/shared-types` package does not yet export
  * `TerminalLeadState`; the two-model duplication of this list
- * (`LeadAssignment.model.ts`, `LeadEvent.model.ts`) is intentional —
+ * (`LeadAssignment.model.ts`, `LeadEvent.model.ts`) is intentional -
  * see the file headers there.
  */
 const TERMINAL_LEAD_STATES: readonly LeadState[] = [
@@ -253,7 +253,7 @@ const TERMINAL_LEAD_STATES: readonly LeadState[] = [
 /**
  * The exhaustive transition table for `LeadState`. Every legal move
  * from every state is listed here. Terminal states map to the empty
- * array — the absence of an entry is a bug, not a policy choice.
+ * array - the absence of an entry is a bug, not a policy choice.
  *
  * `satisfies Record<LeadState, readonly LeadState[]>` makes the table
  * compiler-checked: adding a member to `LeadState` without adding its
@@ -263,7 +263,7 @@ const TERMINAL_LEAD_STATES: readonly LeadState[] = [
  * want it, but note that indexing by a union-typed `LeadState` yields
  * a union of tuples whose `.includes()` collapses to `never`. Consumers
  * widen the lookup result to `readonly LeadState[]` before calling
- * `.includes()` — see `applyStateTransition` for the pattern.
+ * `.includes()` - see `applyStateTransition` for the pattern.
  */
 const VALID_TRANSITIONS = {
   assigned: ['notified', 'expired', 'declined'],
@@ -288,9 +288,9 @@ const SCORE_EPSILON = 1e-9;
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Injected dependencies
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Minimal logging interface. Matches pino's `(obj, msg)` call
@@ -305,7 +305,7 @@ export interface MatchingLogger {
 
 /**
  * Everything the matching service needs from the outside world. Kept
- * deliberately small — if a new dependency creeps in (a cache, an
+ * deliberately small - if a new dependency creeps in (a cache, an
  * HTTP client), that's a signal the service is doing too much.
  */
 export interface MatchingDeps {
@@ -317,11 +317,11 @@ export interface MatchingDeps {
 /**
  * Fallback deps for provider-facing HTTP operations.
  *
- * The HTTP path does not naturally have a `MatchingDeps` object — the
+ * The HTTP path does not naturally have a `MatchingDeps` object - the
  * request handler receives `req` and `res`, not a scoring context. For
  * read operations (list, detail) no scoring happens, so a fallback is
  * sufficient. For the `decline` transition, `applyStateTransition` uses
- * the logger to record the transition — the console-backed adapter
+ * the logger to record the transition - the console-backed adapter
  * below emits that line in a both `console.warn`-safe and grep-friendly
  * format. `pino-http` independently logs the full request lifecycle.
  *
@@ -338,14 +338,14 @@ const FALLBACK_DEPS: MatchingDeps = {
   now: () => new Date(),
 };
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Pure scoring components
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Linear falloff from 1.0 at the job's location to 0.0 at the
  * city-radius boundary. Candidates beyond the boundary never reach
- * this function — the repository's `maxDistance` filters them out.
+ * this function - the repository's `maxDistance` filters them out.
  *
  * Linear (not exponential) because proximity is a blunt signal at
  * our scale; a provider 500m away is not meaningfully better than
@@ -367,7 +367,7 @@ export function computeProximityScore(
 
 /**
  * Rating component. An unrated provider (ratingCount === 0) is
- * treated as neutral (0.5) — they get a shot, but do not outrank a
+ * treated as neutral (0.5) - they get a shot, but do not outrank a
  * proven 4.8. A rated provider below `MINIMUM_ACCEPTABLE_RATING` is
  * scored at 0 (and excluded upstream by `isEligible`). A rated
  * provider at or above the floor scales linearly to 1.0 at a perfect
@@ -394,7 +394,7 @@ export function computeRatingScore(
 /**
  * Experience component. Logarithmic so that a 500-job veteran is
  * meaningfully ahead of a 50-job newcomer, but not overwhelmingly so.
- * Providers below `NEW_PROVIDER_JOB_THRESHOLD` are halved — a small
+ * Providers below `NEW_PROVIDER_JOB_THRESHOLD` are halved - a small
  * penalty that says "unproven" without excluding them.
  */
 export function computeExperienceScore(completedJobs: number): number {
@@ -412,7 +412,7 @@ export function computeExperienceScore(completedJobs: number): number {
 
 /**
  * Freshness component. A provider who has never received a lead
- * scores 0 — we have no signal that they are currently active. A
+ * scores 0 - we have no signal that they are currently active. A
  * provider who received a lead yesterday scores near 1. A provider
  * whose last lead was `FRESHNESS_WINDOW_DAYS` ago (or older) scores 0.
  */
@@ -450,7 +450,7 @@ export function computeActivePenalty(activeLeadCount: number): number {
 }
 
 /**
- * Context passed to `scoreCandidate` — bundles the wall clock, the
+ * Context passed to `scoreCandidate` - bundles the wall clock, the
  * weights, and the reference distance used by the proximity component.
  * Kept as a single object so adding a sixth component later does not
  * change the function signature.
@@ -462,7 +462,7 @@ export interface ScoringContext {
 }
 
 /**
- * Final weighted score for one candidate. Pure — no I/O, no clock,
+ * Final weighted score for one candidate. Pure - no I/O, no clock,
  * no logger. The `activeLeadCount` is passed in (the caller batched
  * the count queries) rather than fetched here so this remains a
  * unit-testable function of its inputs.
@@ -494,7 +494,7 @@ export function scoreCandidate(
  * A candidate is eligible for shortlisting if they have no reviews
  * (unrated, trusted) or their rating is at/above the minimum
  * acceptable floor. Providers below the floor with at least one
- * review are excluded entirely — see matching-weights.ts for the
+ * review are excluded entirely - see matching-weights.ts for the
  * rationale ("prevents 1-star averages from being matched at all").
  */
 export function isEligible(candidate: CandidateProvider): boolean {
@@ -504,9 +504,9 @@ export function isEligible(candidate: CandidateProvider): boolean {
   return candidate.rating >= MINIMUM_ACCEPTABLE_RATING;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // State transitions
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * The actor performing a state transition. `id` is null when the
@@ -519,7 +519,7 @@ export interface StateTransitionActor {
 }
 
 /**
- * Return true if the given state is terminal — no further transitions
+ * Return true if the given state is terminal - no further transitions
  * allowed. Uses a linear scan of `TERMINAL_LEAD_STATES`; the list has
  * four entries, so a `Set` is overkill.
  */
@@ -532,7 +532,7 @@ function isTerminalState(state: LeadState): boolean {
  * corresponding `LeadEvent`. Returns the updated assignment, or
  * `null` if the ID did not resolve.
  *
- * Throws on an illegal transition — that is a programming error
+ * Throws on an illegal transition - that is a programming error
  * (e.g. trying to transition a `won` lead), not a runtime data
  * condition. Callers who want to defensively skip should check
  * `currentState` themselves via `findAssignmentById`.
@@ -541,7 +541,7 @@ function isTerminalState(state: LeadState): boolean {
  *   When `metadata.quotationId` is a valid ObjectId string, it is
  *   written to `LeadAssignment.quotationId` in the same atomic update
  *   as `state`. This is the ONLY metadata key with structural meaning
- *   — every other key (`reason`, `note`, ...) is audit-only and goes
+ *   - every other key (`reason`, `note`, ...) is audit-only and goes
  *   to the `LeadEvent` document but not to the assignment. See the
  *   file header ("QUOTATION ID PLUMBING").
  *
@@ -553,7 +553,7 @@ function isTerminalState(state: LeadState): boolean {
  * EVENT-WRITE DISCIPLINE:
  *   The assignment update runs first; the event write runs second.
  *   If the event write fails, the assignment has moved but the audit
- *   trail has a gap — recoverable by a future reconciliation pass.
+ *   trail has a gap - recoverable by a future reconciliation pass.
  *   The reverse order (event first, update fails) would leave an
  *   event describing a transition that never happened, which is
  *   worse: it makes the audit trail lie. Fail in the recoverable
@@ -590,14 +590,14 @@ export async function applyStateTransition(
 
   const nowDate = deps.now();
 
-  // ── Optional: quotationId stamp ──
+  // -- Optional: quotationId stamp --
   //
   // Recognized ONLY when the caller supplied a valid ObjectId string
   // under `metadata.quotationId`. Guards against three cases:
   //   1. Caller did not supply the key (most transitions).
   //   2. Caller supplied a non-string value (malformed).
   //   3. Caller supplied a string that is not a valid ObjectId.
-  // In all three cases, the field is simply not written — the patch
+  // In all three cases, the field is simply not written - the patch
   // stays byte-identical to the pre-Phase-9 shape. See the JSDoc
   // above and the file header.
   const rawQuotationId = metadata.quotationId;
@@ -650,22 +650,22 @@ export async function applyStateTransition(
   return updated;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Notification enqueue (Phase 12)
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Enqueue one `notifications.send_lead_assigned` job per freshly
  * inserted assignment.
  *
- * NON-FATAL — see the file header ("NOTIFICATION ENQUEUE (Phase 12)").
+ * NON-FATAL - see the file header ("NOTIFICATION ENQUEUE (Phase 12)").
  * Each enqueue is independently try/caught: a Redis failure on one
  * assignment must not skip the notifications for the others. The
  * assignment document is the source of truth; a missed notification
  * is recoverable via the maintenance sweep that eventually expires
  * un-acted leads.
  *
- * The `idempotencyKey` is `notify-lead-<assignmentObjectId>` — no
+ * The `idempotencyKey` is `notify-lead-<assignmentObjectId>` - no
  * colon (BullMQ delimiter), derived from a stable business identifier,
  * so a retried enqueue is a no-op while the job is still pending.
  */
@@ -701,13 +701,13 @@ async function enqueueLeadAssignedNotifications(
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Orchestration — matching engine entry points
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
+// Orchestration - matching engine entry points
+// -----------------------------------------------------------------------------
 
 /**
  * Input to `runMatchingForQuoteRequest`. `cityRadiusMeters` comes from
- * the caller because this service does not read the `City` model —
+ * the caller because this service does not read the `City` model -
  * the worker loads the city once and passes the radius in, keeping
  * matching's read surface minimal.
  */
@@ -748,11 +748,11 @@ export interface RunMatchingResult {
  * sequentially. Sequential (not parallel) deliberately: a single
  * worker process handles one job at a time, and parallel item
  * matching would multiply the DB load without a wall-clock benefit
- * — the items are small, and the bottleneck is provider-profile
+ * - the items are small, and the bottleneck is provider-profile
  * candidate discovery, not CPU.
  *
  * Returns a summary even when the quote request has already been
- * matched or partially matched — every item is attempted, and the
+ * matched or partially matched - every item is attempted, and the
  * per-item repository-level idempotency (excluding non-terminal
  * existing assignments) makes reruns safe.
  */
@@ -831,7 +831,7 @@ export async function runMatchingForQuoteRequest(
  * candidate set, so the second run only considers new providers.
  *
  * Phase 12 adds the notification enqueue hook immediately after a
- * successful `insertAssignments` — see
+ * successful `insertAssignments` - see
  * `enqueueLeadAssignedNotifications`.
  */
 export async function runMatchingForItem(
@@ -845,7 +845,7 @@ export async function runMatchingForItem(
 
   // Exclude providers who already hold a non-terminal assignment on
   // this item. Terminal assignments (expired/lost/declined) do not
-  // disqualify — a provider who declined yesterday could be a better
+  // disqualify - a provider who declined yesterday could be a better
   // match today if supply improved.
   const existing = await findAssignmentsByItem(quoteRequest._id, itemIdObj);
   const excludeProviderIds = existing
@@ -917,7 +917,7 @@ export async function runMatchingForItem(
       ? await insertAssignments(insertPayloads)
       : [];
 
-  // ── Phase 12 — enqueue notification jobs ──
+  // -- Phase 12 - enqueue notification jobs --
   //
   // Runs AFTER the assignments have been persisted. Non-fatal by
   // design: the row exists; a missed notification is recovered by
@@ -967,7 +967,7 @@ export async function runMatchingForItem(
   };
 }
 
-// ═════════════════════════════════════════════════════════════════════════════
+// =============================================================================
 // PROVIDER-FACING LEAD OPERATIONS (Phase 8.2)
 //
 // Read + decline surface that pairs with the matching engine above.
@@ -985,13 +985,13 @@ export async function runMatchingForItem(
 //
 //   Every function verifies that the caller's userId matches the
 //   assignment's `providerId`. A foreign assignment yields 404 (not
-//   403) — same discipline as customer-scoped reads; we do not leak
+//   403) - same discipline as customer-scoped reads; we do not leak
 //   the existence of other providers' leads.
-// ═════════════════════════════════════════════════════════════════════════════
+// =============================================================================
 
 /**
  * Input to `listProviderLeads`. Pagination is normalized by the
- * controller before reaching this layer — this function does not
+ * controller before reaching this layer - this function does not
  * apply defaults.
  */
 export interface ListProviderLeadsInput {
@@ -1014,7 +1014,7 @@ export interface ListProviderLeadsInput {
  * contract and switch this endpoint to it.
  *
  * Assignments whose parent QuoteRequest is missing (data integrity
- * issue — should never happen since QRs are immutable once created)
+ * issue - should never happen since QRs are immutable once created)
  * are silently skipped. Logging a warning per row on a list endpoint
  * would be noisy; if the situation becomes common, a reconciliation
  * job should surface it, not the read path.
@@ -1059,7 +1059,7 @@ export async function listProviderLeads(
     },
   );
 
-  // Deduplicate QuoteRequest IDs — a single QR can produce multiple
+  // Deduplicate QuoteRequest IDs - a single QR can produce multiple
   // assignments (one per item), and we should not re-read it.
   const qrIds = Array.from(
     new Set(result.items.map((a) => a.quoteRequestId.toString())),
@@ -1096,7 +1096,7 @@ export async function listProviderLeads(
  * Fetch a single lead in masked detail form.
  *
  * Ownership is enforced by comparing the authenticated userId against
- * the assignment's `providerId`. A foreign assignment yields 404 — we
+ * the assignment's `providerId`. A foreign assignment yields 404 - we
  * do not distinguish "does not exist" from "belongs to another
  * provider", matching the ownership-scoping discipline used everywhere
  * else in the codebase.
@@ -1143,14 +1143,14 @@ export async function getProviderLeadDetail(
 /**
  * Decline a lead. Transitions the assignment to `'declined'` and
  * appends a `LeadEvent`. The `reason` is optional and stored on the
- * event's `metadata` for audit purposes — it is not shown to the
+ * event's `metadata` for audit purposes - it is not shown to the
  * customer.
  *
  * Idempotency: a second decline on an already-declined lead is a
  * no-op that returns the current view. This makes the endpoint safe
  * to retry (a flaky client should not see a 500 for a double-tap).
  *
- * Terminal states other than `'declined'` produce a 422 — a lead in
+ * Terminal states other than `'declined'` produce a 422 - a lead in
  * `won` / `lost` / `expired` cannot be declined; the state machine
  * forbids it. The check runs before `applyStateTransition` so the
  * service throws `ApiError` (client-friendly) rather than the raw
@@ -1203,7 +1203,7 @@ export async function declineLeadAsProvider(
 
   if (updated === null) {
     // Transition helper could not find the assignment. Race with a
-    // concurrent delete — extremely unlikely given assignments are
+    // concurrent delete - extremely unlikely given assignments are
     // immutable once created, but defensively 404.
     throw ApiError.notFound('Lead not found', { code: 'LEAD_NOT_FOUND' });
   }
@@ -1213,14 +1213,14 @@ export async function declineLeadAsProvider(
   return getProviderLeadDetail(assignmentId, userId);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Provider-lead helpers (private)
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Load a set of QuoteRequests keyed by their string ID.
  *
- * Batched read — a single `find({ _id: { $in: ids } })` for the whole
+ * Batched read - a single `find({ _id: { $in: ids } })` for the whole
  * set. Called by `listProviderLeads` after deduplicating the parent
  * IDs across the page. A QR missing from the returned map means the
  * document was deleted or its ObjectId was malformed; the caller
@@ -1248,15 +1248,23 @@ async function loadQuoteRequestMap(
  *
  * Returns `null` when the assignment's `itemId` does not resolve to an
  * item on the QR. That is a data-integrity anomaly (items are
- * immutable on a persisted QR) — the caller decides whether to 404 or
+ * immutable on a persisted QR) - the caller decides whether to 404 or
  * skip. Returning `null` (rather than throwing) keeps the batch map
  * path simple and makes the detail path's 404 explicit.
  *
- * MASKING DETAILS — see the file header for the tier philosophy.
+ * MASKING DETAILS - see the file header for the tier philosophy.
  * `full` sees everything; `limited` and `inactive` see a masked
  * address and no note; `inactive` additionally sees empty `formData`.
  * `canRespond` is computed from the state plus tier; a real entitlement
  * check (quota, platform mode) lands in Phase 8.4.
+ *
+ * QUOTEREQUESTID IS REQUIRED FOR QUOTATION SUBMISSION
+ *   The wire view exposes `quoteRequestId` so the Web client can
+ *   construct a valid `CreateQuotationInput` on the lead detail page.
+ *   Both `quoteRequestId` and `itemId` are required fields on that
+ *   input. Without this field, the provider cannot respond to a lead
+ *   through the UI. See `ProviderLeadView` in shared-types for the
+ *   full reasoning.
  */
 function toProviderLeadView(
   assignment: LeadAssignmentDocument,
@@ -1299,6 +1307,7 @@ function toProviderLeadView(
 
   return {
     leadAssignmentId: assignment._id.toString(),
+    quoteRequestId: assignment.quoteRequestId.toString(),
     refNumber: assignment.refNumber,
     itemId: item.id,
     serviceName: item.service.serviceName,
@@ -1319,11 +1328,11 @@ function toProviderLeadView(
  * Build the masked address view for a given tier.
  *
  * `full` sees the full street-level address. `limited` and `inactive`
- * see the city name and distance only — street, building, and apt are
+ * see the city name and distance only - street, building, and apt are
  * nulled. The `area` field is described in the contract as a
  * reverse-geocoded coarse indicator ("Dubai Marina"); reverse
  * geocoding is not implemented yet, so it is always null. Distance is
- * always visible — it is the sole location signal that all tiers
+ * always visible - it is the sole location signal that all tiers
  * share, by design (see the contract's JSDoc for
  * `ProviderLeadAddressView`).
  */

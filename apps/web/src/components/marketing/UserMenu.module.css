@@ -1,5 +1,5 @@
 /**
- * @businessplus/web — UserMenu styles
+ * @businessplus/web -- UserMenu styles
  *
  * The signed-in user's avatar trigger (rendered on the hero's blue
  * gradient) and its dropdown panel (white surface). Same conventions
@@ -10,45 +10,69 @@
  * TWO VISUAL CONTEXTS, ONE COMPONENT
  * ═════════════════════════════════════════════════════════════════════
  *
- *   The TRIGGER (.container + .trigger) lives inside the hero nav —
+ *   The TRIGGER (.container + .trigger) lives inside the hero nav --
  *   white-on-blue like the other nav links. Its hover state is a
  *   subtle white tint.
  *
  *   The MENU (.menu) is a floating white panel that appears below the
  *   trigger. It's the same "surface" visual language as the auth
- *   modal and city picker — same shadow, same border, same radius.
+ *   modal and city picker -- same shadow, same border, same radius.
  *   This gives the marketing site one coherent "floating panel"
  *   aesthetic.
  *
  * ═════════════════════════════════════════════════════════════════════
- * POSITIONING — RIGHT-ALIGNED, DROPS DOWN
+ * POSITIONING -- RIGHT-ALIGNED, DROPS DOWN
  * ═════════════════════════════════════════════════════════════════════
  *
  *   .container is `position: relative` so the menu can be
  *   `position: absolute` and anchor to its trigger.
  *
- *   The menu anchors at `right: 0; top: calc(100% + 8px)` — flush to
+ *   The menu anchors at `right: 0; top: calc(100% + 8px)` -- flush to
  *   the container's right edge with an 8px gap below. On a nav that
  *   sits near the viewport's right edge, this keeps the menu on-screen
  *   without any JS position math.
  *
- *   No automatic flip-up behavior — the trigger is near the top of the
+ *   No automatic flip-up behavior -- the trigger is near the top of the
  *   page and the menu is ~200px tall, so it never needs to flip.
  *   When a UI element needs flip logic, that's when a positioning
  *   library earns its keep. Not this component.
  *
  * ═════════════════════════════════════════════════════════════════════
- * AVATAR — IMAGE OR COLORED INITIAL
+ * AVATAR -- DELEGATED TO THE SHARED UserAvatar COMPONENT
  * ═════════════════════════════════════════════════════════════════════
  *
- *   Both .avatarImage and .avatarInitial render at 36px with a
- *   full-circle radius. The colored initial's background comes from
- *   an inline `style` on the element (see the component's
- *   `pickAvatarColor`), so only the shape and typography live here.
+ *   The trigger renders `components/shared/UserAvatar` with
+ *   `size="sm"` (32px). The shared component owns:
  *
- *   The trigger has a 2px transparent border that becomes white on
- *   hover/focus — gives the avatar a subtle ring without changing
- *   its size (border-box sizing).
+ *     - the image-or-initials branch
+ *     - the <img> fallback to initials on CDN error (onError)
+ *     - the initials-typography and fallback circle color
+ *     - the Cloudinary URL construction
+ *
+ *   TWO LOCAL CLASSES WERE REMOVED in this revision:
+ *
+ *     .avatarImage    -- styled the <img> when avatarUrl existed
+ *     .avatarInitial  -- styled the inline initials span
+ *
+ *   Before the shared-`UserAvatar` refactor, this module carried both
+ *   classes because the trigger rendered the avatar inline. Now that
+ *   the trigger delegates to `<UserAvatar size="sm">`, the shared
+ *   component's own module (`UserAvatar.module.css`) provides those
+ *   styles. Neither class is referenced anywhere in the TSX.
+ *
+ *   The trigger button here still owns the 40x40 hit target and the
+ *   2px transparent border that becomes white on hover/focus -- that
+ *   ring wraps the shared avatar without clipping it.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * TRIGGER BUTTON SHAPE
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   `.trigger` is 40x40 with `overflow: hidden`. The shared avatar
+ *   renders at 32x32 (its `sm` size) and is visually centered inside
+ *   that frame by the button's own `align-items` / `justify-content`.
+ *   The 4px gap on each side is the "ring" the transparent border
+ *   animates.
  */
 
 /* ═════════════════════════════════════════════════════════════════════
@@ -97,34 +121,13 @@
   cursor: not-allowed;
 }
 
-/* ── Avatar image (when avatarUrl exists) ── */
-
-.avatarImage {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: var(--bp-radius-full, 9999px);
-  object-fit: cover;
-}
-
-/* ── Avatar initial (when avatarUrl is null) ── */
-
-.avatarInitial {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  border-radius: var(--bp-radius-full, 9999px);
-  /* Background comes from an inline style — see the component's
-     `pickAvatarColor` helper. Only the shape and typography are
-     set here so the palette stays data-driven. */
-  color: var(--bp-color-text-inverse, #ffffff);
-  font-size: var(--bp-font-size-base, 16px);
-  font-weight: var(--bp-font-weight-bold, 700);
-  line-height: 1;
-  user-select: none;
-}
+/*
+ * .avatarImage and .avatarInitial used to live here. They styled the
+ * inline <img> / initials span the trigger rendered before the
+ * shared-`UserAvatar` refactor. Both are now dead -- the trigger
+ * delegates to `<UserAvatar size="sm">`, which carries its own
+ * styling in `UserAvatar.module.css`.
+ */
 
 /* ═════════════════════════════════════════════════════════════════════
    Menu — the dropdown panel
@@ -220,7 +223,7 @@
 }
 
 /* ═════════════════════════════════════════════════════════════════════
-   Nav items (currently empty — see getMenuItemsForRole)
+   Nav items — role-adaptive account-level links
    ═════════════════════════════════════════════════════════════════════ */
 
 .items {

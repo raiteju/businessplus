@@ -1,0 +1,282 @@
+/*
+ * apps/web/src/app/(marketing)/provider/quotations/[id]/page.module.css
+ *
+ * @businessplus/web - provider quotation detail styles
+ *
+ * Companion stylesheet for
+ * (marketing)/provider/quotations/[id]/page.tsx. Every class
+ * referenced there is defined here. A missing class resolves to
+ * `undefined` and the browser silently falls back to UA defaults
+ * (handoff Lesson #188) -- the failure mode is a visual regression,
+ * not a build error.
+ *
+ * ---------------------------------------------------------------------
+ * WHAT THIS MODULE OWNS
+ * ---------------------------------------------------------------------
+ *
+ *   - Page header (title + status pill + sent subtitle)
+ *   - Facts card (definition list: amount, duration, start, validity)
+ *   - Section blocks (message, inclusions, exclusions)
+ *   - Bullet lists
+ *   - Back link
+ *
+ * ---------------------------------------------------------------------
+ * PALETTE (same as the rest of the provider surface)
+ * ---------------------------------------------------------------------
+ *
+ *      #0058f9  -- primary blue
+ *      #0046c7  -- primary blue hover
+ *      #eff6ff  -- very light blue
+ *      #0f172a  -- near-black text
+ *      #4b5563  -- muted body text
+ *      #6b7280  -- lighter muted
+ *      #9ca3af  -- placeholder grey
+ *      #d1d5db  -- default border grey
+ *      #e5e7eb  -- lighter border grey
+ *      #f3f4f6  -- surface grey
+ *      #f9fafb  -- lighter surface (card bg)
+ *      #ffffff  -- card white
+ *
+ *   Status pill colours match components/provider/QuotationRow.module.css:
+ *      submitted   -- blue tint  (#eff6ff / #0058f9)
+ *      viewed      -- grey tint  (#f3f4f6 / #4b5563)
+ *      shortlisted -- amber tint (#fef3c7 / #92400e)
+ *      accepted    -- green tint (#dcfce7 / #166534)
+ *      closed      -- muted red (#fee2e2 / #991b1b) for rejected,
+ *                     expired, withdrawn
+ *
+ * ---------------------------------------------------------------------
+ * FACTS CARD -- RESPONSIVE DEFINITION LIST
+ * ---------------------------------------------------------------------
+ *
+ *   Four rows on desktop in a two-column grid, one column on mobile.
+ *   The <dl>/<dt>/<dd> semantics carry through both layouts; only
+ *   grid-template-columns changes at the breakpoint. This keeps the
+ *   accessibility tree stable across viewport widths.
+ */
+
+/* ---------------------------------------------------------------------
+ * Page header
+ * --------------------------------------------------------------------- */
+
+.header {
+  margin: 32px 0 24px;
+}
+
+.headerRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #0f172a;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.01em;
+}
+
+.subtitle {
+  margin: 6px 0 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #4b5563;
+}
+
+@media (max-width: 640px) {
+  .header {
+    margin: 24px 0 16px;
+  }
+
+  .title {
+    font-size: 20px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Status pill
+ * --------------------------------------------------------------------- */
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.statusSubmitted {
+  color: #0058f9;
+  background-color: #eff6ff;
+}
+
+.statusViewed {
+  color: #4b5563;
+  background-color: #f3f4f6;
+}
+
+.statusShortlisted {
+  color: #92400e;
+  background-color: #fef3c7;
+}
+
+.statusAccepted {
+  color: #166534;
+  background-color: #dcfce7;
+}
+
+.statusClosed {
+  color: #991b1b;
+  background-color: #fee2e2;
+}
+
+/* ---------------------------------------------------------------------
+ * Facts card
+ * --------------------------------------------------------------------- */
+
+.card {
+  padding: 20px 22px;
+  margin-bottom: 24px;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 32px;
+  margin: 0;
+}
+
+.fact {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.factLabel {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6b7280;
+}
+
+.factValue {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #0f172a;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 520px) {
+  .card {
+    padding: 18px 18px;
+  }
+
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Section blocks (message, inclusions, exclusions)
+ * --------------------------------------------------------------------- */
+
+.section {
+  margin-bottom: 24px;
+}
+
+.sectionTitle {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #0f172a;
+}
+
+.message {
+  margin: 0;
+  padding: 16px 18px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: #1f2937;
+  background-color: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ---------------------------------------------------------------------
+ * Bullet lists
+ * --------------------------------------------------------------------- */
+
+.bullets {
+  margin: 0;
+  padding: 0 0 0 20px;
+  list-style: disc;
+}
+
+.bulletItem {
+  margin: 0 0 6px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: #374151;
+  overflow-wrap: anywhere;
+}
+
+.bulletItem:last-child {
+  margin-bottom: 0;
+}
+
+/* ---------------------------------------------------------------------
+ * Back link
+ * --------------------------------------------------------------------- */
+
+.backWrap {
+  margin: 32px 0 24px;
+}
+
+.backLink {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0058f9;
+  text-decoration: none;
+  transition: text-decoration-color 120ms ease;
+}
+
+.backLink:hover {
+  text-decoration: underline;
+}
+
+.backLink:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* ---------------------------------------------------------------------
+ * Reduced motion
+ * --------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .backLink {
+    transition: none;
+  }
+}

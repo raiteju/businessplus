@@ -1,0 +1,427 @@
+/*
+ * @businessplus/web -- review detail styles
+ *
+ * Companion stylesheet for
+ * `(standard)/dashboard/reviews/[id]/page.tsx`. Every class
+ * referenced there is defined here. A missing class resolves to
+ * `undefined` and the browser silently falls back to UA defaults
+ * (handoff Lesson #188) -- the failure mode is a visual regression,
+ * not a build error.
+ *
+ * ---------------------------------------------------------------------
+ * WHAT CHANGED IN THIS REVISION (post-client-extraction cleanup)
+ * ---------------------------------------------------------------------
+ *
+ *   Seven dead classes were removed. They styled inline markup that
+ *   has since been extracted to dedicated Client Components, each
+ *   with its own stylesheet:
+ *
+ *     .bodyCard       -- now inside `ReviewBodySection.tsx`
+ *     .bodyHeading       (its own `.module.css` defines the same
+ *     .bodyText          names; this page's copies were shadowed by
+ *     .bodyEmpty         nothing -- just dead rules)
+ *
+ *     .photosNote     -- now inside `ReviewPhotoGrid.tsx`
+ *     .photosHeading     (the shared grid renders its own section
+ *     .photosBody        heading and layout; this page carries no
+ *                        photos-note markup anymore)
+ *
+ *   Grep verification: `page.tsx` references NONE of the seven names.
+ *   Every other class in this file maps to a `styles.X` in the page.
+ *
+ * ---------------------------------------------------------------------
+ * LAYOUT -- MATCHES THE JOBS DETAIL PAGE
+ * ---------------------------------------------------------------------
+ *
+ *   Top to bottom:
+ *     - Breadcrumb (My Jobs / Reviews / Review)
+ *     - Header (title + status pill, subtitle line)
+ *     - Rating card (star row + numeric label)
+ *     - Review body card        -- rendered by `ReviewBodySection`
+ *                                  (Client Component, owns its own
+ *                                   stylesheet)
+ *     - Photo grid + lightbox   -- rendered by `ReviewPhotoGrid`
+ *                                  (Client Component, owns its own
+ *                                   stylesheet)
+ *     - Reply card OR waiting-for-reply card (always one of the two)
+ *     - Back link
+ *
+ * ---------------------------------------------------------------------
+ * REPLY VS WAITING -- TWO VISUAL STATES
+ * ---------------------------------------------------------------------
+ *
+ *   The reply section always renders one of two cards:
+ *
+ *     .replyCard -- the provider HAS replied.
+ *       Solid border, blue left accent, "PROVIDER'S REPLY" kicker.
+ *       Signals: "here is content to read."
+ *
+ *     .waitingCard -- the provider HAS NOT replied.
+ *       Dashed border, no accent colour, muted "WAITING FOR REPLY"
+ *       kicker. Signals: "this slot exists but hasn't been filled
+ *       yet."
+ *
+ *   The dashed border is the same visual language the job detail
+ *   page uses for "Awaiting quotations" -- a placeholder that reads
+ *   as "coming, not empty". Solid is content; dashed is a slot.
+ *
+ *   The waiting card deliberately has NO coloured accent (no blue
+ *   left border, no amber, no red). It is a neutral informational
+ *   state, not a warning and not an action prompt.
+ *
+ * ---------------------------------------------------------------------
+ * KICKER HEADINGS -- 12px UPPERCASE, NOT h2 DEFAULT
+ * ---------------------------------------------------------------------
+ *
+ *   `.replyHeading` / `.waitingHeading` render as small uppercase
+ *   kickers above their cards' content, NOT as full section headers.
+ *   The markup uses `<h2>` for document outline correctness; the CSS
+ *   reduces the visual weight to a 12px uppercase label.
+ *
+ *   This matches the pattern used on the jobs detail page
+ *   (`addressHeading`, `noteHeading`).
+ *
+ * ---------------------------------------------------------------------
+ * STATUS PILL VARIANTS
+ * ---------------------------------------------------------------------
+ *
+ *   Five variants, one per `ReviewStatus` literal. `published` is
+ *   defined for exhaustiveness but never applied -- the pill only
+ *   renders for non-published states.
+ *
+ *     pending   -- amber (awaiting moderation, neutral)
+ *     published -- green (unused, reserved)
+ *     flagged   -- red (reported, under admin review)
+ *     rejected  -- red (hidden by moderators, terminal)
+ *     removed   -- grey (self-deleted, terminal, neutral)
+ *
+ * ---------------------------------------------------------------------
+ * TOKENS
+ * ---------------------------------------------------------------------
+ *
+ *   Same palette as the rest of the customer surface:
+ *
+ *      #0058f9  -- primary blue
+ *      #0046c7  -- primary blue hover
+ *      #0f172a  -- near-black text
+ *      #4b5563  -- muted body text
+ *      #6b7280  -- lighter muted
+ *      #9ca3af  -- placeholder grey
+ *      #d1d5db  -- default border grey (also dashed border)
+ *      #e5e7eb  -- lighter border grey
+ *      #f3f4f6  -- surface grey
+ *      #f9fafb  -- lighter surface (card bg)
+ *      #ffffff  -- card white
+ *      #fbbf24  -- star gold (filled)
+ */
+
+/* ---------------------------------------------------------------------
+ * Breadcrumb
+ * --------------------------------------------------------------------- */
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0 12px;
+  font-size: 14px;
+  line-height: 1.3;
+  flex-wrap: wrap;
+}
+
+.breadcrumbLink {
+  color: #0058f9;
+  text-decoration: none;
+  font-weight: 500;
+  transition: text-decoration-color 120ms ease;
+}
+
+.breadcrumbLink:hover {
+  text-decoration: underline;
+}
+
+.breadcrumbLink:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.breadcrumbSep {
+  color: #9ca3af;
+}
+
+.breadcrumbCurrent {
+  color: #4b5563;
+  font-weight: 500;
+}
+
+/* ---------------------------------------------------------------------
+ * Header
+ * --------------------------------------------------------------------- */
+
+.header {
+  margin: 0 0 24px;
+}
+
+.headerMain {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 0 0 8px;
+}
+
+.title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #0f172a;
+}
+
+.titleService {
+  color: #0058f9;
+}
+
+.subtitle {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #4b5563;
+}
+
+.subtitleService {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+@media (max-width: 640px) {
+  .title {
+    font-size: 20px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Status pill
+ * --------------------------------------------------------------------- */
+
+.statusPill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.statusPillPending {
+  background-color: #fffbeb;
+  color: #b45309;
+  border-color: #fde68a;
+}
+
+.statusPillPublished {
+  background-color: #ecfdf5;
+  color: #047857;
+  border-color: #a7f3d0;
+}
+
+.statusPillFlagged {
+  background-color: #fef2f2;
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+.statusPillRejected {
+  background-color: #fef2f2;
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+.statusPillRemoved {
+  background-color: #f3f4f6;
+  color: #4b5563;
+  border-color: #e5e7eb;
+}
+
+/* ---------------------------------------------------------------------
+ * Rating card
+ * --------------------------------------------------------------------- */
+
+.ratingCard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 24px;
+  margin: 0 0 16px;
+  background-color: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+}
+
+.stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.starFilled,
+.starEmpty {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.starFilled {
+  color: #fbbf24;
+}
+
+.starEmpty {
+  color: #d1d5db;
+}
+
+.ratingText {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #0f172a;
+}
+
+/*
+ * -- The .bodyCard / .bodyHeading / .bodyText / .bodyEmpty family used
+ *    to live here. They styled the inline read-only body card that
+ *    the page rendered directly. That markup has been extracted to
+ *    `components/dashboard/ReviewBodySection.tsx`, a Client Component
+ *    that owns three interaction modes (view / editing /
+ *    confirming-delete) and ships its own stylesheet
+ *    (`ReviewBodySection.module.css`) with the same class names. The
+ *    page no longer references any of the four -- they were shadowed
+ *    duplicates.
+ *
+ * -- The .photosNote / .photosHeading / .photosBody family used to
+ *    live here as a "Photos are coming soon" placeholder section.
+ *    That markup was replaced by the shared `ReviewPhotoGrid`
+ *    component, which renders its own section heading and grid and
+ *    ships its own stylesheet. The page no longer references any of
+ *    the three.
+ */
+
+/* ---------------------------------------------------------------------
+ * Reply card -- the provider's response (content present)
+ *
+ * Blue left border signals "this is a response, not the original
+ * review". The h2 heading is a small uppercase blue kicker -- distinct
+ * from the body's grey kicker so the visual hierarchy reads as "here
+ * is the customer's voice, here is the provider's".
+ * --------------------------------------------------------------------- */
+
+.replyCard {
+  padding: 18px 24px;
+  margin: 0 0 16px;
+  background-color: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-left: 3px solid #0058f9;
+  border-radius: 10px;
+}
+
+.replyHeading {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #0058f9;
+}
+
+.replyMeta {
+  margin: 0 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #9ca3af;
+}
+
+.replyBody {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.7;
+  color: #0f172a;
+  white-space: pre-wrap;
+}
+
+/* ---------------------------------------------------------------------
+ * Waiting-for-reply card -- the provider's response (no content yet)
+ *
+ * Dashed border reads as "placeholder slot, not yet filled". No
+ * coloured accent -- not blue (not the reply), not amber (not a
+ * warning), not red (not an error). Neutral informational state.
+ *
+ * See the file header "REPLY VS WAITING" for the reasoning.
+ * --------------------------------------------------------------------- */
+
+.waitingCard {
+  padding: 20px 24px;
+  margin: 0 0 16px;
+  background-color: #f9fafb;
+  border: 1px dashed #d1d5db;
+  border-radius: 10px;
+}
+
+.waitingHeading {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #9ca3af;
+}
+
+.waitingBody {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #6b7280;
+}
+
+/* ---------------------------------------------------------------------
+ * Back link
+ * --------------------------------------------------------------------- */
+
+.backWrap {
+  margin: 40px 0 24px;
+}
+
+.backLink {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0058f9;
+  text-decoration: none;
+  transition: text-decoration-color 120ms ease;
+}
+
+.backLink:hover {
+  text-decoration: underline;
+}
+
+.backLink:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* ---------------------------------------------------------------------
+ * Reduced motion
+ * --------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .breadcrumbLink,
+  .backLink {
+    transition: none;
+  }
+}

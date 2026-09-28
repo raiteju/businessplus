@@ -1,0 +1,193 @@
+/*
+ * @businessplus/web -- reset password page styles
+ *
+ * Companion stylesheet for `(marketing)/(standard)/reset-password/page.tsx`.
+ * Every class referenced there is defined here. A missing class
+ * resolves to `undefined` and the browser silently falls back to UA
+ * defaults (handoff Lesson #188) -- the failure mode is a visual
+ * regression, not a build error.
+ *
+ * ---------------------------------------------------------------------
+ * CLASS INVENTORY (all 7 referenced by the TSX)
+ * ---------------------------------------------------------------------
+ *
+ *   page          full-height page wrapper, centers the card
+ *   card          white card containing either the form or the
+ *                 invalid-link state
+ *
+ *   Invalid-link state (rendered when ?token= is missing):
+ *     header, title, subtitle, helpText, primaryLink
+ *
+ *   The form's own classes (input, submit, etc.) live in
+ *   ResetPasswordForm.module.css -- the page only owns the outer
+ *   chrome.
+ *
+ * ---------------------------------------------------------------------
+ * WHY THIS LOOKS LIKE THE AUTHMODAL
+ * ---------------------------------------------------------------------
+ *
+ *   The reset form is a full page because the user arrives from an
+ *   email link -- they open it cold, in a new tab, without the app
+ *   already running. But VISUALLY, the page renders as a centered
+ *   card with the exact same width, radius, and elevation as the
+ *   AuthModal. The two surfaces are two halves of the same auth
+ *   flow:
+ *
+ *     sign-in (modal) -> forgot-password (modal subview) ->
+ *     email link -> reset-password (this page) -> sign-in (modal)
+ *
+ *   Consistency across that chain matters more than novelty at any
+ *   one step. The user should feel like they walked through one
+ *   product, not three.
+ *
+ * ---------------------------------------------------------------------
+ * MAX-WIDTH AND CENTERING
+ * ---------------------------------------------------------------------
+ *
+ *   The card is capped at 440px (matching the AuthModal's `.dialog`
+ *   max-width) and centered horizontally. The page wrapper fills the
+ *   vertical space between the marketing header above and the site
+ *   footer below -- the `(standard)` layout provides both, so this
+ *   file only manages the middle band.
+ *
+ *   Vertical padding gives the card breathing room on short viewports;
+ *   `min-height` on the wrapper ensures the card is roughly centered
+ *   even when the viewport is much taller than the content.
+ *
+ * ---------------------------------------------------------------------
+ * NO MOBILE BOTTOM SHEET
+ * ---------------------------------------------------------------------
+ *
+ *   Unlike the AuthModal, this page does NOT switch to a bottom-sheet
+ *   layout on mobile. The bottom sheet exists because the modal opens
+ *   mid-interaction on another page -- it needs to feel ephemeral and
+ *   dismissible. A full-page route has no "behind" to return to; it is
+ *   the whole surface. The card stays centered at every viewport
+ *   width, with responsive padding.
+ *
+ * ---------------------------------------------------------------------
+ * COLOR TOKENS
+ * ---------------------------------------------------------------------
+ *
+ *   Same `var(--bp-*)` palette as the rest of the marketing surfaces.
+ *   The card uses `--bp-color-surface-default` (white) with the
+ *   standard subtle border and md-radius, matching the modal dialogs
+ *   in this app.
+ */
+
+/* ---------------------------------------------------------------------
+ * Page wrapper -- fills the space between marketing header and footer
+ * --------------------------------------------------------------------- */
+
+.page {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  min-height: 60vh;
+  padding: var(--bp-space-12, 48px) var(--bp-space-4);
+}
+
+/* ---------------------------------------------------------------------
+ * Card -- white surface containing the form or invalid-link state
+ * --------------------------------------------------------------------- */
+
+.card {
+  width: 100%;
+  max-width: 440px;
+  padding: var(--bp-space-8, 32px);
+  background: var(--bp-color-surface-default);
+  border: 1px solid var(--bp-color-border-subtle);
+  border-radius: var(--bp-radius-lg);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+}
+
+/* ---------------------------------------------------------------------
+ * Invalid-link state
+ *
+ * Header + help text + primary link. Same visual language as the
+ * form's own `.header` / `.title` / `.subtitle` from
+ * ResetPasswordForm.module.css, repeated here because the invalid
+ * state is rendered by the PAGE (not by the form component).
+ * --------------------------------------------------------------------- */
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bp-space-2);
+  margin: 0 0 var(--bp-space-5);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--bp-font-size-xl, 20px);
+  font-weight: var(--bp-font-weight-bold);
+  line-height: 1.3;
+  color: var(--bp-color-text-primary);
+  letter-spacing: var(--bp-letter-spacing-tight);
+}
+
+.subtitle {
+  margin: 0;
+  font-size: var(--bp-font-size-sm);
+  line-height: var(--bp-line-height-normal, 1.5);
+  color: var(--bp-color-text-tertiary);
+}
+
+.helpText {
+  margin: 0 0 var(--bp-space-5);
+  font-size: var(--bp-font-size-sm);
+  line-height: var(--bp-line-height-normal, 1.5);
+  color: var(--bp-color-text-secondary);
+}
+
+.primaryLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 48px;
+  padding-inline: var(--bp-space-5);
+  background: var(--bp-color-interactive-primary-bg);
+  color: var(--bp-color-interactive-primary-fg);
+  font-size: var(--bp-font-size-base, 16px);
+  font-weight: var(--bp-font-weight-semibold);
+  border-radius: var(--bp-radius-md, 6px);
+  text-decoration: none;
+  transition: background-color var(--bp-duration-fast, 150ms)
+    var(--bp-easing-ease-out);
+}
+
+.primaryLink:hover {
+  background: var(--bp-color-interactive-primary-bg-hover);
+  color: var(--bp-color-interactive-primary-fg);
+  text-decoration: none;
+}
+
+.primaryLink:focus-visible {
+  outline: 2px solid var(--bp-color-border-focus);
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------------
+ * Responsive -- tighter card padding on narrow viewports
+ * --------------------------------------------------------------------- */
+
+@media (max-width: 480px) {
+  .page {
+    padding: var(--bp-space-6, 24px) var(--bp-space-3);
+  }
+
+  .card {
+    padding: var(--bp-space-6, 24px);
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Reduced motion
+ * --------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .primaryLink {
+    transition: none;
+  }
+}

@@ -1,0 +1,388 @@
+/*
+ * @businessplus/web -- FlagReviewForm styles
+ *
+ * Companion stylesheet for components/provider/FlagReviewForm.tsx.
+ * Every class referenced in the TSX is defined here. A missing class
+ * resolves to `undefined` and the browser silently falls back to UA
+ * defaults (handoff Lesson #188) -- the failure mode is a visual
+ * regression, not a build error.
+ *
+ * ---------------------------------------------------------------------
+ * CLASS INVENTORY (all 16 referenced by the TSX)
+ * ---------------------------------------------------------------------
+ *
+ *   Collapsed:  trigger, triggerIcon
+ *   Form shell: form, heading, intro
+ *   Fields:     fieldGroup, label, requiredMarker, optionalMarker,
+ *               select, textarea, fieldHint
+ *   Error:      error
+ *   Actions:    actions, cancel, submit
+ *
+ * ---------------------------------------------------------------------
+ * TWO VISUAL STATES
+ * ---------------------------------------------------------------------
+ *
+ *   Collapsed (trigger)
+ *     Small, muted text-style button with a flag icon. Lives in the
+ *     bottom-right of the review detail page, well below the review
+ *     content. A quiet affordance -- reporting is a rare-path action,
+ *     not a primary one.
+ *
+ *   Expanded (form)
+ *     White card with a neutral border (NO coloured accent -- amber
+ *     or red would falsely imply "you did something wrong"). Two
+ *     fields, an optional inline error, and a two-button action row.
+ *     The Submit button uses a muted secondary style rather than the
+ *     primary blue -- reporting is not a happy-path action.
+ *
+ * ---------------------------------------------------------------------
+ * WHY THE SUBMIT BUTTON IS NOT PRIMARY BLUE
+ * ---------------------------------------------------------------------
+ *
+ *   Every other primary button on the review surfaces is blue --
+ *   "Post reply", "Submit review", "Save changes". Those are actions
+ *   the platform WANTS the user to take.
+ *
+ *   "Report review" is the opposite: the platform would prefer not to
+ *   receive reports, but provides the mechanism because the user
+ *   needs it. A dark neutral button (near-black) is the correct
+ *   visual weight -- visible and clickable, but not encouraged.
+ *
+ *   AirBnB, Upwork, and Reddit all use neutral-coloured submit
+ *   buttons on report forms for the same reason.
+ *
+ * ---------------------------------------------------------------------
+ * NATIVE <select> STYLING
+ * ---------------------------------------------------------------------
+ *
+ *   The reason picker is a native `<select>`. Native dropdown
+ *   positioning is browser-controlled (see handoff §20 "Web-specific
+ *   Rules"). We style the closed state (border, padding, font) but
+ *   not the open state -- the popup is drawn by the OS and cannot be
+ *   styled consistently across browsers.
+ *
+ *   The field is styled to match the `<textarea>` (same border
+ *   colour, same radius, same focus ring) so the two form controls
+ *   read as a matched pair.
+ *
+ * ---------------------------------------------------------------------
+ * TOKENS
+ * ---------------------------------------------------------------------
+ *
+ *      #0058f9  -- primary blue (focus ring)
+ *      #eff6ff  -- very light blue (focus ring halo)
+ *      #0f172a  -- near-black text (also submit button bg)
+ *      #1f2937  -- darker neutral (submit hover)
+ *      #4b5563  -- muted body text
+ *      #6b7280  -- lighter muted
+ *      #9ca3af  -- placeholder grey / disabled button grey
+ *      #d1d5db  -- default border grey
+ *      #e5e7eb  -- lighter border grey
+ *      #f3f4f6  -- surface grey (cancel hover)
+ *      #f9fafb  -- lighter surface
+ *      #ffffff  -- card white
+ *      #b45309  -- amber text (field hint)
+ *      #dc2626  -- error red / required marker
+ *      #fef2f2  -- error red bg
+ *      #fecaca  -- error red border
+ */
+
+/* ---------------------------------------------------------------------
+ * Collapsed state -- trigger link
+ * --------------------------------------------------------------------- */
+
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: #6b7280;
+  background-color: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.trigger:hover {
+  color: #4b5563;
+  background-color: #f3f4f6;
+}
+
+.trigger:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.triggerIcon {
+  flex-shrink: 0;
+  color: currentColor;
+}
+
+/* ---------------------------------------------------------------------
+ * Form shell
+ * --------------------------------------------------------------------- */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 20px 24px;
+  margin: 0 0 16px;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+}
+
+.heading {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #0f172a;
+}
+
+.intro {
+  margin: -12px 0 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #6b7280;
+}
+
+/* ---------------------------------------------------------------------
+ * Field groups (label + input + optional hint)
+ * --------------------------------------------------------------------- */
+
+.fieldGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.label {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #0f172a;
+}
+
+.requiredMarker {
+  color: #dc2626;
+}
+
+.optionalMarker {
+  font-weight: 400;
+  color: #6b7280;
+}
+
+/* ---------------------------------------------------------------------
+ * Select (reason picker)
+ * --------------------------------------------------------------------- */
+
+.select {
+  width: 100%;
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  color: #0f172a;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  outline: none;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.select:hover:not(:disabled) {
+  border-color: #9ca3af;
+}
+
+.select:focus {
+  border-color: #0058f9;
+  box-shadow: 0 0 0 3px #eff6ff;
+}
+
+.select:disabled {
+  color: #6b7280;
+  background-color: #f9fafb;
+  cursor: not-allowed;
+}
+
+/* ---------------------------------------------------------------------
+ * Textarea (note)
+ * --------------------------------------------------------------------- */
+
+.textarea {
+  width: 100%;
+  min-height: 80px;
+  padding: 12px 14px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #0f172a;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  outline: none;
+  resize: vertical;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.textarea::placeholder {
+  color: #9ca3af;
+}
+
+.textarea:hover:not(:disabled) {
+  border-color: #9ca3af;
+}
+
+.textarea:focus {
+  border-color: #0058f9;
+  box-shadow: 0 0 0 3px #eff6ff;
+}
+
+.textarea:disabled {
+  color: #6b7280;
+  background-color: #f9fafb;
+  cursor: not-allowed;
+}
+
+/* ---------------------------------------------------------------------
+ * Field hint -- "required for Other" prompt
+ *
+ * Amber, not red. The customer has not made a mistake yet -- they
+ * simply have not typed anything. Red would be premature.
+ * --------------------------------------------------------------------- */
+
+.fieldHint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #b45309;
+}
+
+/* ---------------------------------------------------------------------
+ * Error
+ * --------------------------------------------------------------------- */
+
+.error {
+  margin: 0;
+  padding: 10px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #b91c1c;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+}
+
+/* ---------------------------------------------------------------------
+ * Actions row
+ *
+ * Cancel (secondary, left) and Report (neutral dark, right). See file
+ * header "WHY THE SUBMIT BUTTON IS NOT PRIMARY BLUE".
+ * --------------------------------------------------------------------- */
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.cancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 18px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #4b5563;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.cancel:hover:not(:disabled) {
+  color: #0f172a;
+  background-color: #f3f4f6;
+  border-color: #9ca3af;
+}
+
+.cancel:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.cancel:disabled {
+  color: #9ca3af;
+  cursor: not-allowed;
+}
+
+.submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 20px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #ffffff;
+  background-color: #0f172a;
+  border: 1px solid #0f172a;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.submit:hover:not(:disabled) {
+  background-color: #1f2937;
+  border-color: #1f2937;
+}
+
+.submit:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.submit:disabled {
+  background-color: #9ca3af;
+  border-color: #9ca3af;
+  cursor: not-allowed;
+}
+
+/* ---------------------------------------------------------------------
+ * Reduced motion
+ * --------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .trigger,
+  .select,
+  .textarea,
+  .cancel,
+  .submit {
+    transition: none;
+  }
+}

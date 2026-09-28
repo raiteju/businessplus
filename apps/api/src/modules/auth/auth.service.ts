@@ -1,16 +1,16 @@
 /**
- * @businessplus/api — auth service (business logic)
+ * @businessplus/api -- auth service (business logic)
  *
  * Every authentication rule lives here. The controller parses HTTP
  * and calls into this file; the repository handles data access. This
- * file is where the actual decisions happen — whether a login is
+ * file is where the actual decisions happen -- whether a login is
  * valid, whether an email is already taken, what happens on a replay
  * attempt, how OAuth email matches are resolved.
  *
  * Dependency direction:
- *   controller  →  service  →  repository
- *   controller  →  service  →  password.util / token.util / token-hash.util
- *   controller  →  service  →  (Phase 12) email service
+ *   controller  ->  service  ->  repository
+ *   controller  ->  service  ->  password.util / token.util / token-hash.util
+ *   controller  ->  service  ->  notification queue (Phase 12)
  *
  * The service never sees Express types (`Request`, `Response`). It
  * takes typed inputs and returns typed outputs, which means:
@@ -25,17 +25,17 @@
  *   When `role === 'provider'`, the register flow creates a minimal
  *   `ProviderProfile` stub (empty services, city center as placeholder
  *   location) immediately after the User is inserted. This keeps the
- *   1:1 invariant `User(role:provider) ↔ ProviderProfile` intact from
- *   the moment of registration.
+ *   1:1 invariant `User(role:provider) <-> ProviderProfile` intact
+ *   from the moment of registration.
  *
  *   The stub carries no services, so the provider is not matchable
  *   until they complete their profile via `PATCH /provider/profile`.
- *   That is the intended flow — registration captures identity;
+ *   That is the intended flow -- registration captures identity;
  *   onboarding captures services + location.
  *
  *   ROLLBACK: if stub creation fails, we hard-delete the just-inserted
  *   User (via `authRepo.deleteUserById`) and throw a 500. The
- *   alternative — leaving an orphan User with no profile — would
+ *   alternative -- leaving an orphan User with no profile -- would
  *   occupy the unique email index entry forever and permanently lock
  *   the user out of re-registering with that email. The rollback's
  *   own failure mode (delete also fails) is logged at error and does
@@ -44,7 +44,7 @@
  *
  * Session model (single refresh token per user):
  *   The User schema stores exactly one `refreshTokenHash`. This means
- *   logging in on a new device ROTATES the session — the previous
+ *   logging in on a new device ROTATES the session -- the previous
  *   device's refresh token immediately stops working. Its access token
  *   stays valid until its 15-minute expiry, so the user isn't abruptly
  *   kicked mid-action; they simply can't extend the session.
@@ -57,7 +57,7 @@
  *   If this becomes a real UX problem, the fix is a sessions
  *   collection (one document per active session) and a shift to
  *   "detect replay of a revoked session" reuse detection. Deferred
- *   to a future phase — documented here so the constraint is explicit.
+ *   to a future phase -- documented here so the constraint is explicit.
  *
  * Reuse detection:
  *   On refresh, if the token verifies cryptographically (valid
@@ -70,13 +70,98 @@
  *   Rationale: legitimate refresh always sends the CURRENT token; if
  *   a client sends an OLD token, either the client has a bug, or an
  *   attacker captured a token that has since been rotated. We can't
- *   distinguish the two — so we fail closed.
+ *   distinguish the two -- so we fail closed.
+ *
+ * ---------------------------------------------------------------------
+ * PASSWORD RESET EMAIL -- ENQUEUED, NOT SENT INLINE
+ * ---------------------------------------------------------------------
+ *
+ *   `forgotPassword` does NOT send the reset email directly. It
+ *   persists the token hash on the User document and enqueues a
+ *   `notifications.send_password_reset` job on the BullMQ queue.
+ *   The worker's `notification.service.ts` resolves the recipient,
+ *   renders the email via `renderPasswordReset`, and sends it via
+ *   SMTP (or logs it to the worker's stdout when SMTP is unset).
+ *
+ *   Why enqueue instead of sending inline:
+ *
+ *     1. An SMTP round-trip can take hundreds of milliseconds to
+ *        several seconds. The API's `/auth/forgot-password` endpoint
+ *        must return quickly -- it is enumeration-safe and returns
+ *        200 for every input, including unknown emails. Blocking that
+ *        response on an SMTP send is a poor experience and couples
+ *        request latency to the mail server.
+ *
+ *     2. Retries. SMTP blips are transient; the queue retries with
+ *        backoff. An inline send has no retry mechanism without
+ *        writing one in the request path.
+ *
+ *     3. The notification pipeline already exists. `resolvePasswordReset`
+ *        and `renderPasswordReset` were written in Phase 12 and are
+ *        unused until this enqueue lands. Wiring the enqueue completes
+ *        the contract without duplicating the render logic.
+ *
+ *   FAILURE HANDLING: if the enqueue itself throws (queue down, Redis
+ *   unreachable), the error is logged and swallowed. The API MUST
+ *   still return 200 -- returning 500 on a queue outage would both
+ *   break the user's experience and (worse) leak that an email IS
+ *   registered when the enqueue happens to succeed for some requests
+ *   and fail for others.
+ *
+ * ---------------------------------------------------------------------
+ * AVATAR UPDATE (updateAvatar)
+ * ---------------------------------------------------------------------
+ *
+ *   Sets or clears `User.avatarUrl` for the authenticated caller.
+ *   Mirrors `changePassword`'s shape: authenticated self-mutation,
+ *   returns the refreshed `OwnProfile` so the client can render the
+ *   new state without a follow-up GET.
+ *
+ *   WHERE THIS LIVES AND WHY
+ *
+ *     `avatarUrl` is a field on the `User` document, not on
+ *     `ProviderProfile`. The provider profile editor
+ *     (`/provider/profile`) is the Web UI that surfaces it, but the
+ *     write itself is a User-field mutation, and the User-field
+ *     mutation surface belongs to the auth module. The endpoint is
+ *     `PATCH /auth/me/avatar`, parallel in shape to
+ *     `POST /auth/change-password`.
+ *
+ *     This means both providers AND customers can set an avatar --
+ *     the endpoint has no role gate. A customer changing their avatar
+ *     from a future `/account/profile` page hits the same handler.
+ *     Correct, because the field is role-agnostic.
+ *
+ *   NO MODERATION
+ *
+ *     The value is either a Cloudinary public_id (generated by the
+ *     signed-upload flow, which our server authorized) or an absolute
+ *     URL (from Google's OAuth `picture` claim -- which Google
+ *     vouches for). Neither is user-authored free text. Passing them
+ *     through the anti-bypass moderation pipeline would be measuring
+ *     the wrong thing.
+ *
+ *     If a client sends a bogus string, the Web-side `UserAvatar`
+ *     renders a broken image, its `onError` fires, and initials fall
+ *     back. No server-side check needed.
+ *
+ *   NO NOTIFICATION
+ *
+ *     A user changing their own avatar is not a notifiable event for
+ *     any other party. The endpoint fires no queue job.
+ *
+ *   NO SESSION REVOCATION
+ *
+ *     Unlike `changePassword`, this does NOT clear the refresh token
+ *     hash. Changing an avatar is not a credential change -- there is
+ *     no security reason to force re-login. A user who updates their
+ *     avatar stays signed in on every device.
  */
 
 import { OAuth2Client } from 'google-auth-library';
-import { isProduction } from '../../config/env';
 import { env } from '../../config/env';
 import { ApiError } from '../../shared/core/ApiError';
+import { enqueue } from '../../shared/queue/bullmq-producer';
 import { generateOpaqueToken, hashOpaqueToken } from './utils/token-hash.util';
 import { hashPassword, needsRehash, verifyPassword } from './utils/password.util';
 import {
@@ -101,13 +186,13 @@ import type {
   UserRole,
 } from '@businessplus/shared-types';
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Configuration constants
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Password-reset token lifetime. The reset link in the email is valid
- * for this window — after that, the user must request a new one.
+ * for this window -- after that, the user must request a new one.
  *
  * 30 minutes is a compromise: short enough that a leaked email doesn't
  * grant indefinite account access, long enough that a user checking
@@ -116,16 +201,16 @@ import type {
  */
 const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Google OAuth client (lazily initialized)
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * The Google client is created once at module load IF the config is
- * present. In dev, `GOOGLE_CLIENT_ID` may be unset — in that case
+ * present. In dev, `GOOGLE_CLIENT_ID` may be unset -- in that case
  * `googleClient` is `null` and `loginWithGoogle` fails with a clear
  * 503 error instead of crashing at import time. This mirrors the
- * pattern from `redis.ts` — optional subsystems must not take down
+ * pattern from `redis.ts` -- optional subsystems must not take down
  * boot.
  */
 const googleClient: OAuth2Client | null =
@@ -133,18 +218,18 @@ const googleClient: OAuth2Client | null =
     ? new OAuth2Client(env.GOOGLE_CLIENT_ID)
     : null;
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Registration
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Create a new account. Fails with 409 if the email is already taken.
  *
  * The service handles two duplicate cases:
- *   1. Pre-check via `existsByEmail` — the common path, produces a clean
+ *   1. Pre-check via `existsByEmail` -- the common path, produces a clean
  *      conflict error before any password hashing happens (which would
  *      otherwise waste ~100ms of CPU).
- *   2. Post-insert duplicate-key error — the race case, where two
+ *   2. Post-insert duplicate-key error -- the race case, where two
  *      concurrent registrations both passed the pre-check. Mongoose
  *      throws `MongoServerError: E11000`, which we catch and translate.
  *
@@ -155,7 +240,7 @@ const googleClient: OAuth2Client | null =
  *   For `role === 'provider'`, after the User is inserted we call
  *   `providerService.createStubForProvider` to create the 1:1
  *   `ProviderProfile`. The stub carries an empty services array and
- *   the city center as placeholder location — the provider fills in
+ *   the city center as placeholder location -- the provider fills in
  *   real values via `PATCH /provider/profile`.
  *
  *   If stub creation fails, we roll back the User (hard delete) and
@@ -168,7 +253,7 @@ const googleClient: OAuth2Client | null =
  *   The `city` argument comes from `req.geo.city` (resolved by
  *   `geoContext` middleware). It is used for both the `cityId` and
  *   the placeholder `location` (city center) of the stub. A customer
- *   registration ignores the argument entirely — it is only consulted
+ *   registration ignores the argument entirely -- it is only consulted
  *   on the provider path. Passing it unconditionally keeps the
  *   service signature stable across roles, avoiding an overload with
  *   two nearly-identical bodies.
@@ -212,7 +297,7 @@ export async function register(
     throw err;
   }
 
-  // ── Provider stub (Phase 8.1) ──────────────────────────────────────────
+  // -- Provider stub (Phase 8.1) --
   //
   // Only on the provider path. If this throws, we roll back the User
   // and propagate a 500. See the file header for the failure-mode
@@ -229,7 +314,7 @@ export async function register(
       // Log the primary failure with the exact identifiers needed for
       // manual cleanup if the rollback also fails.
       console.error(
-        '[auth] provider stub creation failed — attempting user rollback',
+        '[auth] provider stub creation failed -- attempting user rollback',
         {
           userId: user._id.toString(),
           email: user.email,
@@ -238,7 +323,7 @@ export async function register(
       );
 
       // Best-effort rollback. If this also fails, log at error and
-      // still throw — the operator needs the userId + email to clean
+      // still throw -- the operator needs the userId + email to clean
       // up, which the log line above already names. We do NOT try to
       // undo the rollback attempt itself: there is no deeper safety
       // net, and adding one would hide the fact that manual
@@ -247,7 +332,7 @@ export async function register(
         await authRepo.deleteUserById(user._id.toString());
       } catch (rollbackErr) {
         console.error(
-          '[auth] REGISTRATION ROLLBACK FAILED — orphan user requires ' +
+          '[auth] REGISTRATION ROLLBACK FAILED -- orphan user requires ' +
             'manual cleanup',
           {
             userId: user._id.toString(),
@@ -276,20 +361,20 @@ export async function register(
   };
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Login (password)
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Authenticate with email + password.
  *
  * Every failure path returns the SAME 401 error message ("Invalid email
  * or password"). Distinguishing "no such user" from "wrong password"
- * would leak which emails are registered — a low-cost but real
+ * would leak which emails are registered -- a low-cost but real
  * enumeration vector that botnets exploit to build target lists.
  *
  * The one exception is an OAuth-only account (has a Google ID but no
- * password hash) — we return a distinct error there, because it's
+ * password hash) -- we return a distinct error there, because it's
  * actionable: the user needs to click "Sign in with Google". This
  * exception is safe because it reveals only that the account exists
  * AND has Google linked, which the user would find out anyway by
@@ -305,9 +390,9 @@ export async function login(input: LoginInput): Promise<AuthResult> {
     // from distinguishing "no user" from "wrong password".
     //
     // The dummy hash is a precomputed bcrypt of a random string at cost
-    // 10 — mathematically equivalent to any real hash for timing purposes.
-    // We do NOT throw before this point so the timing is dominated by
-    // bcrypt, not by the repository lookup.
+    // 10 -- mathematically equivalent to any real hash for timing
+    // purposes. We do NOT throw before this point so the timing is
+    // dominated by bcrypt, not by the repository lookup.
     await verifyPassword(input.password, DUMMY_BCRYPT_HASH);
     throw ApiError.unauthorized('Invalid email or password', {
       code: 'AUTH_INVALID_CREDENTIALS',
@@ -355,9 +440,9 @@ export async function login(input: LoginInput): Promise<AuthResult> {
 const DUMMY_BCRYPT_HASH =
   '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy';
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Login (Google OAuth)
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Authenticate via Google ID token.
@@ -367,12 +452,12 @@ const DUMMY_BCRYPT_HASH =
  * (network call, cached by the library), then map the result to one of
  * three account states:
  *
- *   1. `googleId` matches an existing user → log in.
- *   2. `email` matches an existing user (no googleId yet) → link Google
+ *   1. `googleId` matches an existing user -> log in.
+ *   2. `email` matches an existing user (no googleId yet) -> link Google
  *      to that account, log in. This is the "I registered with email,
  *      now I want to use Google" case. Safe because Google verified the
- *      email — same person controls the address.
- *   3. No match → create a new customer account with `emailVerified: true`
+ *      email -- same person controls the address.
+ *   3. No match -> create a new customer account with `emailVerified: true`
  *      (Google proved the address) and `role: 'customer'`.
  *
  * Role assignment for case 3 is 'customer'. Providers sign up via the
@@ -410,7 +495,7 @@ export async function loginWithGoogle(input: GoogleLoginInput): Promise<AuthResu
   const name = (payload.name ?? email.split('@')[0] ?? 'User').trim();
   const avatarUrl = payload.picture ?? null;
 
-  // ── Case 1: existing googleId match ─────────────────────────────────────
+  // -- Case 1: existing googleId match --
   let user = await authRepo.findByGoogleId(googleId);
 
   if (user) {
@@ -420,7 +505,7 @@ export async function loginWithGoogle(input: GoogleLoginInput): Promise<AuthResu
     return { user: toPublicUser(user), tokens };
   }
 
-  // ── Case 2: existing email match ────────────────────────────────────────
+  // -- Case 2: existing email match --
   user = await authRepo.findByEmail(email);
 
   if (user) {
@@ -442,7 +527,7 @@ export async function loginWithGoogle(input: GoogleLoginInput): Promise<AuthResu
     return { user: toPublicUser(resolved), tokens };
   }
 
-  // ── Case 3: brand-new user ──────────────────────────────────────────────
+  // -- Case 3: brand-new user --
   try {
     user = await authRepo.createUser({
       email,
@@ -476,13 +561,13 @@ export async function loginWithGoogle(input: GoogleLoginInput): Promise<AuthResu
   return { user: toPublicUser(user), tokens };
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Refresh (rotation + reuse detection)
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Rotate a refresh token. Every successful refresh returns a NEW
- * refresh token and invalidates the old one — the client must store
+ * refresh token and invalidates the old one -- the client must store
  * the new value.
  *
  * Reuse detection: if the token verifies cryptographically (i.e. it was
@@ -496,7 +581,7 @@ export async function refresh(rawRefreshToken: string): Promise<AuthResult> {
   const payload = verifyRefreshToken(rawRefreshToken);
   if (!payload) {
     // Signature invalid, expired, wrong type, or malformed. No session
-    // to revoke — the token never belonged to us.
+    // to revoke -- the token never belonged to us.
     throw ApiError.unauthorized('Invalid or expired refresh token', {
       code: 'AUTH_INVALID_REFRESH_TOKEN',
     });
@@ -512,7 +597,7 @@ export async function refresh(rawRefreshToken: string): Promise<AuthResult> {
 
   if (!matches) {
     // Reuse detected. The safest response is to revoke the current
-    // session entirely — clear the stored hash so even the legitimate
+    // session entirely -- clear the stored hash so even the legitimate
     // client can't refresh with the token it's still holding. Forces
     // a re-login on both the legitimate device and the attacker.
     await authRepo.setRefreshTokenHash(userId, null);
@@ -553,26 +638,26 @@ export async function refresh(rawRefreshToken: string): Promise<AuthResult> {
   return { user: toPublicUser(user), tokens };
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Logout
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Revoke the current session. The access token stays valid until its
- * 15-minute expiry — JWT revocation lists are out of scope — but the
+ * 15-minute expiry -- JWT revocation lists are out of scope -- but the
  * refresh token is cleared, so the session cannot be extended.
  *
  * Returns silently if the user has no active session. Logout is
- * idempotent — a client calling it twice, or after a stale refresh,
+ * idempotent -- a client calling it twice, or after a stale refresh,
  * should not see an error.
  */
 export async function logout(userId: string): Promise<void> {
   await authRepo.setRefreshTokenHash(userId, null);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Forgot password (enumeration-safe)
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Initiate a password reset. ALWAYS returns successfully, regardless
@@ -582,17 +667,30 @@ export async function logout(userId: string): Promise<void> {
  * contract: if we returned 404 for unknown emails, an attacker could
  * POST a list of candidate emails and learn which are registered. The
  * cost is that a user who mistypes their email gets a "check your
- * inbox" message and never receives an email — but that's the standard
+ * inbox" message and never receives an email -- but that's the standard
  * trade-off every major service accepts.
  *
  * If the email IS registered:
  *   1. Generate a fresh opaque token (256-bit CSPRNG).
  *   2. Hash it with SHA-256 and store + set a 30-minute expiry.
- *      (Overwrites any previous pending reset — issuing a new one
+ *      (Overwrites any previous pending reset -- issuing a new one
  *      invalidates the old link, which is a good security property.)
- *   3. Dispatch the reset email (Phase 12). For now, log the link at
- *      warn level in development so a developer can complete the flow
- *      manually without an email provider.
+ *   3. Enqueue a `notifications.send_password_reset` job on the
+ *      BullMQ queue. The worker's notification service resolves the
+ *      recipient, renders the email via `renderPasswordReset`, and
+ *      sends it via SMTP.
+ *
+ *   WHY ENQUEUE, NOT SEND INLINE:
+ *   See the file header "PASSWORD RESET EMAIL -- ENQUEUED, NOT SENT
+ *   INLINE". TL;DR -- SMTP latency must not block the request, retries
+ *   come free via the queue, and the Phase 12 pipeline already exists.
+ *
+ *   FAILURE POLICY:
+ *   If the enqueue itself throws (queue down, Redis unreachable), the
+ *   error is logged and swallowed. The API MUST still return 200 --
+ *   returning 500 on a queue outage would break the enumeration-safe
+ *   contract AND would leak which emails are registered (200 for the
+ *   enqueue-ok case, 500 for the enqueue-fail case, on the same input).
  */
 export async function forgotPassword(input: ForgotPasswordInput): Promise<void> {
   const email = input.email.toLowerCase().trim();
@@ -600,14 +698,14 @@ export async function forgotPassword(input: ForgotPasswordInput): Promise<void> 
 
   if (!user) {
     // Silent no-op. The controller returns 200 regardless.
-    // Intentionally do NOT log at info level — a log line per unknown
+    // Intentionally do NOT log at info level -- a log line per unknown
     // email would itself be an enumeration signal to anyone with log
     // access. The controller's request log is the only record.
     return;
   }
 
   if (user.status === 'suspended' || user.status === 'deleted') {
-    // Same silent no-op — do not send reset links to unusable accounts.
+    // Same silent no-op -- do not send reset links to unusable accounts.
     return;
   }
 
@@ -617,37 +715,58 @@ export async function forgotPassword(input: ForgotPasswordInput): Promise<void> 
 
   await authRepo.setPasswordResetToken(user._id.toString(), tokenHash, expiresAt);
 
-  const resetUrl = `${env.WEB_BASE_URL}/reset-password?token=${rawToken}`;
-
-  // ── Email dispatch (Phase 12 will replace this with a real mailer) ──────
-  // During Phase 2 development, we log the reset link so the flow is
-  // testable end-to-end without an SMTP provider. The token is a
-  // sensitive secret — this log line MUST be removed (or the whole
-  // block replaced) before production deployment.
-  if (!isProduction) {
-    console.warn('[auth] password reset link (dev only, DO NOT log in prod):');
-    console.warn(`       ${resetUrl}`);
+  // -- Enqueue the reset email --
+  //
+  // The worker's `notification.service.ts` owns the URL construction
+  // and template rendering -- see `resolvePasswordReset` there. All
+  // this service passes is the identifying triple: who, where, and
+  // the raw token (the worker builds the URL from `WEB_BASE_URL`).
+  //
+  // The idempotency key includes the raw token so that a BullMQ retry
+  // of the SAME job does not double-send (same key), while a NEW
+  // forgot-password request (fresh token) enqueues cleanly. This
+  // matches the pattern used for the review notifications.
+  try {
+    await enqueue(
+      'notifications.send_password_reset',
+      {
+        userId: user._id.toString(),
+        email: user.email,
+        resetToken: rawToken,
+      },
+      { idempotencyKey: `password-reset-${rawToken}` },
+    );
+  } catch (err) {
+    // Non-fatal. The API contract is enumeration-safe (always 200).
+    // A queue outage must not break the response or leak which
+    // emails are registered.
+    console.error(
+      '[auth] forgotPassword: failed to enqueue password_reset notification',
+      {
+        userId: user._id.toString(),
+        err: err instanceof Error ? err.message : String(err),
+      },
+    );
   }
-  // TODO Phase 12: await emailService.sendPasswordReset(user.email, resetUrl);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Reset password
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Complete a password reset using a token from the email link.
  *
  * Failure modes and how they surface:
- *   - Malformed or unknown token → 400 (invalid link)
- *   - Expired token → 400 (invalid link, same message — do not leak
+ *   - Malformed or unknown token -> 400 (invalid link)
+ *   - Expired token -> 400 (invalid link, same message -- do not leak
  *     that the token WAS valid once)
- *   - Suspended/deleted user → 400 (same generic message)
+ *   - Suspended/deleted user -> 400 (same generic message)
  *
  * On success:
  *   - Password hash updated.
  *   - Reset token cleared (single-use).
- *   - Refresh token cleared (all sessions invalidated — the user must
+ *   - Refresh token cleared (all sessions invalidated -- the user must
  *     re-login on every device, which is the security-correct behavior
  *     after a credential change).
  */
@@ -667,7 +786,7 @@ export async function resetPassword(
   const expiresAt = user.passwordResetExpiresAt;
   if (!expiresAt || expiresAt.getTime() < Date.now()) {
     // Expired. Clear the stale fields and reject. Same error message as
-    // the "unknown token" case — do not leak that this token existed.
+    // the "unknown token" case -- do not leak that this token existed.
     await authRepo.setPasswordResetToken(user._id.toString(), null, null);
     throw ApiError.badRequest('This password reset link is invalid or expired', {
       code: 'AUTH_RESET_TOKEN_EXPIRED',
@@ -687,20 +806,20 @@ export async function resetPassword(
   await authRepo.setRefreshTokenHash(user._id.toString(), null);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Change password (authenticated)
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Change password for a logged-in user. Requires the current password.
  *
- * Rejects OAuth-only accounts — they have no password to change. If a
+ * Rejects OAuth-only accounts -- they have no password to change. If a
  * user wants to add a password to a Google-only account, that's a
  * separate "set initial password" flow (not yet implemented; the user
  * can go through forgot-password after adding an email, or we add
  * an explicit "link password" endpoint in a future phase).
  *
- * On success, the refresh token is cleared — all other sessions are
+ * On success, the refresh token is cleared -- all other sessions are
  * invalidated. The current device's access token stays valid for its
  * remaining lifetime; the user must re-login after that.
  */
@@ -739,9 +858,50 @@ export async function changePassword(
   await authRepo.setRefreshTokenHash(userId, null);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
+// Update avatar (authenticated)
+// -----------------------------------------------------------------------------
+
+/**
+ * Set or clear the authenticated user's avatar.
+ *
+ * See the file header "AVATAR UPDATE (updateAvatar)" for the design
+ * decisions: why this lives in the auth module, why it has no role
+ * gate, why no moderation, why no notification, and why the session
+ * is not revoked.
+ *
+ * `avatarUrl` is a Cloudinary public_id, an absolute URL, or null
+ * (clear). The Web-side renderer normalizes both string shapes at
+ * display time -- see `apps/web/src/lib/cloudinary-url.ts`.
+ *
+ * Returns the refreshed `OwnProfile` so the caller can render the new
+ * state without a follow-up GET. Same posture as `getOwnProfile`, just
+ * with a write in front.
+ *
+ * The user-existence pre-check is not strictly required -- `setAvatarUrl`
+ * is a silent no-op on a missing user and `getOwnProfile` would 404
+ * anyway -- but doing it up-front avoids a wasted write in the
+ * (unlikely) race where the user was deleted mid-request.
+ */
+export async function updateAvatar(
+  userId: string,
+  avatarUrl: string | null,
+): Promise<OwnProfile> {
+  const existing = await authRepo.findById(userId);
+  if (!existing) {
+    throw ApiError.notFound('Account not found', {
+      code: 'AUTH_USER_NOT_FOUND',
+    });
+  }
+
+  await authRepo.setAvatarUrl(userId, avatarUrl);
+
+  return getOwnProfile(userId);
+}
+
+// -----------------------------------------------------------------------------
 // Profile read
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Return the authenticated user's own profile. Includes fields the
@@ -758,9 +918,9 @@ export async function getOwnProfile(userId: string): Promise<OwnProfile> {
   return toOwnProfile(user);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Internal helpers
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Issue a fresh token pair, hash the refresh token, store it, and
@@ -780,7 +940,7 @@ async function issueFreshSession(
   const refreshHash = hashOpaqueToken(pair.refreshToken);
   await authRepo.setRefreshTokenHash(userId, refreshHash);
 
-  // Return only the shared TokenPair shape — the `refreshJti` field is
+  // Return only the shared TokenPair shape -- the `refreshJti` field is
   // internal and callers don't need it (the hash is what reuse
   // detection compares against, not the jti).
   return {
@@ -798,7 +958,7 @@ async function issueFreshSession(
  *
  * This is THE mapping function. Every public-facing user response
  * goes through it, so leaking a server-only field requires editing
- * this single function — much easier to audit than fifty controllers
+ * this single function -- much easier to audit than fifty controllers
  * each doing `{ ...user, passwordHash: undefined }`.
  */
 function toPublicUser(user: LeanUser): PublicUser {

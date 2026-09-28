@@ -1,277 +1,332 @@
 /**
- * @businessplus/api — notification repository (data access)
+ * @businessplus/api - notification repository (data access)
  *
- * Pure data access for the `notification_preferences` collection. No
- * authorization, no defaults policy, no precedence logic — those live
- * in `notification.service.ts`. This file's only job is: turn typed
- * inputs into MongoDB operations and return typed results.
+ * Pure data access for the `notifications` collection - the in-app
+ * record the Web bell reads. Separate from
+ * `notification-preferences.repository.ts`, which handles the
+ * `notification_preferences` collection. Two collections, two files.
  *
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
  * SCOPE
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
  *
- *   One read (`findPreferencesForUser`) and one write
- *   (`upsertPreferences`). The write is an upsert because the model
- *   treats "no row" as "all defaults apply" — a user who has never
- *   opened the settings panel has no row, and the first change they
- *   make creates one.
+ *   One write (`insertNotification`) and four reads / read-mutations:
  *
- * ═════════════════════════════════════════════════════════════════════
- * WHY NESTED `$set` FOR `perType`, NOT WHOLE-OBJECT `$set`
- * ═════════════════════════════════════════════════════════════════════
+ *     insertNotification          -- worker dispatcher writes a row
+ *     findNotificationsForUser    -- paginated list, newest first
+ *     countUnreadForUser          -- bell badge count
+ *     markRead                    -- mark specific ids as read
+ *     markAllRead                 -- mark all unread for the user
  *
- *   `perType` is a sparse map. Two clients editing different keys
- *   concurrently — one disabling email for `lead_assigned`, another
- *   enabling push for `quotation_submitted` — MUST NOT clobber each
- *   other. A whole-object `$set: { perType: newValue }` would race:
- *   whichever write lands second wins, and the first client's change
- *   is silently lost.
+ *   Ownership enforcement: every read filters on `userId`. A caller
+ *   cannot observe, count, or mutate another user's notifications
+ *   even if they supply arbitrary `_id` values. The `userId` filter
+ *   IS the authorization boundary; the service layer does not
+ *   re-check ownership.
  *
- *   Nested dot-notation (`$set: { 'perType.lead_assigned.email':
- *   false }`) is a single-key mutation at the storage layer. Two
- *   concurrent nested sets on different keys merge cleanly. Same
- *   reasoning as `$push` for the review `flags[]` array in
- *   `review.repository.ts` (Phase 13a).
+ * ---------------------------------------------------------------------
+ * WRITE CONTEXT -- WHO CALLS THIS
+ * ---------------------------------------------------------------------
  *
- * ═════════════════════════════════════════════════════════════════════
- * WHY `perTypeClear` IS ITS OWN OPERATION
- * ═════════════════════════════════════════════════════════════════════
+ *   Only `notification.service.ts` calls `insertNotification`, and
+ *   only from its `dispatch()` function after an SMTP send (or
+ *   console fallback). The service is the single writer. No HTTP
+ *   handler inserts directly - a route that let a client craft a
+ *   notification would be a forgery vector.
  *
- *   "Remove my override for `lead_assigned`" is a DELETE of the key,
- *   not a set-to-empty-object. The two are distinguishable at the
- *   storage layer and treated differently by the service:
+ *   Reads and read-mutations are called by the controller's handlers
+ *   (via the service), always with a `userId` derived from the JWT.
+ *   The repository has no opinion about who the caller is.
  *
- *     - `perType['lead_assigned'] = { email: true }`   → override
- *     - `perType['lead_assigned'] = {}`                 → no override
- *     - key absent                                      → no override
+ * ---------------------------------------------------------------------
+ * IDEMPOTENCY
+ * ---------------------------------------------------------------------
  *
- *   Setting `{}` is functionally equivalent to `$unset` for the
- *   service's precedence check, but it leaves a phantom empty object
- *   that accumulates over time and inflates the doc. `$unset` is the
- *   honest mutation; the patch exposes it explicitly so the caller
- *   doesn't have to encode "empty object means delete" as a
- *   convention.
+ *   `insertNotification` is NOT idempotent. A retried dispatch
+ *   creates a second row. The caller (`notification.service.ts`) runs
+ *   inside a BullMQ job whose producer assigns an `idempotencyKey`,
+ *   so a duplicate enqueue does not produce duplicate work in the
+ *   first place. If a retry IS needed at the service level, the
+ *   service is responsible for guarding it - not this repository.
  *
- * ═════════════════════════════════════════════════════════════════════
- * TYPES IMPORT
- * ═════════════════════════════════════════════════════════════════════
+ *   `markRead` and `markAllRead` ARE idempotent. They only match
+ *   rows where `readAt: null`; a second call matches zero documents
+ *   and returns 0. Re-running is safe and cheap.
  *
- *   `Types` is imported as a VALUE — the read constructs an ObjectId
- *   for the filter, same pattern as `quotation.repository.ts`. See
- *   Lesson #16.
+ * ---------------------------------------------------------------------
+ * RETURN SHAPES
+ * ---------------------------------------------------------------------
+ *
+ *   Reads return `LeanNotification` - the Mongoose schema interface,
+ *   unmodified. The service maps to the wire `Notification` contract
+ *   via a `toNotificationView` helper (same pattern as
+ *   `quotation.service.ts`'s `toQuotationView`). The repository does
+ *   no field renaming or stringification.
+ *
+ *   Mutations return a `modifiedCount` number for observability. A
+ *   zero means "nothing matched" - typically because the target was
+ *   already read, or the id does not belong to the caller.
+ *
+ * ESM import note:
+ *   `Types` is imported as a value because this file constructs
+ *   ObjectIds at runtime. See Lesson #16.
  */
 
 import { Types } from 'mongoose';
 
-import { NotificationPreferences } from '../../shared/models/NotificationPreferences.model';
+import { Notification } from '../../shared/models/Notification.model';
 
-import type { NotificationPreferencesSchema } from '../../shared/models/NotificationPreferences.model';
-import type { NotificationType } from '@businessplus/shared-types';
+import type {
+  NotificationChannel,
+  NotificationType,
+} from '@businessplus/shared-types';
+import type { NotificationSchema } from '../../shared/models/Notification.model';
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Public types
-// ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * The shape returned by every read in this file. `NotificationPreferencesSchema`
- * already declares `_id: Types.ObjectId`, and `.lean()` returns the same
- * shape minus hydration methods — so a straight alias is accurate.
- */
-export type LeanNotificationPreferences = NotificationPreferencesSchema;
+// -----------------------------------------------------------------------------
+// Types
+// -----------------------------------------------------------------------------
 
 /**
- * A partial update to a user's notification preferences.
- *
- * Every field is optional. The repository only writes what the patch
- * specifies — anything left `undefined` is not touched. This matches
- * the patch semantics of `updateReviewContent` and
- * `updateQuotationStatus`, and makes the merge story (nested `$set`
- * for `perType`) work cleanly.
- *
- * `perTypeSet` and `perTypeClear` operate on independent dimensions:
- * a single patch can set `perType['lead_assigned'].email = false` AND
- * clear `perType['quotation_submitted']` in one atomic write.
- *
- * Callers building a patch from HTTP input must NOT include the same
- * key in both `perTypeSet` and `perTypeClear`. The repository does not
- * guard against it — the resulting MongoDB update would fail with a
- * "conflicting update operators" error, which is a loud, diagnosable
- * failure. The route-layer Zod schema prevents the case at the wire
- * boundary; an internal caller with a malformed patch gets an
- * immediate error rather than silent data loss.
+ * The lean document shape returned by every read in this file.
+ * Derived from the Mongoose document interface - the model is the
+ * single source of truth for the shape.
  */
-export interface NotificationPreferencesPatch {
-  readonly emailEnabled?: boolean;
-  readonly inappEnabled?: boolean;
-  readonly pushEnabled?: boolean;
+export type LeanNotification = NotificationSchema;
 
-  /**
-   * Per-type overrides to set or update. Keys are `NotificationType`
-   * values; values are objects carrying one or both of `email` /
-   * `push`. A field left `undefined` inside the value is not written —
-   * the existing override for that field, if any, is preserved.
-   */
-  readonly perTypeSet?: Readonly<
-    Partial<
-      Record<
-        NotificationType,
-        { readonly email?: boolean; readonly push?: boolean }
-      >
-    >
-  >;
-
-  /**
-   * Per-type overrides to remove entirely. Each key becomes an
-   * `$unset` at the storage layer. Use this when the user resets a
-   * type back to "inherit from the channel toggle".
-   */
-  readonly perTypeClear?: readonly NotificationType[];
+/**
+ * Everything needed to insert a notification record. All fields are
+ * required because the dispatcher always has them at the moment of
+ * dispatch: the resolver produced the title and body, the template
+ * produced the deepLink, and the enqueue payload carries the type and
+ * recipient.
+ *
+ * `channelsSent` is an array rather than a single value because a
+ * dispatch can (and often does) fan out to more than one channel in
+ * a single call - email + in-app is the common case today.
+ */
+export interface InsertNotificationInput {
+  readonly userId: string;
+  readonly type: NotificationType;
+  readonly title: string;
+  readonly body: string;
+  readonly deepLink: string | null;
+  readonly data: Record<string, unknown>;
+  readonly channelsSent: readonly NotificationChannel[];
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Reads
-// ─────────────────────────────────────────────────────────────────────────────
-
 /**
- * Fetch a user's notification preferences, or `null` when they have
- * never customized anything.
+ * Options for `findNotificationsForUser`. Pagination is normalized
+ * by the caller (controller) before reaching this layer - this
+ * function does not apply defaults.
  *
- * A `null` return is NOT an error — it is the default state. Every
- * existing user has no preferences row until they change a setting,
- * and the service interprets `null` as "every channel enabled", which
- * matches Phase 12's behavior exactly.
- *
- * Returns `null` for an invalid `userId` — same defensive pattern as
- * `findQuotationById` and `findWalletByProviderId`. A malformed id
- * cannot match a stored row anyway; treating it as "not found" avoids
- * a Mongoose cast error leaking to the caller.
+ * `unreadOnly` is optional. The bell dropdown uses it to show only
+ * unread items; the full `/notifications` page omits it to show
+ * everything.
  */
-export async function findPreferencesForUser(
-  userId: string,
-): Promise<LeanNotificationPreferences | null> {
-  if (!Types.ObjectId.isValid(userId)) {
-    return null;
-  }
-  return NotificationPreferences.findOne({
-    userId: new Types.ObjectId(userId),
-  })
-    .lean<LeanNotificationPreferences | null>()
-    .exec();
+export interface ListNotificationsOptions {
+  readonly page: number;
+  readonly pageSize: number;
+  readonly unreadOnly?: boolean;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+export interface ListNotificationsResult {
+  readonly items: readonly LeanNotification[];
+  readonly totalItems: number;
+}
+
+// -----------------------------------------------------------------------------
 // Writes
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
- * Upsert a user's notification preferences.
+ * Insert one notification row. Called by the worker dispatcher after
+ * a successful (or console-fallback) email send.
  *
- * Atomic: a single `findOneAndUpdate` with `upsert: true`. The
- * `setDefaultsOnInsert: true` option applies the schema's channel
- * defaults on the insert path — so a user whose FIRST change is
- * "disable email for lead_assigned" lands a document with
- * `emailEnabled: true, inappEnabled: true, pushEnabled: true` and a
- * single per-type override, not a document with unset channels.
+ * The `data` field defaults to `{}` at the model layer, but this
+ * function requires the caller to supply it explicitly. Rationale:
+ * the dispatcher always has structured metadata available (the
+ * resolver read the domain object), and forcing the caller to pass it
+ * - even as `{}` - makes the "no metadata" case a deliberate
+ * decision rather than an oversight.
  *
- * Returns the post-write document, or `null` when the patch was empty
- * (nothing to write) AND the user has no existing row. An empty patch
- * on an existing row returns the current document — the caller gets a
- * consistent shape without a no-op write.
+ * `channelsSent` is coerced from a readonly array to a mutable one
+ * because Mongoose's array setter expects a mutable `unknown[]`.
+ * Same pattern as `insertQuotation` in `quotation.repository.ts`.
  *
- * Invalid `userId` returns null — same posture as the read. A malformed
- * id cannot match or insert a row.
- *
- * ──────────────────────────────────────────────────────────────────
- * NESTED `$set` CONSTRUCTION
- * ──────────────────────────────────────────────────────────────────
- *
- *   `perTypeSet` produces one `$set` entry per leaf field:
- *
- *     perTypeSet: { lead_assigned: { email: false } }
- *       ↓
- *     $set: { 'perType.lead_assigned.email': false }
- *
- *   The intermediate object levels are never wholesale-replaced. Two
- *   concurrent patches touching different per-type keys merge safely —
- *   see the file header "WHY NESTED `$set` FOR perType".
- *
- *   `perTypeClear` produces one `$unset` entry per key:
- *
- *     perTypeClear: ['lead_assigned']
- *       ↓
- *     $unset: { 'perType.lead_assigned': '' }
- *
- *   The empty-string value is MongoDB's convention for `$unset` — the
- *   value is ignored; only the key matters.
+ * Throws on Mongoose validation failure - the caller is a worker job
+ * with retry semantics, and a validation error is a producer bug
+ * (a template produced an over-long title, an unknown NotificationType
+ * was dispatched). Failing loudly beats writing a malformed row.
  */
-export async function upsertPreferences(
-  userId: string,
-  patch: NotificationPreferencesPatch,
-): Promise<LeanNotificationPreferences | null> {
-  if (!Types.ObjectId.isValid(userId)) {
-    return null;
-  }
-
-  const $set: Record<string, unknown> = {};
-  const $unset: Record<string, ''> = {};
-
-  if (patch.emailEnabled !== undefined) {
-    $set.emailEnabled = patch.emailEnabled;
-  }
-  if (patch.inappEnabled !== undefined) {
-    $set.inappEnabled = patch.inappEnabled;
-  }
-  if (patch.pushEnabled !== undefined) {
-    $set.pushEnabled = patch.pushEnabled;
-  }
-
-  if (patch.perTypeSet !== undefined) {
-    for (const type of Object.keys(patch.perTypeSet) as NotificationType[]) {
-      const override = patch.perTypeSet[type];
-      if (override === undefined) {
-        continue;
-      }
-      if (override.email !== undefined) {
-        $set[`perType.${type}.email`] = override.email;
-      }
-      if (override.push !== undefined) {
-        $set[`perType.${type}.push`] = override.push;
-      }
-    }
-  }
-
-  if (patch.perTypeClear !== undefined) {
-    for (const type of patch.perTypeClear) {
-      $unset[`perType.${type}`] = '';
-    }
-  }
-
-  const hasSet = Object.keys($set).length > 0;
-  const hasUnset = Object.keys($unset).length > 0;
-
-  if (!hasSet && !hasUnset) {
-    // No-op patch. Return the current doc (may be null). Guards
-    // against an empty update document, which MongoDB rejects.
-    return findPreferencesForUser(userId);
-  }
-
-  const update: Record<string, unknown> = {};
-  if (hasSet) {
-    update.$set = $set;
-  }
-  if (hasUnset) {
-    update.$unset = $unset;
-  }
-
-  return NotificationPreferences.findOneAndUpdate(
-    { userId: new Types.ObjectId(userId) },
-    update,
+export async function insertNotification(
+  input: InsertNotificationInput,
+): Promise<LeanNotification> {
+  const [doc] = await Notification.create([
     {
-      upsert: true,
-      new: true,
-      setDefaultsOnInsert: true,
+      userId: new Types.ObjectId(input.userId),
+      type: input.type,
+      title: input.title,
+      body: input.body,
+      deepLink: input.deepLink,
+      data: input.data,
+      channelsSent: [...input.channelsSent],
+      readAt: null,
     },
-  )
-    .lean<LeanNotificationPreferences | null>()
-    .exec();
+  ]);
+
+  if (!doc) {
+    // Defensive: Mongoose's `create([...])` returns an array; the
+    // single-element form always has index 0. A missing doc here is a
+    // database-integrity anomaly worth failing loudly on. Same
+    // posture as `insertQuotation`.
+    throw new Error(
+      'insertNotification: Mongoose returned no document after insert.',
+    );
+  }
+
+  return doc.toObject() as LeanNotification;
+}
+
+/**
+ * Mark specific notifications as read. The `userId` filter IS the
+ * ownership check - a caller cannot mark another user's notification
+ * as read by supplying its `_id`, because the query also matches on
+ * `userId`.
+ *
+ * The `readAt: null` filter makes this idempotent: already-read rows
+ * are not touched, and the second call returns 0.
+ *
+ * Invalid ObjectIds in `ids` are silently dropped - a malformed id
+ * cannot match a stored row, so filtering them out produces the same
+ * result as a query that ignores them. The alternative (throwing)
+ * would make a single bad id in a batch fail the whole request.
+ *
+ * Returns the number of documents actually modified. Callers should
+ * not special-case zero - it is a valid outcome (all ids already
+ * read, or none of them belonged to the caller).
+ */
+export async function markRead(
+  ids: readonly string[],
+  userId: string,
+): Promise<number> {
+  if (ids.length === 0) {
+    return 0;
+  }
+  if (!Types.ObjectId.isValid(userId)) {
+    return 0;
+  }
+
+  const validObjectIds = ids
+    .filter((id) => Types.ObjectId.isValid(id))
+    .map((id) => new Types.ObjectId(id));
+
+  if (validObjectIds.length === 0) {
+    return 0;
+  }
+
+  const result = await Notification.updateMany(
+    {
+      _id: { $in: validObjectIds },
+      userId: new Types.ObjectId(userId),
+      readAt: null,
+    },
+    {
+      $set: { readAt: new Date() },
+    },
+  ).exec();
+
+  return result.modifiedCount;
+}
+
+/**
+ * Mark every unread notification for a user as read. Used by the
+ * "mark all read" affordance in the bell dropdown.
+ *
+ * Idempotent - a second call matches zero documents (all rows have
+ * `readAt` set) and returns 0. No error state.
+ *
+ * Returns the number of documents actually modified.
+ */
+export async function markAllRead(userId: string): Promise<number> {
+  if (!Types.ObjectId.isValid(userId)) {
+    return 0;
+  }
+
+  const result = await Notification.updateMany(
+    {
+      userId: new Types.ObjectId(userId),
+      readAt: null,
+    },
+    {
+      $set: { readAt: new Date() },
+    },
+  ).exec();
+
+  return result.modifiedCount;
+}
+
+// -----------------------------------------------------------------------------
+// Reads
+// -----------------------------------------------------------------------------
+
+/**
+ * Count unread notifications for a user. Powers the bell badge.
+ *
+ * Uses the `user_read_state` index (userId + readAt). A count on a
+ * partial match against `readAt: null` walks the index range for that
+ * user and counts entries - fast even for users with many rows,
+ * because the TTL keeps the collection bounded.
+ *
+ * Returns 0 for an invalid `userId` - same defensive posture as the
+ * preferences repository. A malformed id cannot match any row.
+ */
+export async function countUnreadForUser(userId: string): Promise<number> {
+  if (!Types.ObjectId.isValid(userId)) {
+    return 0;
+  }
+  return Notification.countDocuments({
+    userId: new Types.ObjectId(userId),
+    readAt: null,
+  }).exec();
+}
+
+/**
+ * Paginated list of a user's notifications, newest first.
+ *
+ * When `unreadOnly` is true, filters to `readAt: null` - the bell
+ * dropdown's default view. When false or omitted, returns every row
+ * the TTL has not yet expired - the full `/notifications` page.
+ *
+ * Uses the `user_recent` index (userId + createdAt desc) for the
+ * unfiltered case and `user_read_state` for the filtered case. Both
+ * are covered by existing indexes; Mongo's planner picks.
+ */
+export async function findNotificationsForUser(
+  userId: string,
+  options: ListNotificationsOptions,
+): Promise<ListNotificationsResult> {
+  if (!Types.ObjectId.isValid(userId)) {
+    return { items: [], totalItems: 0 };
+  }
+
+  const filter: Record<string, unknown> = {
+    userId: new Types.ObjectId(userId),
+  };
+  if (options.unreadOnly === true) {
+    filter.readAt = null;
+  }
+
+  const skip = (options.page - 1) * options.pageSize;
+
+  const [items, totalItems] = await Promise.all([
+    Notification.find(filter)
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(options.pageSize)
+      .lean<LeanNotification[]>()
+      .exec(),
+    Notification.countDocuments(filter).exec(),
+  ]);
+
+  return { items, totalItems };
 }

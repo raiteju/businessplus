@@ -1,0 +1,99 @@
+/*
+ * @businessplus/web -- auth route-group layout styles
+ *
+ * Companion stylesheet for `(marketing)/(auth)/layout.tsx`. One
+ * class: `.shell` -- the full-viewport background that sits BEHIND
+ * the AuthModal's backdrop.
+ *
+ * ---------------------------------------------------------------------
+ * WHY A FULL-VIEWPORT BACKGROUND
+ * ---------------------------------------------------------------------
+ *
+ *   The AuthModal renders as a portal on document.body. Its own
+ *   `.backdrop` (see AuthModal.module.css) is `rgba(0, 0, 0, 0.5)` --
+ *   a semi-transparent black that dims WHATEVER is behind it.
+ *
+ *   On every other page, "whatever is behind it" is the marketing
+ *   chrome -- header, hero, footer. Dimming that reads as "the page
+ *   is still here, but you are focused on the modal".
+ *
+ *   On `/login`, there IS no page content. If the shell rendered
+ *   with the browser's default white background, the modal's dim
+ *   backdrop would tint plain white to a muddy grey -- a flat,
+ *   featureless field with a floating card on top. Coherent enough,
+ *   but visually thin.
+ *
+ *   Instead, the shell paints a branded deep-blue gradient. The
+ *   dim backdrop tints THAT -- so the auth card sits on a subtle
+ *   deep-blue field rather than a grey void. Same visual identity
+ *   as the homepage hero, appropriately subdued for a focused task.
+ *
+ * ---------------------------------------------------------------------
+ * THE GRADIENT
+ * ---------------------------------------------------------------------
+ *
+ *   The two stops match the homepage hero's palette:
+ *
+ *     #0d2b63  -- deep navy (primary brand blue, darkened)
+ *     #061a45  -- near-black blue (the shadow end)
+ *
+ *   135deg puts the light end top-left and the shadow end bottom-
+ *   right -- the standard "light falls from upper left" convention
+ *   used elsewhere on the site.
+ *
+ *   The gradient is fixed to the viewport (`min-height: 100vh`,
+ *   `min-height: 100dvh` where supported) so it fills the screen
+ *   regardless of viewport size, with or without browser chrome.
+ *
+ * ---------------------------------------------------------------------
+ * WHY 100dvh AND 100vh
+ * ---------------------------------------------------------------------
+ *
+ *   On mobile Safari and Chrome, `100vh` measures the viewport
+ *   INCLUDING the address bar -- which means the last few pixels
+ *   get cut off when the address bar is visible. `100dvh` (dynamic
+ *   viewport height) measures the ACTUAL visible area, so the
+ *   gradient always fills the screen edge to edge.
+ *
+ *   The order matters: `min-height: 100vh` first as a fallback for
+ *   browsers that don't support `dvh` (very old Safari, older
+ *   Firefox), then `min-height: 100dvh` which overrides on modern
+ *   browsers.
+ *
+ * ---------------------------------------------------------------------
+ * NO PADDING, NO MARGIN
+ * ---------------------------------------------------------------------
+ *
+ *   The shell does not add padding. The AuthModal's own `.layer`
+ *   (also in AuthModal.module.css) already applies `padding: var(
+ *   --bp-space-4)` and centers the dialog. Adding padding here
+ *   would double up, pushing the modal card slightly off-center on
+ *   narrow viewports.
+ *
+ *   The shell is a pure background: paint the gradient, own the
+ *   viewport, get out of the way.
+ */
+
+.shell {
+  /*
+   * Fill the viewport. `100vh` first for fallback, `100dvh` for
+   * modern browsers (see file header).
+   */
+  min-height: 100vh;
+  min-height: 100dvh;
+
+  /*
+   * Branded deep-blue gradient. Matches the homepage hero's palette
+   * so the auth pages feel like the same product, appropriately
+   * subdued for a focused task.
+   */
+  background: linear-gradient(135deg, #0d2b63 0%, #061a45 100%);
+  background-attachment: fixed;
+
+  /*
+   * Position relative so any future absolutely-positioned child
+   * (e.g. a small "Back to homepage" link in the corner) anchors
+   * to this shell rather than the viewport.
+   */
+  position: relative;
+}

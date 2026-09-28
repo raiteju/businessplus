@@ -1,0 +1,343 @@
+/*
+ * MediaLibraryGrid styles.
+ *
+ * Companion stylesheet for components/shared/MediaLibraryGrid.tsx.
+ * Every class referenced in the TSX is defined here. A missing class
+ * resolves to `undefined` and the browser silently falls back to UA
+ * defaults (handoff Lesson #188) -- the failure mode is a visual
+ * regression, not a build error.
+ *
+ * ---------------------------------------------------------------------
+ * DIMENSIONS MATCH THE EXISTING GRIDS
+ * ---------------------------------------------------------------------
+ *
+ *   `.grid` uses `repeat(auto-fill, minmax(110px, 1fr))` with a 10px
+ *   gap; tiles use `aspect-ratio: 1 / 1`, `border: 1px solid
+ *   #e5e7eb`, `border-radius: 8px`. IDENTICAL to
+ *   `AttachmentGrid.module.css` and `ReviewPhotoGrid.module.css`.
+ *
+ *   A user moving between the library, a review detail page, and a
+ *   quotation sees the same tile shape and the same hover lift. No
+ *   new design language is introduced by this file.
+ *
+ * ---------------------------------------------------------------------
+ * TWO AFFORDANCES ON THE PREVIEW
+ * ---------------------------------------------------------------------
+ *
+ *   `.preview` is a `position: relative` container that holds two
+ *   siblings:
+ *
+ *     - `.previewLink`  -- the browse affordance. Fills the tile,
+ *                          `<a target="_blank">` in the TSX.
+ *     - `.removeButton` -- the destructive affordance. Absolutely
+ *                          positioned top-right, does NOT nest
+ *                          inside the anchor.
+ *
+ *   Two separate hit targets, cleanly separated. A single click never
+ *   has to disambiguate "open" from "delete".
+ *
+ * ---------------------------------------------------------------------
+ * REMOVE BUTTON VISIBILITY
+ * ---------------------------------------------------------------------
+ *
+ *   The button is always rendered (never `display: none`) so it is
+ *   reachable by keyboard and screen reader without a hover state
+ *   preceding it. To keep the grid visually calm, its default state
+ *   is semi-transparent; it reaches full opacity on tile hover and
+ *   on its own focus-visible state.
+ *
+ *   On a touch device there is no hover -- the button's default
+ *   opacity is high enough (0.85) to remain a legible tap target.
+ *
+ * ---------------------------------------------------------------------
+ * TOKENS
+ * ---------------------------------------------------------------------
+ *
+ *      #0058f9  -- primary blue (focus rings, hover accents)
+ *      #dc2626  -- danger red (remove button hover)
+ *      #fee2e2  -- very light red (remove button hover bg)
+ *      #0f172a  -- near-black text
+ *      #6b7280  -- muted body text
+ *      #9ca3af  -- lighter muted
+ *      #d1d5db  -- default border grey
+ *      #e5e7eb  -- lighter border grey
+ *      #f3f4f6  -- surface grey (image tile bg)
+ *      #f9fafb  -- lighter surface (file tile bg)
+ *      #ffffff  -- card white
+ */
+
+/* ---------------------------------------------------------------------
+ * Wrapper
+ * --------------------------------------------------------------------- */
+
+.wrapper {
+  display: block;
+}
+
+.summary {
+  margin: 0 0 14px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #6b7280;
+}
+
+/* ---------------------------------------------------------------------
+ * Error banner (delete failure)
+ *
+ * Dismissed by the user, so no auto-hide. A failed delete means the
+ * asset is still live; the banner sits above the grid until the user
+ * acknowledges it or retries.
+ * --------------------------------------------------------------------- */
+
+.errorBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  background-color: #fee2e2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+}
+
+.errorText {
+  font-size: 13px;
+  line-height: 1.4;
+  color: #991b1b;
+}
+
+.errorDismiss {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #991b1b;
+  background-color: transparent;
+  border: 1px solid #991b1b;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.errorDismiss:hover {
+  background-color: rgba(153, 27, 27, 0.08);
+}
+
+.errorDismiss:focus-visible {
+  outline: 2px solid #991b1b;
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------------
+ * Grid
+ * --------------------------------------------------------------------- */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+}
+
+/* ---------------------------------------------------------------------
+ * Preview (image or format-labelled card)
+ * --------------------------------------------------------------------- */
+
+.preview {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.previewLink {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background-color: #f3f4f6;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-decoration: none;
+  transition:
+    transform 120ms ease,
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.previewLink:hover {
+  border-color: #d1d5db;
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.08);
+}
+
+.previewLink:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.previewImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.previewFileLabel {
+  display: block;
+  padding: 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #6b7280;
+  text-align: center;
+  word-break: break-word;
+}
+
+/* ---------------------------------------------------------------------
+ * Remove button (overlaid top-right of .preview)
+ * --------------------------------------------------------------------- */
+
+.removeButton {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1;
+  color: #ffffff;
+  background-color: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  cursor: pointer;
+  opacity: 0.85;
+  transition:
+    opacity 120ms ease,
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+/* Full opacity when the user is engaging with this tile -- either
+   hovering anywhere on it, or keyboard-focused on the button itself. */
+.tile:hover .removeButton,
+.removeButton:focus-visible {
+  opacity: 1;
+}
+
+.removeButton:hover {
+  background-color: #dc2626;
+  border-color: #dc2626;
+}
+
+.removeButton:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.removeButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.removeButtonGlyph {
+  display: block;
+  font-weight: 700;
+  transform: translateY(-1px);
+}
+
+/* ---------------------------------------------------------------------
+ * Filename + meta (below the tile)
+ * --------------------------------------------------------------------- */
+
+.filename {
+  margin: 8px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta {
+  margin: 2px 0 0;
+  font-size: 11px;
+  line-height: 1.3;
+  color: #9ca3af;
+}
+
+/* ---------------------------------------------------------------------
+ * Empty state
+ * --------------------------------------------------------------------- */
+
+.empty {
+  padding: 48px 20px;
+  text-align: center;
+}
+
+.emptyTitle {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.emptyBody {
+  margin: 0 auto;
+  max-width: 420px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #6b7280;
+}
+
+/* ---------------------------------------------------------------------
+ * Responsive -- narrow screens
+ * --------------------------------------------------------------------- */
+
+@media (max-width: 480px) {
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+    gap: 12px;
+  }
+
+  .removeButton {
+    width: 24px;
+    height: 24px;
+    font-size: 14px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Reduced motion
+ * --------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .previewLink,
+  .removeButton,
+  .errorDismiss {
+    transition: none;
+  }
+
+  .previewLink:hover {
+    box-shadow: none;
+  }
+}

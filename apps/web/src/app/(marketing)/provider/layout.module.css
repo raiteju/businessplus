@@ -1,0 +1,41 @@
+/*
+ * @businessplus/web -- provider route-group layout styles
+ *
+ * Companion stylesheet for `(marketing)/provider/layout.tsx`. Mirrors
+ * the two classes the standard layout defines -- `.shell` (flex
+ * column, viewport height) and `.main` (flex: 1) -- so a short page
+ * pushes the footer to the bottom of the viewport rather than
+ * floating it mid-screen.
+ *
+ * ─────────────────────────────────────────────────────────────
+ * WHY A LOCAL COPY (NOT A SHARED CSS MODULE)
+ * ─────────────────────────────────────────────────────────────
+ *
+ *   The `(standard)` layout has an equivalent pair of classes in its
+ *   own `layout.module.css`. Extracting a shared CSS module across
+ *   two sibling route groups would couple two independent layouts
+ *   to one file -- a change to the customer shell would silently
+ *   affect the provider shell. The extraction threshold is "3+
+ *   consumers", same rule the codebase applies to components.
+ *
+ *   When a third route group needs the same two-rule shell, THAT is
+ *   the moment to extract. Not before.
+ */
+
+.shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.main {
+  /*
+   * `flex: 1` makes the main element absorb all leftover vertical
+   * space, pushing the footer to the viewport bottom when the page
+   * content is shorter than the screen. Without it, a short page
+   * (a leads list with one row, or the coming-soon card on
+   * /provider/subscription before the seed runs) would render the
+   * footer mid-screen with a large empty gap below it.
+   */
+  flex: 1;
+}

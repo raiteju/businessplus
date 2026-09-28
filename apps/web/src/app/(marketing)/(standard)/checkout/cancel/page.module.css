@@ -1,0 +1,209 @@
+/*
+ * @businessplus/web -- /checkout/cancel styles
+ *
+ * Companion stylesheet for the PayPal cancel landing page. Covers a
+ * single centered status card with an icon, title, body, actions, and
+ * an optional meta block. Every class referenced in the TSX must
+ * exist here (Codebase Rule).
+ *
+ * ---------------------------------------------------------------------
+ * WHY THIS FILE IS A NEAR-TWIN OF /checkout/return/page.module.css
+ * ---------------------------------------------------------------------
+ *
+ *   The two pages render the same SHAPE of content -- one centered
+ *   card, a status icon, a title, a body, two actions, and an
+ *   optional order-ref meta block. Sharing a stylesheet via
+ *   `composes` would couple two routes with different semantic
+ *   meanings ("payment succeeded" vs. "purchase cancelled") to one
+ *   file, and any future tweak to one page's layout would ripple to
+ *   the other without a clear reason.
+ *
+ *   Duplicating the CSS is the correct call here. Same posture as
+ *   `OrderRow.module.css` vs. `JobRow.module.css` -- two surfaces,
+ *   same visual language, independent ownership. When a THIRD
+ *   status-card page appears, THAT is the moment to extract a shared
+ *   `<StatusCard>` component + stylesheet. Not before.
+ *
+ * ---------------------------------------------------------------------
+ * ICON VARIANTS -- TWO, NOT THREE
+ * ---------------------------------------------------------------------
+ *
+ *   This page renders exactly two states:
+ *
+ *     `.iconCancelled`  grey  -- the default "customer cancelled"
+ *                                 outcome (also used for the
+ *                                 missing-orderId defensive case)
+ *     `.iconSuccess`    green -- the rare back-button race where
+ *                                 the order was fulfilled anyway
+ *
+ *   No amber (processing) variant: a cancel landing page is never
+ *   "in flight". No red (error) variant: cancellation is not an
+ *   error state, it is a user decision. The grey palette is
+ *   deliberately neutral -- amber would read as a warning, red as
+ *   a failure. Neither is honest.
+ *
+ * ---------------------------------------------------------------------
+ * LAYOUT VALUES MATCH THE RETURN PAGE
+ * ---------------------------------------------------------------------
+ *
+ *   Same max-width (480px), same padding scale, same 56px icon
+ *   circle with a 28px glyph. A customer bouncing between the two
+ *   pages during a retry sees a stable, familiar card. Any change
+ *   to one should be mirrored in the other -- keep them in sync by
+ *   convention, not by force.
+ */
+
+/* -- Card container -- */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  max-width: 480px;
+  margin: 48px auto 56px;
+  padding: 36px 28px 28px;
+  border: 1px solid var(--color-border-subtle, #e5e7eb);
+  border-radius: 14px;
+  background: var(--color-surface, #ffffff);
+}
+
+/* -- Status icon -- */
+
+.statusIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  margin-bottom: 18px;
+}
+
+/*
+ * Neutral grey for the "you cancelled" outcome. Reads as "no
+ * action happened" rather than "something went wrong".
+ */
+.iconCancelled {
+  background: #f3f4f6;
+  color: #374151;
+}
+
+/*
+ * Green for the "actually, it went through" race. Same palette as
+ * the return page's success icon so the customer recognises the
+ * state instantly.
+ */
+.iconSuccess {
+  background: #dcfce7;
+  color: #166534;
+}
+
+/* -- Title + body -- */
+
+.title {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--color-text, #111827);
+  margin: 0 0 10px;
+  line-height: 1.25;
+}
+
+.body {
+  font-size: 14px;
+  color: var(--color-text-muted, #6b7280);
+  margin: 0 0 24px;
+  line-height: 1.6;
+  max-width: 380px;
+}
+
+/* -- Actions -- */
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-bottom: 24px;
+}
+
+.primaryAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 260px;
+  padding: 11px 20px;
+  border: 1px solid var(--color-primary, #2563eb);
+  border-radius: 10px;
+  background: var(--color-primary, #2563eb);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.primaryAction:hover {
+  background: var(--color-primary-hover, #1d4ed8);
+  border-color: var(--color-primary-hover, #1d4ed8);
+}
+
+.secondaryAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px;
+  color: var(--color-text-muted, #6b7280);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color 120ms ease, border-color 120ms ease;
+}
+
+.secondaryAction:hover {
+  color: var(--color-text, #111827);
+  border-bottom-color: var(--color-border-strong, #d1d5db);
+}
+
+/* -- Meta block (order ref + status) -- */
+
+.meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  max-width: 320px;
+  margin: 8px 0 0;
+  padding-top: 18px;
+  border-top: 1px solid var(--color-border-subtle, #e5e7eb);
+  text-align: left;
+}
+
+.metaRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.metaLabel {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-text-muted, #9ca3af);
+  margin: 0;
+}
+
+.metaValue {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text, #111827);
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}

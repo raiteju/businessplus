@@ -1,0 +1,607 @@
+/*
+ * @businessplus/web -- ReviewForm styles
+ *
+ * Companion stylesheet for components/dashboard/ReviewForm.tsx.
+ * Every class referenced in the TSX is defined here. A missing class
+ * resolves to `undefined` and the browser silently falls back to UA
+ * defaults (handoff Lesson #188) -- the failure mode is a visual
+ * regression, not a build error.
+ *
+ * ---------------------------------------------------------------------
+ * CLASS INVENTORY
+ * ---------------------------------------------------------------------
+ *
+ *   Trigger (collapsed state):
+ *     trigger, triggerIcon
+ *
+ *   Form shell:
+ *     form, heading, subheading
+ *
+ *   Fields:
+ *     fieldGroup, label, requiredMarker, optionalMarker
+ *
+ *   Star picker:
+ *     stars, starButton, starButtonActive, starIcon, ratingLabel
+ *
+ *   Body textarea:
+ *     textarea, metaRow, helper, counter, counterError
+ *
+ *   Photos:
+ *     photoHint
+ *     photoGrid, photoTile, photoThumb, photoRemove
+ *     photoAddTile, photoAddLabel
+ *
+ *   Error + actions:
+ *     error, actions, cancel, submit
+ *
+ * ---------------------------------------------------------------------
+ * PHOTO SECTION -- AFTER THE PICKER RE-WIRE
+ * ---------------------------------------------------------------------
+ *
+ *   The inline uploader used to live in this file's TSX. Three
+ *   classes supported that flow and are now dead:
+ *
+ *     .photoInput      -- the hidden <input type="file"> (moved into
+ *                         `<MediaPicker>`).
+ *     .photoUploading  -- the "Uploading 2 photos..." progress line
+ *                         (the picker shows its own upload state
+ *                         inside the modal).
+ *     .photoErrorMsg   -- the per-selection upload error line (also
+ *                         now the picker's concern).
+ *
+ *   All three were removed in this revision. If you grep for them
+ *   anywhere in the repo and find a reference, the reference is
+ *   stale -- the classes do not exist.
+ *
+ *   The photo section is now a simple grid: N already-chosen photos
+ *   (each with a local X), plus a single `+ Add` / `Edit` tile that
+ *   opens the picker. Removing the upload-state styles shrinks this
+ *   file by ~80 lines and eliminates a whole category of drift (the
+ *   upload spinner no longer has to stay in sync with a modal that
+ *   renders its own).
+ *
+ * ---------------------------------------------------------------------
+ * TWO VISUAL STATES
+ * ---------------------------------------------------------------------
+ *
+ *   Trigger (collapsed)
+ *     An outline button with a star icon and "Leave a review" label.
+ *     Blue-on-white. Compact enough to sit inside a card row without
+ *     dominating the layout.
+ *
+ *   Form (expanded)
+ *     A white card with a heading, star picker, textarea, a photo
+ *     grid, and a two-button action row (Cancel secondary, Submit
+ *     primary). Sits inline in the same slot the trigger occupied.
+ *
+ * ---------------------------------------------------------------------
+ * STAR BUTTONS -- OVERLAPPING HIT TARGETS
+ * ---------------------------------------------------------------------
+ *
+ *   Each star is a 28x28 `<button>` with no padding and no gap on
+ *   the container's horizontal axis. The stars sit flush, so a
+ *   customer who aims for star 3 (whose visual center is at the
+ *   left of the button) still hits star 3 -- padding would create
+ *   dead zones between clicks.
+ *
+ *   Hover state is driven by JS (`hoverRating`), not CSS -- the
+ *   TSX decides which stars are "filled" based on the pointer
+ *   position. CSS only paints the states it is told to.
+ *
+ * ---------------------------------------------------------------------
+ * PHOTO GRID
+ * ---------------------------------------------------------------------
+ *
+ *   A single CSS Grid container that lays out both the chosen photo
+ *   thumbnails and the `+ Add` / `Edit` tile in the same row flow.
+ *   The `auto-fill / minmax(96px, 1fr)` pattern gives 4 tiles on a
+ *   desktop and 3 on a phone without a media query.
+ *
+ *   Every tile is a 1:1 square via `aspect-ratio: 1 / 1` -- the
+ *   thumbnails render at the same size as the add-tile, so the grid
+ *   stays visually even as photos are added and removed.
+ *
+ *   `.photoRemove` is a small circular delete button overlaid on
+ *   the top-right corner of each thumbnail. 24px, semi-opaque dark
+ *   background, white X. Scaled up slightly on hover. This button
+ *   performs LOCAL removal -- it filters one photo out of the
+ *   parent's `photos` array without touching the picker. See the
+ *   TSX file header "PER-TILE REMOVE IS STILL LOCAL".
+ *
+ * ---------------------------------------------------------------------
+ * TOKENS
+ * ---------------------------------------------------------------------
+ *
+ *      #0058f9  -- primary blue
+ *      #0046c7  -- primary blue hover
+ *      #eff6ff  -- very light blue
+ *      #0f172a  -- near-black text
+ *      #4b5563  -- muted body text
+ *      #6b7280  -- lighter muted
+ *      #9ca3af  -- placeholder grey / disabled button grey
+ *      #d1d5db  -- default border grey / star empty outline
+ *      #e5e7eb  -- lighter border grey
+ *      #f3f4f6  -- surface grey (cancel hover)
+ *      #f9fafb  -- lighter surface
+ *      #ffffff  -- card white
+ *      #fbbf24  -- star gold (filled)
+ *      #dc2626  -- error red
+ *      #fef2f2  -- error red bg
+ *      #fecaca  -- error red border
+ *      #b91c1c  -- darker error red
+ */
+
+/* ---------------------------------------------------------------------
+ * Trigger (collapsed state)
+ * --------------------------------------------------------------------- */
+
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 18px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #0058f9;
+  background-color: #ffffff;
+  border: 1px solid #0058f9;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.trigger:hover {
+  background-color: #eff6ff;
+  color: #0046c7;
+  border-color: #0046c7;
+}
+
+.trigger:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.triggerIcon {
+  flex-shrink: 0;
+  color: #0058f9;
+}
+
+.trigger:hover .triggerIcon {
+  color: #0046c7;
+}
+
+/* ---------------------------------------------------------------------
+ * Form shell
+ * --------------------------------------------------------------------- */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 20px 24px;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+}
+
+.heading {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #0f172a;
+}
+
+.subheading {
+  margin: -14px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+/* ---------------------------------------------------------------------
+ * Field groups
+ * --------------------------------------------------------------------- */
+
+.fieldGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.label {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #0f172a;
+}
+
+.requiredMarker {
+  color: #dc2626;
+}
+
+.optionalMarker {
+  font-weight: 400;
+  color: #6b7280;
+}
+
+/* ---------------------------------------------------------------------
+ * Star picker
+ *
+ * Container has no horizontal gap -- the buttons sit flush so the
+ * whole row reads as a single rating control. See file header
+ * "STAR BUTTONS -- OVERLAPPING HIT TARGETS".
+ * --------------------------------------------------------------------- */
+
+.stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+}
+
+.starButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  color: #d1d5db;
+  transition:
+    color 100ms ease,
+    transform 100ms ease;
+}
+
+.starButton:hover:not(:disabled) {
+  transform: scale(1.08);
+}
+
+.starButton:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.starButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.starButtonActive {
+  color: #fbbf24;
+}
+
+.starIcon {
+  display: block;
+  width: 28px;
+  height: 28px;
+}
+
+.ratingLabel {
+  margin-left: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #0f172a;
+}
+
+/* ---------------------------------------------------------------------
+ * Textarea
+ * --------------------------------------------------------------------- */
+
+.textarea {
+  width: 100%;
+  min-height: 100px;
+  padding: 12px 14px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #0f172a;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  outline: none;
+  resize: vertical;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.textarea::placeholder {
+  color: #9ca3af;
+}
+
+.textarea:hover:not(:disabled) {
+  border-color: #9ca3af;
+}
+
+.textarea:focus {
+  border-color: #0058f9;
+  box-shadow: 0 0 0 3px #eff6ff;
+}
+
+.textarea:disabled {
+  color: #6b7280;
+  background-color: #f9fafb;
+  cursor: not-allowed;
+}
+
+/* ---------------------------------------------------------------------
+ * Meta row -- helper text on the left, character counter on the right
+ * --------------------------------------------------------------------- */
+
+.metaRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-height: 18px;
+}
+
+.helper {
+  flex: 1 1 auto;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+.counter {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: #6b7280;
+  white-space: nowrap;
+}
+
+.counterError {
+  color: #dc2626;
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------------
+ * Photos -- hint, grid, thumbnail tiles, add tile
+ *
+ * The hidden-input pattern and the upload-progress / upload-error
+ * lines lived here before this revision. They moved into the shared
+ * `<MediaPicker>` component. See the file header for the full list.
+ * --------------------------------------------------------------------- */
+
+.photoHint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+.photoGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.photoTile {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  border-radius: 8px;
+  overflow: hidden;
+  background-color: #f3f4f6;
+  border: 1px solid #e5e7eb;
+}
+
+.photoThumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.photoRemove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: #ffffff;
+  background-color: rgba(15, 23, 42, 0.72);
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    transform 120ms ease;
+}
+
+.photoRemove:hover:not(:disabled) {
+  background-color: rgba(15, 23, 42, 0.92);
+  transform: scale(1.06);
+}
+
+.photoRemove:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.photoRemove:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.photoAddTile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  aspect-ratio: 1 / 1;
+  padding: 8px;
+  color: #4b5563;
+  background-color: #ffffff;
+  border: 1.5px dashed #d1d5db;
+  border-radius: 8px;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    color 120ms ease,
+    background-color 120ms ease;
+}
+
+.photoAddTile:hover:not(:disabled) {
+  color: #0058f9;
+  border-color: #0058f9;
+  background-color: #eff6ff;
+}
+
+.photoAddTile:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.photoAddTile:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.photoAddLabel {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+/* ---------------------------------------------------------------------
+ * Error message
+ * --------------------------------------------------------------------- */
+
+.error {
+  margin: 0;
+  padding: 10px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #b91c1c;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+}
+
+/* ---------------------------------------------------------------------
+ * Actions row
+ *
+ * Cancel on the left (secondary), Submit on the right (primary).
+ * Right-aligned submit matches the reply form's convention.
+ * --------------------------------------------------------------------- */
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.cancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 20px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #4b5563;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.cancel:hover:not(:disabled) {
+  color: #0f172a;
+  background-color: #f3f4f6;
+  border-color: #9ca3af;
+}
+
+.cancel:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.cancel:disabled {
+  color: #9ca3af;
+  cursor: not-allowed;
+}
+
+.submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 24px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #ffffff;
+  background-color: #0058f9;
+  border: 1px solid #0058f9;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    opacity 120ms ease;
+}
+
+.submit:hover:not(:disabled) {
+  background-color: #0046c7;
+  border-color: #0046c7;
+}
+
+.submit:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.submit:disabled {
+  background-color: #9ca3af;
+  border-color: #9ca3af;
+  cursor: not-allowed;
+}
+
+/* ---------------------------------------------------------------------
+ * Reduced motion
+ * --------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .trigger,
+  .starButton,
+  .textarea,
+  .photoRemove,
+  .photoAddTile,
+  .cancel,
+  .submit {
+    transition: none;
+  }
+
+  .starButton:hover:not(:disabled) {
+    transform: none;
+  }
+
+  .photoRemove:hover:not(:disabled) {
+    transform: none;
+  }
+}

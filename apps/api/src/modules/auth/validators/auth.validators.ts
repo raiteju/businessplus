@@ -36,6 +36,35 @@
  *     belongs in a separate concern; length is a hard floor.
  *   - Email deliverability. `z.string().email()` checks format only.
  *     MX-record checks happen (optionally) at the send-verification step.
+ *
+ * UPDATE-AVATAR (this revision)
+ *
+ *   `updateAvatarSchema` was added alongside the Web-side avatar
+ *   picker on /provider/profile. It belongs HERE, not in the
+ *   controller — the auth module keeps every request schema in this
+ *   file, and both `auth.controller.ts` and `auth.routes.ts` import
+ *   from this file. Placing it anywhere else would be an outlier.
+ *
+ *   `avatarUrl` is `string | null`, not `string | undefined`:
+ *   - A non-empty string sets the avatar (Cloudinary public_id OR
+ *     absolute URL — see below).
+ *   - `null` explicitly clears the avatar (reverts to initials).
+ *   - Omitting the field is a validation failure. There is no
+ *     "leave unchanged" semantic for a single-field PATCH; a request
+ *     with no field would be a no-op and should be rejected rather
+ *     than silently succeed.
+ *
+ *   NOT validated as a URL. A Cloudinary public_id is a path-like
+ *   identifier (`businessplus/avatars/xyz`), not a URL. Enforcing
+ *   `.url()` would reject every legitimate Cloudinary write. The
+ *   absolute-URL form (Google OAuth `picture` claim) is also accepted
+ *   by the same field — see the Web-side `UserAvatar` component for
+ *   how it renders both shapes.
+ *
+ *   Length bounded [1, 500]. Cloudinary public_ids for avatars are
+ *   well under 300 chars in practice; 500 is a generous ceiling that
+ *   never fires for legitimate input and rejects a pathological
+ *   payload before it reaches the repository.
  */
 
 import { z } from 'zod';
@@ -200,6 +229,25 @@ export const changePasswordSchema = z
 
 export type ChangePasswordBody = z.infer<typeof changePasswordSchema>;
 
+/**
+ * PATCH /api/v1/auth/me/avatar (authenticated)
+ *
+ * Sets or clears the authenticated caller's avatar. Both roles
+ * (customer, provider) can call it — the field is user-scoped, not
+ * role-scoped. See the file header "UPDATE-AVATAR" for the shape
+ * rationale and why the string is not URL-validated.
+ *
+ * `avatarUrl: null` clears the avatar. Sending `{}` (no field) is a
+ * validation failure — the endpoint has no "leave unchanged" mode.
+ */
+export const updateAvatarSchema = z
+  .object({
+    avatarUrl: z.string().min(1).max(500).nullable(),
+  })
+  .strict();
+
+export type UpdateAvatarBody = z.infer<typeof updateAvatarSchema>;
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Aggregate export for convenient imports
 // ─────────────────────────────────────────────────────────────────────────────
@@ -209,6 +257,12 @@ export type ChangePasswordBody = z.infer<typeof changePasswordSchema>;
  * (e.g. the test suite, or a future OpenAPI generator) can do
  * `import { authSchemas } from './validators/auth.validators'` instead
  * of naming each schema individually.
+ *
+ * A new endpoint schema MUST be added here in the same change. Missing
+ * an entry does not break compilation — it silently produces an
+ * incomplete aggregate that a future consumer (tests, OpenAPI) would
+ * discover at its own failure. The rule is: new schema, same-commit
+ * addition to this object.
  */
 export const authSchemas = {
   register: registerSchema,
@@ -217,4 +271,5 @@ export const authSchemas = {
   forgotPassword: forgotPasswordSchema,
   resetPassword: resetPasswordSchema,
   changePassword: changePasswordSchema,
+  updateAvatar: updateAvatarSchema,
 } as const;

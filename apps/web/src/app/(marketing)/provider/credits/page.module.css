@@ -1,0 +1,127 @@
+/*
+ * @businessplus/web -- /provider/credits styles
+ *
+ * Companion stylesheet for page.tsx. Covers the header, the form
+ * section (an empty container that CreditsPurchaseForm renders
+ * into), and the "How credits work" note block below the form.
+ *
+ * ---------------------------------------------------------------------
+ * SCOPE
+ * ---------------------------------------------------------------------
+ *
+ *   This module styles only the page chrome. The form's internal
+ *   markup (pack cards, submit button, error banner) lives in
+ *   CreditsPurchaseForm.module.css and is NOT addressed here.
+ *
+ *   The outer `<div className="container">` is the app-wide centered
+ *   max-width wrapper -- it owns its own padding and max-width. This
+ *   file does not touch it.
+ *
+ * ---------------------------------------------------------------------
+ * SPACING RHYTHM
+ * ---------------------------------------------------------------------
+ *
+ *   Header -> form -> notes reads as three visually distinct blocks.
+ *   The vertical rhythm is 8px between header title and subtitle,
+ *   32px between blocks. Matches the /account/orders page's rhythm
+ *   so the two pages feel like siblings.
+ */
+
+/* -- Header -- */
+
+.header {
+  margin-bottom: 32px;
+}
+
+.title {
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--color-text, #111827);
+  margin: 0 0 8px;
+  line-height: 1.2;
+}
+
+.subtitle {
+  font-size: 14px;
+  color: var(--color-text-muted, #6b7280);
+  margin: 0;
+  line-height: 1.55;
+  max-width: 640px;
+}
+
+/* -- Form section -- */
+
+/*
+ * The form section is deliberately bare: a plain block-level
+ * container with bottom margin. The form inside owns its own
+ * padding, borders, and grid. Keeping the wrapper thin means the
+ * form can be re-used in another context (a modal, a settings
+ * sub-page) without an inherited box model fighting it.
+ */
+.formSection {
+  margin-bottom: 40px;
+}
+
+/* -- "How credits work" notes -- */
+
+.noteSection {
+  padding: 24px;
+  border: 1px solid var(--color-border-subtle, #e5e7eb);
+  border-radius: 12px;
+  background: var(--color-surface-subtle, #f9fafb);
+}
+
+.noteHeading {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-text, #111827);
+  margin: 0 0 12px;
+  letter-spacing: 0.01em;
+}
+
+.noteList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.noteItem {
+  position: relative;
+  padding-left: 20px;
+  font-size: 14px;
+  color: var(--color-text-muted, #6b7280);
+  line-height: 1.6;
+}
+
+/*
+ * Inline bullet, not `list-style`. A `list-style-type: disc` renders
+ * at the browser's default font size and vertical alignment, which
+ * does not match the note's 14px line height on every engine. A
+ * positioned pseudo-element gives a stable dot that sits on the
+ * text's optical center.
+ */
+.noteItem::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 0.6em;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-primary, #2563eb);
+  opacity: 0.6;
+}
+
+.noteLink {
+  color: var(--color-primary, #2563eb);
+  font-weight: 600;
+  text-decoration: none;
+  border-bottom: 1px solid currentColor;
+}
+
+.noteLink:hover {
+  color: var(--color-primary-hover, #1d4ed8);
+}

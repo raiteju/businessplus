@@ -130,7 +130,7 @@ import { QuoteRequest } from '../shared/models/QuoteRequest.model';
 import { Review } from '../shared/models/Review.model';
 import { User } from '../shared/models/User.model';
 
-import { upsertPreferences } from '../modules/notification/notification.repository';
+import { upsertPreferences } from '../modules/notification/notification-preferences.repository';
 import { sendNotification } from '../modules/notification/notification.service';
 
 import type { NotificationType } from '@businessplus/shared-types';

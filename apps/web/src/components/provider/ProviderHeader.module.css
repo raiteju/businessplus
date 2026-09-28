@@ -1,0 +1,576 @@
+/*
+ * apps/web/src/components/provider/ProviderHeader.module.css
+ *
+ * Companion stylesheet for components/provider/ProviderHeader.tsx.
+ * Every class referenced in the TSX is defined here. A missing class
+ * resolves to `undefined` and the browser silently falls back to UA
+ * defaults (handoff Lesson #188) -- the failure mode is a visual
+ * regression, not a build error.
+ *
+ * ---------------------------------------------------------------------
+ * WHAT CHANGED IN THIS REVISION (avatar-initials cleanup)
+ * ---------------------------------------------------------------------
+ *
+ *   One dead class was removed: `.avatarInitials` (plus its
+ *   corresponding override inside the 480px media query).
+ *
+ *   The avatar dropdown trigger previously rendered an inline
+ *   initials circle via a local `getInitials` helper. As of the
+ *   shared-`UserAvatar` refactor, it renders
+ *   `components/shared/UserAvatar` (size="sm") -- the same component
+ *   used by the marketing drawer and the marketing user dropdown.
+ *   That component carries its own `.module.css`, so the local
+ *   initials styles are unused.
+ *
+ *   Grep verification before removal: no `styles.avatarInitials`
+ *   reference exists in `ProviderHeader.tsx`. The shared UserAvatar
+ *   reads from its own module.
+ *
+ *   The `.avatarButton` trigger styles REMAIN -- they define the
+ *   40x40 hit target and the 1px transparent border that becomes
+ *   blue on hover/focus. The shared avatar sits inside that frame.
+ *
+ * ---------------------------------------------------------------------
+ * WHAT CHANGED IN AN EARLIER REVISION (bell extraction)
+ * ---------------------------------------------------------------------
+ *
+ *   The bell markup was extracted to
+ *   `components/shared/NotificationBell.tsx` +
+ *   `components/shared/NotificationBell.module.css`. Every bell-only
+ *   class was removed from this file:
+ *
+ *     .iconButton            (bell trigger)
+ *     .badge                 (bell unread pill)
+ *     .dropdownCount         (bell header "N new")
+ *     .dropdownEmpty         (bell empty state)
+ *     .dropdownEmptyTitle
+ *     .dropdownEmptyBody
+ *     .notificationList
+ *     .notificationItem
+ *     .notificationTitle
+ *     .notificationBody
+ *     .notificationTime
+ *     .dropdownFooter        (bell "Mark all as read" bar)
+ *     .dropdownFooterBtn
+ *
+ *   This file now only styles:
+ *     - the header shell (brand, desktop nav, actions cluster)
+ *     - the avatar dropdown (still local to the header)
+ *     - the mobile drawer
+ *
+ *   The `.dropdownWrap`, `.dropdown`, `.dropdownHeader`,
+ *   `.dropdownTitle`, and `.dropdownSubtitle` classes REMAIN -- the
+ *   avatar dropdown still uses them.
+ *
+ * ---------------------------------------------------------------------
+ * LAYOUT SHAPE
+ * ---------------------------------------------------------------------
+ *
+ *   .inner is a three-region flex row:
+ *
+ *     [ brand ]  [ nav ]           [ actions ]
+ *       left      center             right
+ *
+ *   On narrow screens the nav hides and a hamburger appears to the
+ *   right of the actions cluster. The bell + avatar stay visible at
+ *   all widths -- they are the two primary affordances.
+ *
+ * ---------------------------------------------------------------------
+ * AVATAR DROPDOWN POSITIONING
+ * ---------------------------------------------------------------------
+ *
+ *   The avatar dropdown sits inside `.dropdownWrap` (position:
+ *   relative). The dropdown itself is `position: absolute; right: 0;
+ *   top: calc(100% + 8px)` -- 8px below the trigger, right-aligned to
+ *   its wrapper. Right-alignment is important: a left-aligned
+ *   dropdown under the avatar would overflow the viewport's right
+ *   edge on mobile.
+ *
+ *   `.dropdown` uses a fixed width (320px) with `max-width: calc(
+ *   100vw - 32px)` so it never overflows on small screens.
+ *
+ * ---------------------------------------------------------------------
+ * PALETTE (same as the rest of the provider surface)
+ * ---------------------------------------------------------------------
+ *
+ *      #0058f9  -- primary blue
+ *      #0046c7  -- primary blue hover
+ *      #eff6ff  -- very light blue
+ *      #0f172a  -- near-black text
+ *      #1f2937  -- dark body text
+ *      #4b5563  -- muted body text
+ *      #6b7280  -- lighter muted
+ *      #9ca3af  -- placeholder grey
+ *      #d1d5db  -- default border grey
+ *      #e5e7eb  -- lighter border grey
+ *      #f3f4f6  -- surface grey
+ *      #f9fafb  -- lighter surface (hover bg)
+ *      #ffffff  -- card white
+ */
+
+/* ---------------------------------------------------------------------
+ * Header shell
+ * --------------------------------------------------------------------- */
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background-color: #ffffff;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.inner {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  height: 64px;
+}
+
+/* ---------------------------------------------------------------------
+ * Brand
+ * --------------------------------------------------------------------- */
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.brand:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+.brandTag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #0058f9;
+  background-color: #eff6ff;
+  border-radius: 4px;
+}
+
+/* ---------------------------------------------------------------------
+ * Nav (desktop)
+ * --------------------------------------------------------------------- */
+
+.nav {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.navList {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.navLink {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: #4b5563;
+  text-decoration: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.navLink:hover {
+  color: #0f172a;
+  background-color: #f3f4f6;
+}
+
+.navLink:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.navLinkActive {
+  color: #0058f9;
+  background-color: #eff6ff;
+  font-weight: 600;
+}
+
+.navLinkActive:hover {
+  color: #0058f9;
+  background-color: #eff6ff;
+}
+
+/* ---------------------------------------------------------------------
+ * Actions cluster
+ * --------------------------------------------------------------------- */
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+/*
+ * Each dropdown trigger sits inside a relatively-positioned wrapper.
+ * The dropdown panel is absolutely positioned inside this wrapper.
+ * Now used only by the avatar dropdown -- the bell's own wrapper is
+ * internal to components/shared/NotificationBell.
+ */
+.dropdownWrap {
+  position: relative;
+  display: inline-flex;
+}
+
+/* ---------------------------------------------------------------------
+ * Avatar trigger
+ *
+ * The trigger renders the shared <UserAvatar size="sm"> (32x32) inside
+ * a 40x40 button frame. `.avatarButton` owns the hit target and the
+ * transparent border that becomes visible on hover/focus; the shared
+ * component owns everything inside the frame.
+ * --------------------------------------------------------------------- */
+
+.avatarButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  background-color: transparent;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.avatarButton:hover {
+  border-color: #d1d5db;
+}
+
+.avatarButton:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.avatarButton[aria-expanded='true'] {
+  border-color: #0058f9;
+  box-shadow: 0 0 0 3px #eff6ff;
+}
+
+/*
+ * .avatarInitials used to live here. It styled the inline initials
+ * circle the trigger rendered before the shared-`UserAvatar`
+ * refactor. The class (and its override in the 480px media query
+ * below) is now dead -- the trigger delegates to
+ * `<UserAvatar size="sm">`, which carries its own styling in
+ * `UserAvatar.module.css`.
+ */
+
+/* ---------------------------------------------------------------------
+ * Avatar dropdown panel -- shared chrome with the old bell panel
+ * --------------------------------------------------------------------- */
+
+.dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 50;
+  width: 320px;
+  max-width: calc(100vw - 32px);
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  box-shadow:
+    0 10px 24px rgba(15, 23, 42, 0.08),
+    0 2px 6px rgba(15, 23, 42, 0.06);
+  overflow: hidden;
+  animation: dropdownIn 120ms ease-out;
+}
+
+@keyframes dropdownIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Avatar dropdown header -- name + role subtitle
+ * --------------------------------------------------------------------- */
+
+.dropdownHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid #f3f4f6;
+}
+
+.dropdownTitle {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dropdownSubtitle {
+  font-size: 12px;
+  font-weight: 500;
+  color: #6b7280;
+}
+
+/* ---------------------------------------------------------------------
+ * Avatar menu list ("Edit Profile", "Sign out")
+ * --------------------------------------------------------------------- */
+
+.menuList {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 6px 0;
+  list-style: none;
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 16px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #1f2937;
+  background-color: transparent;
+  border: none;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.menuItem:hover {
+  color: #0f172a;
+  background-color: #f9fafb;
+}
+
+.menuItem:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: -2px;
+}
+
+.menuItem:disabled {
+  color: #9ca3af;
+  cursor: not-allowed;
+}
+
+.menuItem:disabled:hover {
+  background-color: transparent;
+  color: #9ca3af;
+}
+
+.menuItem svg {
+  flex-shrink: 0;
+  color: #6b7280;
+}
+
+.menuItem:hover svg {
+  color: #0f172a;
+}
+
+/* ---------------------------------------------------------------------
+ * Mobile hamburger
+ * --------------------------------------------------------------------- */
+
+.hamburger {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  color: #4b5563;
+  background-color: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.hamburger:hover {
+  color: #0f172a;
+  background-color: #f3f4f6;
+}
+
+.hamburger:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------------
+ * Mobile drawer
+ * --------------------------------------------------------------------- */
+
+.backdrop {
+  position: fixed;
+  inset: 64px 0 0 0;
+  z-index: 30;
+  background-color: rgba(15, 23, 42, 0.35);
+}
+
+.drawer {
+  position: fixed;
+  top: 64px;
+  left: 0;
+  right: 0;
+  z-index: 35;
+  padding: 12px 16px 20px;
+  background-color: #ffffff;
+  border-bottom: 1px solid #e5e7eb;
+  box-shadow: 0 8px 16px rgba(15, 23, 42, 0.08);
+}
+
+.drawerList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.drawerLink {
+  display: block;
+  padding: 12px 14px;
+  font-size: 15px;
+  font-weight: 500;
+  color: #1f2937;
+  text-decoration: none;
+  border-radius: 6px;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.drawerLink:hover {
+  color: #0f172a;
+  background-color: #f3f4f6;
+}
+
+.drawerLink:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.drawerLinkActive {
+  color: #0058f9;
+  background-color: #eff6ff;
+  font-weight: 600;
+}
+
+.drawerLinkActive:hover {
+  color: #0058f9;
+  background-color: #eff6ff;
+}
+
+/* ---------------------------------------------------------------------
+ * Responsive -- hide nav, show hamburger, reposition dropdowns
+ * --------------------------------------------------------------------- */
+
+@media (max-width: 860px) {
+  .inner {
+    gap: 12px;
+    height: 60px;
+  }
+
+  .nav {
+    display: none;
+  }
+
+  .hamburger {
+    display: inline-flex;
+  }
+
+  .backdrop {
+    inset: 60px 0 0 0;
+  }
+
+  .drawer {
+    top: 60px;
+  }
+}
+
+@media (max-width: 480px) {
+  .actions {
+    gap: 2px;
+  }
+
+  .avatarButton,
+  .hamburger {
+    width: 36px;
+    height: 36px;
+  }
+
+  /*
+   * .avatarInitials override removed in this revision alongside the
+   * base class -- see the note in the "Avatar trigger" section above.
+   */
+
+  .dropdown {
+    width: 300px;
+  }
+
+  .dropdownHeader {
+    padding: 12px 14px 8px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Reduced motion
+ * --------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .navLink,
+  .avatarButton,
+  .hamburger,
+  .drawerLink,
+  .menuItem {
+    transition: none;
+  }
+
+  .dropdown {
+    animation: none;
+  }
+}

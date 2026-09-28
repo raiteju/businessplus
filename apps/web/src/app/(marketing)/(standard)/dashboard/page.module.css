@@ -1,0 +1,448 @@
+/*
+ * @businessplus/web -- customer dashboard styles
+ *
+ * Companion stylesheet for `(standard)/dashboard/page.tsx`. Every
+ * class referenced there is defined here. A missing class resolves
+ * to `undefined` and the browser silently falls back to UA defaults
+ * (handoff Lesson #188) -- the failure mode is a visual regression,
+ * not a build error.
+ *
+ * ---------------------------------------------------------------------
+ * LAYOUT -- MATCHES THE DESIGN MOCKUP
+ * ---------------------------------------------------------------------
+ *
+ *   Top to bottom:
+ *     - Welcome header (h1 + subtitle)
+ *     - KPI grid (3 cards on desktop, stacked on mobile)
+ *     - "My Jobs" section header (title left, "See all" link right)
+ *     - Job rows (or empty state)
+ *     - Partner CTA (component-owned, not styled here)
+ *
+ *   Each KPI card is a white surface with two columns:
+ *
+ *     [ value over label ] [ icon ]
+ *
+ *   Each job row is a white surface with three columns:
+ *
+ *     [ REF ] [ title ] [ View Details | View Quotations ]
+ *
+ * ---------------------------------------------------------------------
+ * TOKENS -- WITH FALLBACKS
+ * ---------------------------------------------------------------------
+ *
+ *   Same palette as `cart/page.module.css`,
+ *   `ServiceQuoteForm.module.css`, and
+ *   `services/[slug]/page.module.css`:
+ *
+ *      #0058f9  -- primary blue
+ *      #0046c7  -- primary blue hover
+ *      #0f172a  -- near-black text
+ *      #4b5563  -- muted body text
+ *      #6b7280  -- lighter muted
+ *      #9ca3af  -- placeholder grey
+ *      #d1d5db  -- default border grey
+ *      #e5e7eb  -- lighter border grey
+ *      #f3f4f6  -- surface grey
+ *      #f9fafb  -- lighter surface
+ *      #ffffff  -- card white
+ *
+ *   The palette is duplicated across four CSS modules. If a fourth
+ *   or fifth consumer appears, extract to `ui-tokens` (the package
+ *   already exists; the Web app just has not adopted it for these
+ *   modules yet).
+ *
+ * ---------------------------------------------------------------------
+ * EXPLICIT BORDER ON EVERY BUTTON
+ * ---------------------------------------------------------------------
+ *
+ *   `.btnOutline` and `.btnFilled` render as `<a>` elements styled
+ *   as buttons. Anchors carry no UA border -- but the border is
+ *   still declared explicitly on both, matching the codebase rule
+ *   (handoff Lesson #154) so a future swap to a real `<button>`
+ *   does not inherit a UA ring and shift layout.
+ */
+
+/* ---------------------------------------------------------------------
+ * Welcome header
+ * --------------------------------------------------------------------- */
+
+.header {
+  margin: 16px 0 28px;
+}
+
+.greeting {
+  margin: 0 0 6px;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #0f172a;
+}
+
+/* First name -- blue accent, matches the mockup. */
+.greetingName {
+  color: #0058f9;
+}
+
+.subtitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #4b5563;
+}
+
+@media (max-width: 640px) {
+  .greeting {
+    font-size: 20px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * KPI cards
+ *
+ * Three equal columns on desktop. `minmax(0, 1fr)` prevents long
+ * unbreakable numbers (e.g. a 7-digit totalItems) from forcing the
+ * card wider than its track and breaking the grid (Lesson #193).
+ * --------------------------------------------------------------------- */
+
+.kpiGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0 0 32px;
+}
+
+@media (max-width: 900px) {
+  .kpiGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.kpiCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 24px;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+}
+
+.kpiText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.kpiValue {
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #0f172a;
+}
+
+.kpiLabel {
+  margin-top: 4px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #6b7280;
+}
+
+/*
+ * Icon wrapper. `currentColor` on the SVGs picks this blue up
+ * without a fill/stroke override on each path -- see the icons in
+ * `page.tsx`.
+ */
+.kpiIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  color: #0058f9;
+  flex-shrink: 0;
+}
+
+.kpiIcon svg {
+  width: 100%;
+  height: 100%;
+}
+
+@media (max-width: 640px) {
+  .kpiValue {
+    font-size: 26px;
+  }
+
+  .kpiIcon {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * My Jobs section
+ * --------------------------------------------------------------------- */
+
+.jobsSection {
+  margin: 0 0 40px;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 0 0 16px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #0f172a;
+}
+
+.seeAllLink {
+  font-size: 14px;
+  font-weight: 500;
+  color: #0058f9;
+  text-decoration: none;
+  transition: text-decoration-color 120ms ease;
+}
+
+.seeAllLink:hover {
+  text-decoration: underline;
+}
+
+.seeAllLink:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* ---------------------------------------------------------------------
+ * Job rows
+ *
+ * Three-column grid on desktop:
+ *   [ REF ] [ title ] [ action buttons ]
+ *
+ * `auto` on the action track sizes to the buttons; `minmax(0, ...)`
+ * on the first two tracks keeps long titles from overflowing.
+ * --------------------------------------------------------------------- */
+
+.jobList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.jobRow {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1fr)
+    minmax(0, 2fr)
+    auto;
+  align-items: center;
+  gap: 20px;
+  padding: 18px 24px;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+
+@media (max-width: 767px) {
+  .jobRow {
+    grid-template-columns: 1fr;
+    align-items: flex-start;
+    gap: 12px;
+  }
+}
+
+.jobRef {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0058f9;
+  white-space: nowrap;
+}
+
+.jobTitle {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #0f172a;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .jobTitle {
+    white-space: normal;
+  }
+}
+
+.jobActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 767px) {
+  .jobActions {
+    width: 100%;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Action buttons
+ *
+ * Two variants sharing a base look. Modifier classes (`.btnOutline`,
+ * `.btnFilled`) carry the fill/border differences; the shared padding
+ * / radius / font lives on each modifier because CSS modules cannot
+ * compose across files without `composes` (which has runtime caveats
+ * with Next.js's CSS pipeline -- see handoff section 20 "Two-variant
+ * buttons: shared base class + modifier").
+ * --------------------------------------------------------------------- */
+
+.btnOutline,
+.btnFilled {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 18px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  border-radius: 6px;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.btnOutline {
+  color: #0058f9;
+  background-color: #ffffff;
+  border: 1px solid #0058f9;
+}
+
+.btnOutline:hover {
+  background-color: #eef4ff;
+}
+
+.btnFilled {
+  color: #ffffff;
+  background-color: #0058f9;
+  border: 1px solid #0058f9;
+}
+
+.btnFilled:hover {
+  background-color: #0046c7;
+  border-color: #0046c7;
+}
+
+.btnOutline:focus-visible,
+.btnFilled:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+@media (max-width: 767px) {
+  .btnOutline,
+  .btnFilled {
+    flex: 1;
+    text-align: center;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Empty state
+ *
+ * Rendered when the customer is signed in but has no quote requests.
+ * Structurally identical to the cart's empty state -- same shell,
+ * different copy. Intentionally duplicated rather than extracted;
+ * two occurrences do not justify a shared component, and the copy
+ * diverges (cart references services, dashboard references jobs).
+ * --------------------------------------------------------------------- */
+
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 48px 24px;
+  text-align: center;
+  background-color: #f9fafb;
+  border-radius: 12px;
+}
+
+.emptyTitle {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #0f172a;
+}
+
+.emptyBody {
+  margin: 0;
+  max-width: 420px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: #4b5563;
+}
+
+.emptyCta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 8px;
+  padding: 10px 24px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #ffffff;
+  background-color: #0058f9;
+  border: 1px solid #0058f9;
+  border-radius: 6px;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.emptyCta:hover {
+  background-color: #0046c7;
+  border-color: #0046c7;
+}
+
+.emptyCta:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------------
+ * Accessibility -- reduced motion
+ * --------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .seeAllLink,
+  .btnOutline,
+  .btnFilled,
+  .emptyCta {
+    transition: none;
+  }
+}

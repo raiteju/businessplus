@@ -1,0 +1,203 @@
+/*
+ * @businessplus/web -- /checkout/return styles
+ *
+ * Companion stylesheet for the PayPal return landing page. Covers a
+ * single centered status card with an icon, title, body, actions, and
+ * a small meta block. Every class referenced in the TSX must exist
+ * here (Codebase Rule).
+ *
+ * ---------------------------------------------------------------------
+ * LAYOUT -- one centered card
+ * ---------------------------------------------------------------------
+ *
+ *   This page is a moment of confirmation, not a workspace. The
+ *   entire content is one card, centered with generous vertical
+ *   padding. There is no list, no grid, no chrome of its own.
+ *
+ *   The outer `<div className="container">` provides max-width and
+ *   page padding. This module only styles the card INSIDE it.
+ *
+ * ---------------------------------------------------------------------
+ * STATUS ICON COLORING -- THREE VARIANTS
+ * ---------------------------------------------------------------------
+ *
+ *   `.iconSuccess`    green  -- fulfilled
+ *   `.iconProcessing` amber  -- pending / paid
+ *   `.iconError`      red    -- failed / cancelled / refunded / not-found
+ *
+ *   Matches the semantic palette used across the app (OrderRow's
+ *   status pills, CreditsPurchaseForm's error banner). A support
+ *   agent reading across surfaces does not have to relearn colors
+ *   per page.
+ *
+ *   The icon circle is sized 56px and the SVG inside is 28px, giving
+ *   a comfortable 14px ring of color around the glyph. This reads as
+ *   a status badge, not a button.
+ *
+ * ---------------------------------------------------------------------
+ * ACTIONS -- PRIMARY + OPTIONAL SECONDARY
+ * ---------------------------------------------------------------------
+ *
+ *   `.primaryAction` is the suggested next step (a link or a
+ *   full-navigation retry). `.secondaryAction` is the fallback
+ *   (Order History, Dashboard). Both are rendered as inline-flex so
+ *   their padding collapses to the same visual line height as the
+ *   primary button on the credits / subscription pages.
+ *
+ *   The retry link ("Check again") is a plain `<a href>` in the TSX
+ *   -- not a `<Link>` -- because it must force a full server
+ *   navigation to re-run the Server Component's `fetchOrder`. A
+ *   `next/link` client-side navigation would potentially serve a
+ *   cached RSC payload. See the page file for the rationale.
+ */
+
+/* -- Card container -- */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  max-width: 480px;
+  margin: 48px auto 56px;
+  padding: 36px 28px 28px;
+  border: 1px solid var(--color-border-subtle, #e5e7eb);
+  border-radius: 14px;
+  background: var(--color-surface, #ffffff);
+}
+
+/* -- Status icon -- */
+
+.statusIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  margin-bottom: 18px;
+}
+
+.iconSuccess {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.iconProcessing {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.iconError {
+  background: #fee2e2;
+  color: #7f1d1d;
+}
+
+/* -- Title + body -- */
+
+.title {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--color-text, #111827);
+  margin: 0 0 10px;
+  line-height: 1.25;
+}
+
+.body {
+  font-size: 14px;
+  color: var(--color-text-muted, #6b7280);
+  margin: 0 0 24px;
+  line-height: 1.6;
+  max-width: 380px;
+}
+
+/* -- Actions -- */
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-bottom: 24px;
+}
+
+.primaryAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 260px;
+  padding: 11px 20px;
+  border: 1px solid var(--color-primary, #2563eb);
+  border-radius: 10px;
+  background: var(--color-primary, #2563eb);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.primaryAction:hover {
+  background: var(--color-primary-hover, #1d4ed8);
+  border-color: var(--color-primary-hover, #1d4ed8);
+}
+
+.secondaryAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px;
+  color: var(--color-text-muted, #6b7280);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color 120ms ease, border-color 120ms ease;
+}
+
+.secondaryAction:hover {
+  color: var(--color-text, #111827);
+  border-bottom-color: var(--color-border-strong, #d1d5db);
+}
+
+/* -- Meta block (order ref + status) -- */
+
+.meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  max-width: 320px;
+  margin: 8px 0 0;
+  padding-top: 18px;
+  border-top: 1px solid var(--color-border-subtle, #e5e7eb);
+  text-align: left;
+}
+
+.metaRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.metaLabel {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-text-muted, #9ca3af);
+  margin: 0;
+}
+
+.metaValue {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text, #111827);
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}

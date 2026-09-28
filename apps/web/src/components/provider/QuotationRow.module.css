@@ -1,0 +1,245 @@
+/*
+ * apps/web/src/components/provider/QuotationRow.module.css
+ *
+ * @businessplus/web - provider quotation row styles
+ *
+ * Companion stylesheet for components/provider/QuotationRow.tsx.
+ * Every class referenced there is defined here. A missing class
+ * resolves to `undefined` and the browser silently falls back to UA
+ * defaults (handoff Lesson #188) -- the failure mode is a visual
+ * regression, not a build error.
+ *
+ * ---------------------------------------------------------------------
+ * LAYOUT
+ * ---------------------------------------------------------------------
+ *
+ *   The row is a card: a bordered, rounded <li> wrapping a single
+ *   <a> that fills it. Two columns inside the anchor:
+ *
+ *     primary    -- reference number, service name, city (left)
+ *     secondary  -- amount, status pill, submitted date (right)
+ *
+ *   On narrow screens the two columns stack vertically and the
+ *   secondary block aligns to the start. The anchor remains a single
+ *   tap target either way.
+ *
+ * ---------------------------------------------------------------------
+ * PALETTE (same as leads page + the rest of the provider surface)
+ * ---------------------------------------------------------------------
+ *
+ *      #0058f9  -- primary blue (ref link colour, active states)
+ *      #0046c7  -- primary blue hover
+ *      #eff6ff  -- very light blue (active/submitted pill bg)
+ *      #0f172a  -- near-black text
+ *      #4b5563  -- muted body text
+ *      #6b7280  -- lighter muted
+ *      #9ca3af  -- placeholder grey
+ *      #d1d5db  -- default border grey
+ *      #e5e7eb  -- lighter border grey
+ *      #f3f4f6  -- surface grey
+ *      #f9fafb  -- lighter surface (card bg)
+ *      #ffffff  -- card white
+ *
+ *   Status pill colours:
+ *      submitted   -- blue tint  (#eff6ff / #0058f9)
+ *      viewed      -- grey tint  (#f3f4f6 / #4b5563)
+ *      shortlisted -- amber tint (#fef3c7 / #92400e)
+ *      accepted    -- green tint (#dcfce7 / #166534)
+ *      closed      -- muted red (#fee2e2 / #991b1b) for rejected,
+ *                     expired, withdrawn
+ *
+ * ---------------------------------------------------------------------
+ * ANCHOR -- NO UA RING, EXPLICIT BORDER, FOCUS RING ON HOVER
+ * ---------------------------------------------------------------------
+ *
+ *   The <a> wraps the whole card. The card's visible border lives on
+ *   the <li>, not the anchor, so the anchor can carry a focus outline
+ *   without doubling the visual border (handoff Lesson #154). On
+ *   focus-visible the anchor gets an inset ring via outline-offset
+ *   so it sits inside the card boundary.
+ *
+ * ---------------------------------------------------------------------
+ * REDUCED MOTION
+ * ---------------------------------------------------------------------
+ *
+ *   All transitions are disabled under prefers-reduced-motion.
+ */
+
+/* ---------------------------------------------------------------------
+ * Row container -- the card itself
+ * --------------------------------------------------------------------- */
+
+.row {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.row:hover {
+  border-color: #d1d5db;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+}
+
+/* ---------------------------------------------------------------------
+ * Anchor -- fills the card, two-column grid
+ * --------------------------------------------------------------------- */
+
+.link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 18px;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 10px;
+}
+
+.link:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: -2px;
+}
+
+/* ---------------------------------------------------------------------
+ * Primary column
+ * --------------------------------------------------------------------- */
+
+.primary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ref {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #0058f9;
+}
+
+.service {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.city {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #6b7280;
+}
+
+/* ---------------------------------------------------------------------
+ * Secondary column
+ * --------------------------------------------------------------------- */
+
+.secondary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.amount {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #0f172a;
+  white-space: nowrap;
+}
+
+.date {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #9ca3af;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------------
+ * Status pill
+ * --------------------------------------------------------------------- */
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.statusSubmitted {
+  color: #0058f9;
+  background-color: #eff6ff;
+}
+
+.statusViewed {
+  color: #4b5563;
+  background-color: #f3f4f6;
+}
+
+.statusShortlisted {
+  color: #92400e;
+  background-color: #fef3c7;
+}
+
+.statusAccepted {
+  color: #166534;
+  background-color: #dcfce7;
+}
+
+.statusClosed {
+  color: #991b1b;
+  background-color: #fee2e2;
+}
+
+/* ---------------------------------------------------------------------
+ * Narrow screens -- stack columns
+ * --------------------------------------------------------------------- */
+
+@media (max-width: 520px) {
+  .link {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: 14px 16px;
+  }
+
+  .secondary {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .date {
+    margin-left: auto;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Reduced motion
+ * --------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .row {
+    transition: none;
+  }
+}

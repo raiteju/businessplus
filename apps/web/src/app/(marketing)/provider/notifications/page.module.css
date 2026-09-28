@@ -1,0 +1,532 @@
+/*
+ * @businessplus/web - provider notifications list styles
+ *
+ * Companion stylesheet for `(marketing)/provider/notifications/page.tsx`.
+ * Every class referenced there is defined here. A missing class
+ * resolves to `undefined` and the browser silently falls back to UA
+ * defaults (handoff Lesson #188) -- the failure mode is a visual
+ * regression, not a build error.
+ *
+ * ---------------------------------------------------------------------
+ * WHY THIS FILE MIRRORS provider/leads/page.module.css
+ * ---------------------------------------------------------------------
+ *
+ *   The two list pages (leads, notifications) share page-header,
+ *   tab-strip, pagination, empty-state, and back-link structure.
+ *   Mirroring the leads module exactly -- same paddings, same tab
+ *   geometry, same pagination buttons -- means the provider surface
+ *   looks consistent page-to-page without a shared stylesheet.
+ *
+ *   Extracting a shared `listPage.module.css` is a future refactor
+ *   when a THIRD list page needs the same shell.
+ *
+ * ---------------------------------------------------------------------
+ * WHAT THIS MODULE OWNS (AND WHAT IT DOES NOT)
+ * ---------------------------------------------------------------------
+ *
+ *   Owns:
+ *     - Page header (title + range subtitle)
+ *     - Tab strip (two filters: All / Unread)
+ *     - The `<ul>` container that wraps the row children
+ *     - Row geometry (unlike leads, the row itself IS owned here --
+ *       there is no separate `NotificationRow` component on this
+ *       slice; the row is inlined in the page)
+ *     - Pagination nav
+ *     - Empty state (two variants, styled identically)
+ *     - Back link
+ *
+ *   Does NOT own:
+ *     - The bell dropdown's notification row. That lives in
+ *       `components/shared/NotificationBell.module.css` and is a
+ *       different visual context (compact, dropdown-capped).
+ *
+ * ---------------------------------------------------------------------
+ * TOKENS
+ * ---------------------------------------------------------------------
+ *
+ *   Same palette as the rest of the provider surface:
+ *
+ *      #0058f9  -- primary blue (active tab, active link)
+ *      #0046c7  -- primary blue hover
+ *      #eff6ff  -- very light blue (active tab background, unread hover)
+ *      #0f172a  -- near-black text
+ *      #4b5563  -- muted body text
+ *      #6b7280  -- lighter muted
+ *      #9ca3af  -- placeholder grey
+ *      #d1d5db  -- default border grey
+ *      #e5e7eb  -- lighter border grey
+ *      #f3f4f6  -- surface grey
+ *      #f9fafb  -- lighter surface (unread row background)
+ *      #ffffff  -- card white
+ *
+ * ---------------------------------------------------------------------
+ * ROW READ/UNREAD VISUAL LANGUAGE
+ * ---------------------------------------------------------------------
+ *
+ *   Read rows:    white background, muted title weight.
+ *   Unread rows:  very light blue background (`#f9fafb` is the
+ *                 subtle-grey fallback; the actual unread hint is a
+ *                 small blue dot + bold title), bolder title weight,
+ *                 blue dot before the title.
+ *
+ *   The dot is a 6px circle, positioned inline before the title via
+ *   `display: inline-block; margin-right: 8px; vertical-align: middle`.
+ *   It is `aria-hidden` -- screen readers get the semantic unread
+ *   distinction from the notification's `readAt` value on the API
+ *   side, which the API surface exposes through the endpoint itself
+ *   (`?unreadOnly=true`). The visual dot is redundant by design.
+ *
+ * ---------------------------------------------------------------------
+ * HOVERING A ROW
+ * ---------------------------------------------------------------------
+ *
+ *   Rows with a `deepLink` render as `<a>` and gain a hover state.
+ *   Rows without a `deepLink` render as `<div>` -- same padding,
+ *   same colours, no cursor change. The `.row` class covers both;
+ *   the anchor-specific hover only applies when the element is an
+ *   `<a>` (CSS can express this with `.row:is(a):hover` but the
+ *   simpler pattern used here is to let the `.row` element carry
+ *   `cursor: pointer` only when it also has `.rowLink` -- we do NOT
+ *   add a `.rowLink` modifier class, so the base `.row` is hover-
+ *   neutral and anchors simply inherit the browser's pointer cursor
+ *   from their element type).
+ *
+ *   Net effect: <a> rows show a hand cursor and a hover background;
+ *   <div> rows show nothing. Correct without any element-specific
+ *   selector gymnastics.
+ */
+
+/* ---------------------------------------------------------------------
+ * Page header
+ * --------------------------------------------------------------------- */
+
+.header {
+  margin: 32px 0 20px;
+}
+
+.title {
+  margin: 0 0 6px;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #0f172a;
+}
+
+.subtitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #4b5563;
+}
+
+@media (max-width: 640px) {
+  .header {
+    margin: 24px 0 16px;
+  }
+
+  .title {
+    font-size: 20px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Tab strip
+ *
+ * Two tabs fit trivially, but the strip keeps the horizontal-scroll
+ * behavior from the leads page for consistency and in case a third
+ * tab (e.g. "Mentions") is added later.
+ * --------------------------------------------------------------------- */
+
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 20px;
+  padding: 4px 0;
+  border-bottom: 1px solid #e5e7eb;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: #4b5563;
+  background-color: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.tab:hover {
+  color: #0f172a;
+  background-color: #f3f4f6;
+}
+
+.tab:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.tabActive {
+  color: #0058f9;
+  background-color: #eff6ff;
+  font-weight: 600;
+}
+
+.tabActive:hover {
+  color: #0058f9;
+  background-color: #eff6ff;
+}
+
+/* ---------------------------------------------------------------------
+ * Notification list -- container
+ *
+ * Column flex, no gap between items -- rows draw their own bottom
+ * border and use padding for internal separation. This differs from
+ * the leads list (which uses gap with card-shaped rows) because
+ * notifications read as an inbox, not a card stack.
+ * --------------------------------------------------------------------- */
+
+.notificationList {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 24px;
+  padding: 0;
+  list-style: none;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  overflow: hidden;
+  background-color: #ffffff;
+}
+
+/* ---------------------------------------------------------------------
+ * Notification row -- shared geometry
+ *
+ * Applies to both `<a>` (has destination) and `<div>` (no
+ * destination). Same padding, same internal grid; only the cursor
+ * and hover background differ, and those come from the element type
+ * (anchor vs div) + the `:hover` rule below.
+ * --------------------------------------------------------------------- */
+
+.row {
+  display: block;
+  padding: 16px 20px;
+  text-decoration: none;
+  color: inherit;
+  border-bottom: 1px solid #f3f4f6;
+  transition: background-color 120ms ease;
+}
+
+.row:last-child {
+  border-bottom: none;
+}
+
+.row:hover {
+  background-color: #f9fafb;
+}
+
+a.row:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: -2px;
+}
+
+/* ---------------------------------------------------------------------
+ * Unread row -- the "new since you last looked" style
+ * --------------------------------------------------------------------- */
+
+.rowUnread {
+  background-color: #eff6ff;
+}
+
+.rowUnread:hover {
+  background-color: #e0edff;
+}
+
+/* ---------------------------------------------------------------------
+ * Row header -- title on the left, timestamp on the right
+ * --------------------------------------------------------------------- */
+
+.rowHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.rowTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #0f172a;
+  min-width: 0;
+}
+
+.rowUnread .rowTitle {
+  font-weight: 700;
+}
+
+.rowTime {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: #9ca3af;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------------
+ * Unread dot
+ *
+ * 6px blue circle rendered before an unread row's title. Deleted when
+ * read -- the row's title weight also drops from 700 to 600, so the
+ * distinction survives for users who cannot distinguish the dot from
+ * the surrounding pixels.
+ * --------------------------------------------------------------------- */
+
+.unreadDot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  background-color: #0058f9;
+  border-radius: 999px;
+}
+
+/* ---------------------------------------------------------------------
+ * Row body -- the notification message
+ *
+ * No line clamp here. The full body is shown on the list page; the
+ * bell dropdown clamps to two lines because it is space-constrained.
+ * A list page has room.
+ * --------------------------------------------------------------------- */
+
+.rowBody {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #4b5563;
+}
+
+/* ---------------------------------------------------------------------
+ * Pagination
+ * --------------------------------------------------------------------- */
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin: 8px 0 32px;
+  flex-wrap: wrap;
+}
+
+.pageButton,
+.pageButtonDisabled {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 96px;
+  padding: 9px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  border-radius: 6px;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.pageButton {
+  color: #0058f9;
+  background-color: #ffffff;
+  border: 1px solid #0058f9;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.pageButton:hover {
+  background-color: #eff6ff;
+}
+
+.pageButton:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.pageButtonDisabled {
+  color: #9ca3af;
+  background-color: #f9fafb;
+  border: 1px solid #e5e7eb;
+  cursor: not-allowed;
+}
+
+.pageIndicator {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #4b5563;
+}
+
+@media (max-width: 480px) {
+  .pagination {
+    gap: 10px;
+  }
+
+  .pageButton,
+  .pageButtonDisabled {
+    min-width: 0;
+    padding: 9px 12px;
+    font-size: 13px;
+  }
+
+  .pageIndicator {
+    font-size: 13px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Empty state
+ *
+ * Same shell as the leads empty state. Two variants on the TSX side
+ * (fresh account on All, caught-up on Unread); one CSS treatment.
+ * --------------------------------------------------------------------- */
+
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 48px 24px;
+  margin-bottom: 24px;
+  text-align: center;
+  background-color: #f9fafb;
+  border-radius: 12px;
+}
+
+.emptyTitle {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #0f172a;
+}
+
+.emptyBody {
+  margin: 0;
+  max-width: 460px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: #4b5563;
+}
+
+.emptyCta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 8px;
+  padding: 10px 24px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #ffffff;
+  background-color: #0058f9;
+  border: 1px solid #0058f9;
+  border-radius: 6px;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.emptyCta:hover {
+  background-color: #0046c7;
+  border-color: #0046c7;
+}
+
+.emptyCta:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------------
+ * Back link
+ * --------------------------------------------------------------------- */
+
+.backWrap {
+  margin: 32px 0 24px;
+}
+
+.backLink {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0058f9;
+  text-decoration: none;
+  transition: text-decoration-color 120ms ease;
+}
+
+.backLink:hover {
+  text-decoration: underline;
+}
+
+.backLink:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* ---------------------------------------------------------------------
+ * Responsive -- tighter padding on narrow screens
+ * --------------------------------------------------------------------- */
+
+@media (max-width: 640px) {
+  .row {
+    padding: 14px 16px;
+  }
+
+  .rowHeader {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .rowTime {
+    order: -1;
+    font-size: 11px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Reduced motion
+ * --------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .tab,
+  .row,
+  .pageButton,
+  .emptyCta,
+  .backLink {
+    transition: none;
+  }
+}

@@ -1,0 +1,644 @@
+/**
+ * MediaPicker styles.
+ *
+ * Companion stylesheet for components/shared/MediaPicker.tsx.
+ * Every class referenced in the TSX is defined here. A missing
+ * class resolves to `undefined` and the browser silently falls
+ * back to UA defaults (handoff Lesson #188).
+ *
+ * ---------------------------------------------------------------------
+ * MODAL CHROME -- MIRRORS AuthModal.module.css
+ * ---------------------------------------------------------------------
+ *
+ *   `.layer` / `.backdrop` / `.dialog` are functionally identical to
+ *   the AuthModal versions: same fixed-position layering, same
+ *   backdrop dim, same card-in-center-on-desktop /
+ *   sheet-on-bottom-on-mobile pattern. Duplicated rather than
+ *   shared because a `<Modal>` primitive extraction is a separate
+ *   slice -- see the TSX file header.
+ *
+ *   The dialog is WIDER than the auth modal (720px vs 440px)
+ *   because the grid needs horizontal room to fit 4-6 tiles per row
+ *   on desktop. Auth modals are forms; this is a picker.
+ *
+ * ---------------------------------------------------------------------
+ * GRID -- MATCHES THE OTHER MEDIA GRIDS
+ * ---------------------------------------------------------------------
+ *
+ *   `repeat(auto-fill, minmax(96px, 1fr))` with a 10px gap, tiles
+ *   at `aspect-ratio: 1 / 1`, `border: 1px solid`, `border-radius:
+ *   8px`. Same family as AttachmentGrid / ReviewPhotoGrid /
+ *   MediaLibraryGrid. The 96px floor (vs the 110px floor those
+ *   grids use) is deliberate: the picker lives inside a modal, so
+ *   tiles need to be slightly smaller to keep 4-6 per row.
+ *
+ * ---------------------------------------------------------------------
+ * TILE SELECTED STATE
+ * ---------------------------------------------------------------------
+ *
+ *   Unselected: 1px neutral border. Hover lifts slightly.
+ *   Selected:   2px primary-blue border, subtle blue ring via
+ *               box-shadow, and a blue check badge in the top-right
+ *               corner. Three signals so the state reads clearly
+ *               regardless of which one fails to render.
+ *
+ *   The `aria-pressed` attribute on the button carries the same
+ *   information for assistive tech.
+ *
+ * ---------------------------------------------------------------------
+ * TOKENS
+ * ---------------------------------------------------------------------
+ *
+ *   Every color, radius, spacing, and duration reads through
+ *   `var(--bp-*)`. Fallbacks are the launch values, so a missing
+ *   theme still renders correctly.
+ */
+
+/* ---------------------------------------------------------------------
+ * Layer -- fixed viewport-covering container
+ * --------------------------------------------------------------------- */
+
+.layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--bp-z-index-modal, 1000);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--bp-space-4);
+}
+
+/* ---------------------------------------------------------------------
+ * Backdrop
+ * --------------------------------------------------------------------- */
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  animation: backdropIn var(--bp-duration-fast, 150ms)
+    var(--bp-easing-ease-out) both;
+}
+
+@keyframes backdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Dialog -- the picker surface
+ *
+ * Wider than the auth modal (720px vs 440px). See file header.
+ * --------------------------------------------------------------------- */
+
+.dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 720px;
+  max-height: calc(100vh - var(--bp-space-8));
+  background: var(--bp-color-surface-default, #ffffff);
+  border-radius: var(--bp-radius-lg, 12px);
+  overflow: hidden;
+  box-shadow:
+    0 24px 48px rgba(0, 0, 0, 0.18),
+    0 8px 16px rgba(0, 0, 0, 0.1);
+  animation: dialogIn var(--bp-duration-normal, 250ms)
+    var(--bp-easing-ease-out) both;
+}
+
+@keyframes dialogIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Header -- title + close button
+ * --------------------------------------------------------------------- */
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--bp-space-4);
+  padding: var(--bp-space-5) var(--bp-space-6) var(--bp-space-3);
+  border-bottom: 1px solid var(--bp-color-border-subtle, #e5e7eb);
+  flex-shrink: 0;
+}
+
+.titleGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bp-space-1);
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--bp-font-size-xl, 20px);
+  font-weight: var(--bp-font-weight-bold, 700);
+  color: var(--bp-color-text-primary, #0f172a);
+  letter-spacing: var(--bp-letter-spacing-tight, -0.01em);
+  line-height: 1.3;
+}
+
+.subtitle {
+  margin: 0;
+  font-size: var(--bp-font-size-sm, 14px);
+  line-height: var(--bp-line-height-normal, 1.5);
+  color: var(--bp-color-text-tertiary, #6b7280);
+}
+
+.close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--bp-radius-md, 6px);
+  background: transparent;
+  color: var(--bp-color-text-secondary, #6b7280);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color var(--bp-duration-fast, 150ms)
+      var(--bp-easing-ease-out),
+    color var(--bp-duration-fast, 150ms) var(--bp-easing-ease-out);
+}
+
+.close:hover:not(:disabled) {
+  background: var(--bp-color-surface-subtle, rgba(0, 0, 0, 0.04));
+  color: var(--bp-color-text-primary, #0f172a);
+}
+
+.close:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.close:focus-visible {
+  outline: 2px solid var(--bp-color-border-focus, #0058f9);
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------------
+ * Body -- scrollable middle region
+ *
+ * Only this region scrolls. The header and footer stay pinned so the
+ * confirm button is always reachable on a long list.
+ * --------------------------------------------------------------------- */
+
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: var(--bp-space-4) var(--bp-space-6);
+  overflow-y: auto;
+}
+
+/* ---------------------------------------------------------------------
+ * Upload row (top of the body)
+ * --------------------------------------------------------------------- */
+
+.uploadRow {
+  display: flex;
+  align-items: center;
+  margin: 0 0 var(--bp-space-4);
+}
+
+.uploadButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--bp-space-2);
+  height: 40px;
+  padding-inline: var(--bp-space-4);
+  font-size: var(--bp-font-size-sm, 14px);
+  font-weight: var(--bp-font-weight-semibold, 600);
+  color: var(--bp-color-interactive-primary-bg, #0058f9);
+  background: var(--bp-color-surface-default, #ffffff);
+  border: 1px solid var(--bp-color-interactive-primary-bg, #0058f9);
+  border-radius: var(--bp-radius-md, 6px);
+  cursor: pointer;
+  transition:
+    background-color var(--bp-duration-fast, 150ms)
+      var(--bp-easing-ease-out),
+    opacity var(--bp-duration-fast, 150ms) var(--bp-easing-ease-out);
+}
+
+.uploadButton:hover:not(:disabled) {
+  background: var(--bp-color-primary-100, #dbe7ff);
+}
+
+.uploadButton:focus-visible {
+  outline: 2px solid var(--bp-color-border-focus, #0058f9);
+  outline-offset: 2px;
+}
+
+.uploadButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* The file input is visually hidden -- driven by `.uploadButton`. */
+.fileInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------------------------------------------------------------------
+ * Status / empty / error states
+ * --------------------------------------------------------------------- */
+
+.status {
+  margin: 0;
+  padding: var(--bp-space-6) 0;
+  font-size: var(--bp-font-size-sm, 14px);
+  text-align: center;
+  color: var(--bp-color-text-tertiary, #6b7280);
+}
+
+.error {
+  margin: 0 0 var(--bp-space-3);
+  padding: var(--bp-space-3);
+  font-size: var(--bp-font-size-sm, 14px);
+  line-height: var(--bp-line-height-normal, 1.5);
+  color: var(--bp-color-status-danger, #b91c1c);
+  background: var(--bp-color-status-danger-subtle, rgba(185, 28, 28, 0.08));
+  border-radius: var(--bp-radius-md, 6px);
+}
+
+.errorBlock {
+  padding: var(--bp-space-4) 0;
+  text-align: center;
+}
+
+.empty {
+  padding: var(--bp-space-8) var(--bp-space-4);
+  text-align: center;
+}
+
+.emptyTitle {
+  margin: 0 0 var(--bp-space-2);
+  font-size: var(--bp-font-size-base, 16px);
+  font-weight: var(--bp-font-weight-semibold, 600);
+  color: var(--bp-color-text-primary, #0f172a);
+}
+
+.emptyBody {
+  margin: 0 auto;
+  max-width: 380px;
+  font-size: var(--bp-font-size-sm, 14px);
+  line-height: var(--bp-line-height-normal, 1.55);
+  color: var(--bp-color-text-tertiary, #6b7280);
+}
+
+/* ---------------------------------------------------------------------
+ * Grid
+ * --------------------------------------------------------------------- */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tileItem {
+  margin: 0;
+  padding: 0;
+}
+
+.tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  background: var(--bp-color-surface-subtle, #f3f4f6);
+  border: 1px solid var(--bp-color-border-subtle, #e5e7eb);
+  border-radius: 8px;
+  cursor: pointer;
+  overflow: hidden;
+  transition:
+    border-color var(--bp-duration-fast, 150ms)
+      var(--bp-easing-ease-out),
+    box-shadow var(--bp-duration-fast, 150ms) var(--bp-easing-ease-out),
+    transform var(--bp-duration-fast, 150ms) var(--bp-easing-ease-out);
+}
+
+.tile:hover:not(:disabled) {
+  border-color: var(--bp-color-border-strong, #d1d5db);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.08);
+}
+
+.tile:focus-visible {
+  outline: 2px solid var(--bp-color-border-focus, #0058f9);
+  outline-offset: 2px;
+}
+
+.tile:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* -- Selected state -- */
+
+.tileSelected {
+  border: 2px solid var(--bp-color-interactive-primary-bg, #0058f9);
+  box-shadow: 0 0 0 3px var(--bp-color-primary-100, #dbe7ff);
+}
+
+.tileSelected:hover:not(:disabled) {
+  border-color: var(--bp-color-interactive-primary-bg, #0058f9);
+}
+
+/* -- Image / file preview -- */
+
+.tileImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tileFileLabel {
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--bp-color-text-tertiary, #6b7280);
+  text-align: center;
+  word-break: break-word;
+}
+
+/* -- Selection badge (top-right checkmark circle) -- */
+
+.checkBadge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: #ffffff;
+  background: var(--bp-color-interactive-primary-bg, #0058f9);
+  border: 2px solid var(--bp-color-surface-default, #ffffff);
+  border-radius: 999px;
+  box-shadow: 0 2px 6px rgba(0, 88, 249, 0.35);
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------------------
+ * Load more
+ * --------------------------------------------------------------------- */
+
+.loadMoreRow {
+  display: flex;
+  justify-content: center;
+  padding: var(--bp-space-5) 0 var(--bp-space-2);
+}
+
+.loadMore {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding-inline: var(--bp-space-4);
+  font-size: var(--bp-font-size-sm, 14px);
+  font-weight: var(--bp-font-weight-medium, 500);
+  color: var(--bp-color-text-primary, #0f172a);
+  background: var(--bp-color-surface-default, #ffffff);
+  border: 1px solid var(--bp-color-border-default, #d1d5db);
+  border-radius: var(--bp-radius-md, 6px);
+  cursor: pointer;
+  transition:
+    background-color var(--bp-duration-fast, 150ms)
+      var(--bp-easing-ease-out),
+    border-color var(--bp-duration-fast, 150ms) var(--bp-easing-ease-out);
+}
+
+.loadMore:hover:not(:disabled) {
+  background: var(--bp-color-surface-subtle, rgba(0, 0, 0, 0.03));
+  border-color: var(--bp-color-border-strong, #9ca3af);
+}
+
+.loadMore:focus-visible {
+  outline: 2px solid var(--bp-color-border-focus, #0058f9);
+  outline-offset: 2px;
+}
+
+.loadMore:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ---------------------------------------------------------------------
+ * Footer -- "Manage library" link on the left, actions on the right
+ * --------------------------------------------------------------------- */
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bp-space-3);
+  padding: var(--bp-space-4) var(--bp-space-6);
+  border-top: 1px solid var(--bp-color-border-subtle, #e5e7eb);
+  background: var(--bp-color-surface-default, #ffffff);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.footerLink {
+  padding: 0;
+  font-size: var(--bp-font-size-sm, 14px);
+  font-weight: var(--bp-font-weight-medium, 500);
+  color: var(--bp-color-interactive-primary-bg, #0058f9);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-decoration: none;
+  transition: color var(--bp-duration-fast, 150ms)
+    var(--bp-easing-ease-out);
+}
+
+.footerLink:hover:not(:disabled) {
+  color: var(--bp-color-interactive-primary-bg-hover, #0047d1);
+  text-decoration: underline;
+}
+
+.footerLink:focus-visible {
+  outline: 2px solid var(--bp-color-border-focus, #0058f9);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.footerActions {
+  display: flex;
+  align-items: center;
+  gap: var(--bp-space-2);
+  margin-left: auto;
+}
+
+.cancelButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  padding-inline: var(--bp-space-4);
+  font-size: var(--bp-font-size-sm, 14px);
+  font-weight: var(--bp-font-weight-medium, 500);
+  color: var(--bp-color-text-primary, #0f172a);
+  background: var(--bp-color-surface-default, #ffffff);
+  border: 1px solid var(--bp-color-border-default, #d1d5db);
+  border-radius: var(--bp-radius-md, 6px);
+  cursor: pointer;
+  transition:
+    background-color var(--bp-duration-fast, 150ms)
+      var(--bp-easing-ease-out),
+    border-color var(--bp-duration-fast, 150ms)
+      var(--bp-easing-ease-out);
+}
+
+.cancelButton:hover:not(:disabled) {
+  background: var(--bp-color-surface-subtle, rgba(0, 0, 0, 0.03));
+  border-color: var(--bp-color-border-strong, #9ca3af);
+}
+
+.cancelButton:focus-visible {
+  outline: 2px solid var(--bp-color-border-focus, #0058f9);
+  outline-offset: 2px;
+}
+
+.cancelButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.confirmButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  padding-inline: var(--bp-space-5);
+  font-size: var(--bp-font-size-sm, 14px);
+  font-weight: var(--bp-font-weight-semibold, 600);
+  color: var(--bp-color-interactive-primary-fg, #ffffff);
+  background: var(--bp-color-interactive-primary-bg, #0058f9);
+  border: 0;
+  border-radius: var(--bp-radius-md, 6px);
+  cursor: pointer;
+  transition: background-color var(--bp-duration-fast, 150ms)
+    var(--bp-easing-ease-out);
+}
+
+.confirmButton:hover:not(:disabled) {
+  background: var(--bp-color-interactive-primary-bg-hover, #0047d1);
+}
+
+.confirmButton:focus-visible {
+  outline: 2px solid var(--bp-color-border-focus, #0058f9);
+  outline-offset: 2px;
+}
+
+.confirmButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ---------------------------------------------------------------------
+ * Responsive -- mobile bottom sheet, tighter grid
+ * --------------------------------------------------------------------- */
+
+@media (max-width: 640px) {
+  .layer {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .dialog {
+    max-width: none;
+    border-radius: var(--bp-radius-lg, 12px)
+      var(--bp-radius-lg, 12px) 0 0;
+    max-height: 90vh;
+    animation: sheetIn var(--bp-duration-normal, 250ms)
+      var(--bp-easing-ease-out) both;
+  }
+
+  @keyframes sheetIn {
+    from {
+      opacity: 0;
+      transform: translateY(24px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .header {
+    padding: var(--bp-space-4) var(--bp-space-4) var(--bp-space-3);
+  }
+
+  .body {
+    padding: var(--bp-space-3) var(--bp-space-4);
+  }
+
+  .footer {
+    padding: var(--bp-space-3) var(--bp-space-4);
+  }
+
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+    gap: 8px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Reduced motion
+ * --------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .backdrop,
+  .dialog,
+  .close,
+  .tile,
+  .uploadButton,
+  .cancelButton,
+  .confirmButton,
+  .loadMore,
+  .footerLink {
+    animation: none;
+    transition: none;
+  }
+
+  .tile:hover:not(:disabled) {
+    transform: none;
+  }
+}

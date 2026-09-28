@@ -1,0 +1,166 @@
+/*
+ * @businessplus/web -- /account/orders styles
+ *
+ * Companion stylesheet for page.tsx. Covers the header, the list
+ * container, the prev/next pager, and the empty state. Row styling
+ * lives in OrderRow.module.css -- this file does NOT touch `.row`
+ * or any class it declares.
+ *
+ * ---------------------------------------------------------------------
+ * LAYOUT
+ * ---------------------------------------------------------------------
+ *
+ *   The outer `<div className="container">` is the app-wide centered
+ *   max-width wrapper. This module only styles the elements INSIDE
+ *   it -- header block, list, pager, empty state. Do not add a
+ *   second max-width or padding here; the container owns those.
+ *
+ * ---------------------------------------------------------------------
+ * LIST SPACING
+ * ---------------------------------------------------------------------
+ *
+ *   Rows carry their own borders and radius (see OrderRow.module.css).
+ *   The list is a vertical flex with a fixed gap so the row borders
+ *   never touch and the visual rhythm matches `/account/media`'s
+ *   grid gap and `/dashboard`'s jobs list gap.
+ *
+ * ---------------------------------------------------------------------
+ * PAGER
+ * ---------------------------------------------------------------------
+ *
+ *   A three-slot flex: prev link / current-page label / next link.
+ *   When one side is absent, a spacer `<span>` keeps the label
+ *   horizontally centered -- otherwise the label would drift
+ *   left as the missing link stops reserving its width.
+ *
+ *   The pager is only rendered when `hasPrev || hasNext` (page.tsx
+ *   gates it), so this stylesheet never needs a "hidden" variant.
+ */
+
+/* -- Header -- */
+
+.header {
+  margin-bottom: 24px;
+}
+
+.title {
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--color-text, #111827);
+  margin: 0 0 6px;
+  line-height: 1.2;
+}
+
+.subtitle {
+  font-size: 14px;
+  color: var(--color-text-muted, #6b7280);
+  margin: 0;
+  line-height: 1.5;
+}
+
+/* -- List -- */
+
+.list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* -- Pager -- */
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0 24px;
+}
+
+.pagerLink {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-primary, #2563eb);
+  text-decoration: none;
+  padding: 8px 14px;
+  border: 1px solid var(--color-border-subtle, #e5e7eb);
+  border-radius: 8px;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.pagerLink:hover {
+  background: var(--color-surface-subtle, #f9fafb);
+  border-color: var(--color-border-strong, #d1d5db);
+}
+
+.pagerCurrent {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-muted, #6b7280);
+  letter-spacing: 0.02em;
+}
+
+/*
+ * Invisible spacer that reserves the same horizontal footprint as
+ * a pager link. Rendered as a sibling when prev or next is missing
+ * so the "Page N" label stays visually centered.
+ *
+ * Width matches the rendered link's average width (padding 14px on
+ * each side + content). Approximate by design -- a 4px drift on a
+ * centered label is imperceptible and preferable to a hard-coded
+ * pixel value that would break if the link's padding changes.
+ */
+.pagerSpacer {
+  display: inline-block;
+  min-width: 96px;
+  height: 1px;
+}
+
+/* -- Empty state -- */
+
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 48px 24px 56px;
+  border: 1px dashed var(--color-border-subtle, #e5e7eb);
+  border-radius: 12px;
+  background: var(--color-surface, #ffffff);
+}
+
+.emptyTitle {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--color-text, #111827);
+  margin: 0 0 6px;
+}
+
+.emptyBody {
+  font-size: 14px;
+  color: var(--color-text-muted, #6b7280);
+  margin: 0 0 20px;
+  max-width: 420px;
+  line-height: 1.55;
+}
+
+.emptyCta {
+  display: inline-flex;
+  align-items: center;
+  padding: 10px 18px;
+  border: 1px solid var(--color-primary, #2563eb);
+  border-radius: 8px;
+  background: var(--color-primary, #2563eb);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.emptyCta:hover {
+  background: var(--color-primary-hover, #1d4ed8);
+  border-color: var(--color-primary-hover, #1d4ed8);
+}

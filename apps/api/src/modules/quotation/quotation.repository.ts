@@ -1,5 +1,5 @@
 /**
- * @businessplus/api — quotation repository (data access)
+ * @businessplus/api - quotation repository (data access)
  *
  * The ONLY module that imports the `Quotation` model. Services call
  * these functions; they never touch Mongoose directly. Same discipline
@@ -7,9 +7,9 @@
  * lean returns, explicit ObjectId validation, no throws for expected
  * "not found" paths, optional `ClientSession` on writes.
  *
- * ═════════════════════════════════════════════════════════════════════
- * SCOPE — WHAT THIS FILE OWNS, WHAT IT DOES NOT
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
+ * SCOPE - WHAT THIS FILE OWNS, WHAT IT DOES NOT
+ * ---------------------------------------------------------------------
  *
  *   OWNS: every read and write against the `quotations` collection.
  *
@@ -29,30 +29,30 @@
  *     - Money-currency validation against the parent quote request.
  *       The service enforces that.
  *
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
  * WHY NO TRANSACTION ON `insert`
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
  *
  *   The unique partial index `qr_item_provider_active_unique` already
  *   guarantees one in-flight quotation per (QR, item, provider) at the
  *   database level. A concurrent insert with the same triple fails
- *   with E11000 — the atomic arbiter is the index, not an application
+ *   with E11000 - the atomic arbiter is the index, not an application
  *   check-then-insert. The service's fast-path pre-check (query first,
  *   then insert) is a performance optimization for the common case,
  *   not the correctness guarantee.
  *
  *   Wrapping the insert in a transaction would add cost for zero
  *   correctness benefit. Contrast with subscription debits, where a
- *   wallet update and its ledger row MUST succeed or fail together —
+ *   wallet update and its ledger row MUST succeed or fail together -
  *   that is a real invariant. Nothing here has that shape.
  *
- * ═════════════════════════════════════════════════════════════════════
- * `itemId` — STRING INPUT, ObjectId STORAGE
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
+ * `itemId` - STRING INPUT, ObjectId STORAGE
+ * ---------------------------------------------------------------------
  *
  *   Public functions accept `itemId: string` (matching the wire
  *   contract, where `itemId: string`), then convert to ObjectId at
- *   the boundary — same pattern as `matching.repository.insertAssignments`.
+ *   the boundary - same pattern as `matching.repository.insertAssignments`.
  *
  * ESM import note:
  *   `Types` is imported as a value because this file calls
@@ -65,19 +65,20 @@ import { Quotation } from '../../shared/models/Quotation.model';
 
 import type { ClientSession } from 'mongoose';
 import type {
+  EstimatedDurationSubdoc,
   QuotationSchema,
   QuotationProviderSnapshotSubdoc,
 } from '../../shared/models/Quotation.model';
 import type { MoneySubdoc } from '../../shared/models/money.schema';
 import type { QuotationStatus } from '@businessplus/shared-types';
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Types
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * The lean document shape returned by every read in this file.
- * Derived from the Mongoose document interface — the model is the
+ * Derived from the Mongoose document interface - the model is the
  * single source of truth for the shape.
  */
 export type LeanQuotation = QuotationSchema;
@@ -91,7 +92,7 @@ export type LeanQuotation = QuotationSchema;
  * cross-file runtime dependency). The `satisfies` guard makes drift a
  * compile error.
  *
- * If the model's list changes, this list changes — and TypeScript
+ * If the model's list changes, this list changes - and TypeScript
  * catches the mismatch if either is missing a member.
  */
 const IN_FLIGHT_STATUSES = [
@@ -100,20 +101,25 @@ const IN_FLIGHT_STATUSES = [
   'shortlisted',
 ] as const satisfies readonly QuotationStatus[];
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Input shapes
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Everything needed to insert a new Quotation. All fields are required
  * unless they have a meaningful default on the model.
  *
- * `providerId` appears twice — once at the top level (the raw FK, used
+ * `providerId` appears twice - once at the top level (the raw FK, used
  * for indexing) and once inside `provider.providerId` (the denormalized
  * snapshot). This mirrors the model: the FK is the hot path for the
  * provider-dashboard query; the snapshot field is the historical
- * record. Both must agree at insert time — the service is responsible
+ * record. Both must agree at insert time - the service is responsible
  * for constructing them from the same source.
+ *
+ * `estimatedDuration` is passed through verbatim as an
+ * `EstimatedDurationSubdoc` (or null). The service is not expected to
+ * transform it; the wire contract's `EstimatedDuration` and the
+ * model's `EstimatedDurationSubdoc` are structurally identical.
  */
 export interface InsertQuotationInput {
   readonly quoteRequestId: string;
@@ -125,7 +131,7 @@ export interface InsertQuotationInput {
   readonly amount: MoneySubdoc;
   readonly message: string;
   readonly attachmentPublicIds: readonly string[];
-  readonly estimatedDurationDays: number | null;
+  readonly estimatedDuration: EstimatedDurationSubdoc | null;
   readonly proposedStartDate: Date | null;
   readonly inclusions: readonly string[];
   readonly exclusions: readonly string[];
@@ -149,7 +155,7 @@ export interface UpdateQuotationStatusPatch {
 
 /**
  * Patch accepted by `updateEditableFields`. Restricted to the fields
- * a provider can revise while the quotation is still in-flight —
+ * a provider can revise while the quotation is still in-flight -
  * amount, message, media, timing, scope. `quoteRequestId`, `itemId`,
  * `customerId`, `providerId`, and the `provider` snapshot are
  * immutable once inserted.
@@ -158,7 +164,7 @@ export interface UpdateEditableQuotationPatch {
   readonly amount?: MoneySubdoc;
   readonly message?: string;
   readonly attachmentPublicIds?: readonly string[];
-  readonly estimatedDurationDays?: number | null;
+  readonly estimatedDuration?: EstimatedDurationSubdoc | null;
   readonly proposedStartDate?: Date | null;
   readonly inclusions?: readonly string[];
   readonly exclusions?: readonly string[];
@@ -181,13 +187,13 @@ export interface ListQuotationsResult {
   readonly totalItems: number;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Reads
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Fetch a quotation by its primary key. Returns `null` when the ID is
- * invalid or the document is missing. UN-scoped — the caller (service,
+ * invalid or the document is missing. UN-scoped - the caller (service,
  * admin tool) is responsible for the ownership decision.
  */
 export async function findQuotationById(
@@ -209,7 +215,7 @@ export async function findQuotationById(
  * The unique partial index on the model is the atomic arbiter; this
  * function is a performance optimization, not the correctness
  * guarantee. Two concurrent callers can both see `null` here and both
- * attempt an insert — the index rejects the second one.
+ * attempt an insert - the index rejects the second one.
  */
 export async function findActiveQuotationForTriple(
   quoteRequestId: string,
@@ -235,7 +241,7 @@ export async function findActiveQuotationForTriple(
 
 /**
  * All quotations submitted for one (QR, item) pair, newest first. The
- * customer's bid-list view. No pagination — an item can receive at
+ * customer's bid-list view. No pagination - an item can receive at
  * most a handful of quotations under the 3-Match target size, so a
  * single round-trip is correct and cheaper than a paginated variant.
  */
@@ -297,7 +303,7 @@ export async function findQuotationsByProvider(
 
 /**
  * Paginated list of a customer's quotations, newest first. Same shape
- * as the provider variant — the customer dashboard's "Quotations" tab
+ * as the provider variant - the customer dashboard's "Quotations" tab
  * and the provider's "My Quotations" tab share this access pattern.
  *
  * Uses the `customer_status_recent` index (prefix covers `customerId`
@@ -338,7 +344,7 @@ export async function findQuotationsByCustomer(
  * `validUntil` is at or before `now`. Capped by `limit` so a sweep job
  * processes a bounded batch per pass.
  *
- * Uses the `status_valid_until` index — the compound covers
+ * Uses the `status_valid_until` index - the compound covers
  * `status: { $in: [...] }` plus the range scan on `validUntil`.
  */
 export async function findExpiredQuotations(
@@ -355,16 +361,16 @@ export async function findExpiredQuotations(
     .exec();
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Writes
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Insert a new quotation. Returns the lean document with its new `_id`
  * and Mongoose-populated timestamps.
  *
  * The `qr_item_provider_active_unique` partial index rejects a second
- * in-flight row for the same (QR, item, provider) triple — E11000
+ * in-flight row for the same (QR, item, provider) triple - E11000
  * propagates to the caller. The service layer translates that into a
  * clean 409 (or treats it as a concurrent-duplicate no-op, depending
  * on which is more useful for the operation). This repository does
@@ -389,7 +395,7 @@ export async function insertQuotation(
         amount: input.amount,
         message: input.message,
         attachmentPublicIds: [...input.attachmentPublicIds],
-        estimatedDurationDays: input.estimatedDurationDays,
+        estimatedDuration: input.estimatedDuration,
         proposedStartDate: input.proposedStartDate,
         inclusions: [...input.inclusions],
         exclusions: [...input.exclusions],
@@ -421,7 +427,7 @@ export async function insertQuotation(
  * Apply a status change to an existing quotation. Single atomic write;
  * the caller is responsible for having validated that the transition
  * is legal (the quotation status state machine lives in the service
- * layer — same separation as `LeadAssignment`'s state transitions).
+ * layer - same separation as `LeadAssignment`'s state transitions).
  *
  * `undefined` patch fields are not written; explicit `null` clears a
  * timestamp.
@@ -464,7 +470,7 @@ export async function updateQuotationStatus(
 /**
  * Apply an edit to the mutable fields of a quotation. The caller
  * (service) is responsible for verifying the quotation is in a status
- * that permits edits (`submitted` or `viewed`) — this repository does
+ * that permits edits (`submitted` or `viewed`) - this repository does
  * not enforce editability rules; it applies what it is given.
  *
  * Returns `null` when the ID does not resolve. Returns the unchanged
@@ -491,8 +497,8 @@ export async function updateEditableFields(
   if (patch.attachmentPublicIds !== undefined) {
     $set.attachmentPublicIds = [...patch.attachmentPublicIds];
   }
-  if (patch.estimatedDurationDays !== undefined) {
-    $set.estimatedDurationDays = patch.estimatedDurationDays;
+  if (patch.estimatedDuration !== undefined) {
+    $set.estimatedDuration = patch.estimatedDuration;
   }
   if (patch.proposedStartDate !== undefined) {
     $set.proposedStartDate = patch.proposedStartDate;
@@ -508,7 +514,7 @@ export async function updateEditableFields(
   }
 
   if (Object.keys($set).length === 0) {
-    // Empty patch — PATCH semantics at the HTTP layer reject this with
+    // Empty patch - PATCH semantics at the HTTP layer reject this with
     // a 422, but a service could still call it internally. Return the
     // current document rather than issuing a no-op write.
     return findQuotationById(id);
@@ -523,9 +529,9 @@ export async function updateEditableFields(
     .exec();
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Bulk operations (Phase 9 customer-side)
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Bulk-reject every IN-FLIGHT quotation on the given (QR, item) pair
@@ -538,19 +544,19 @@ export async function updateEditableFields(
  *   Accepting a quotation is a "close the auction" event. If the
  *   service iterated the sibling quotations and updated each one
  *   individually, a mid-flight failure would leave some siblings
- *   `rejected` and others still `submitted` — a partial close, which
+ *   `rejected` and others still `submitted` - a partial close, which
  *   the customer UI would render as "some bids still open on an
  *   already-awarded item". A single `updateMany` is atomic at the
  *   MongoDB layer: either every sibling is rejected or none is.
  *
  *   This is the same reasoning as the one-active-per-triple unique
- *   index — do the state change in one operation, let the database
+ *   index - do the state change in one operation, let the database
  *   be the arbiter.
  *
  * SCOPE OF THE FILTER
  *
  *   Only in-flight quotations participate. Terminal siblings
- *   (`rejected`, `withdrawn`, `expired`) are excluded — they were
+ *   (`rejected`, `withdrawn`, `expired`) are excluded - they were
  *   already closed by an earlier action, and re-stamping their
  *   `rejectedAt` would falsify the audit trail. Accepted quotations
  *   are excluded by the `_id: { $ne: ... }` guard.
@@ -602,9 +608,9 @@ export async function rejectInFlightSiblingsOfItem(
   return result.modifiedCount;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Re-exported helper
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Expose the in-flight statuses as a fresh array on demand. The

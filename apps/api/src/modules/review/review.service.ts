@@ -1,58 +1,58 @@
 /**
- * @businessplus/api — review service (business logic)
+ * @businessplus/api -- review service (business logic)
  *
  * Owns the review lifecycle: creation (against an awarded + completed
  * quotation), editing (rolling 7-day window), provider reply, provider
  * flag, customer removal, and the derived `ProviderProfile` rating
  * aggregate.
  *
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
  * THE REVIEW PRECONDITION CHAIN
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
  *
  *   A Review is only valid when EVERY one of these holds:
  *
  *     1. The referenced `quotationId` exists.
  *     2. The caller IS the customer on that quotation (ownership
- *        violation → 404, not 403 — same codebase-wide rule).
- *     3. The quotation's `status === 'accepted'` — i.e. it was the
+ *        violation -> 404, not 403 -- same codebase-wide rule).
+ *     3. The quotation's `status === 'accepted'` -- i.e. it was the
  *        winner of the customer's award cascade. A rejected sibling
  *        quotation cannot be reviewed.
  *     4. The parent QuoteRequest item has `status === 'completed'`
- *        and a non-null `completedAt` — Phase 11's completion flow
+ *        and a non-null `completedAt` -- Phase 11's completion flow
  *        (customer-mark-complete or auto-sweep) must have run.
- *     5. No LIVE Review already exists for the same `quotationId` —
+ *     5. No LIVE Review already exists for the same `quotationId` --
  *        the DB-level guarantee is the partial unique index on
  *        `quotationId`; this is the friendly pre-check.
  *
- *   Any of 1–4 failing throws before we do expensive work (moderation,
+ *   Any of 1-4 failing throws before we do expensive work (moderation,
  *   snapshot resolution, insert). The ordering is deliberate: cheap
  *   checks first, so a hostile caller cannot force a moderation scan
  *   with a bad quotationId.
  *
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
  * WHY `AUTO_PUBLISH_ENABLED = true` FOR PHASE 11
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
  *
  *   The `Review.status` state machine has 5 states (pending, published,
  *   flagged, rejected, removed). Phase 11 has no admin console, so the
  *   only way a review could ever reach `'published'` under the default
  *   `'pending'` would be... never. That would silently break the
- *   aggregate rating (nothing would publish → `ProviderProfile.rating`
+ *   aggregate rating (nothing would publish -> `ProviderProfile.rating`
  *   would stay 0 forever).
  *
  *   The Phase 11 posture: a moderation-clean review publishes
  *   immediately. A moderation-rejected review throws 422 (same as
  *   quote-request note rejection). A moderation-redacted review stores
- *   the sanitized body and publishes — the review was legitimate, only
+ *   the sanitized body and publishes -- the review was legitimate, only
  *   the contact info was stripped.
  *
  *   When Phase 13 lands, this becomes a `PlatformConfig.reviewAutoPublish`
  *   toggle, and new reviews enter `'pending'` awaiting admin approval.
  *
- * ═════════════════════════════════════════════════════════════════════
- * DIRECT MODEL IMPORTS — PROMOTION CANDIDATES (Lesson #100)
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
+ * DIRECT MODEL IMPORTS -- PROMOTION CANDIDATES (Lesson #100)
+ * ---------------------------------------------------------------------
  *
  *   This file imports `User` and `ProviderProfile` models directly
  *   instead of going through `user.repository` / `provider.repository`.
@@ -61,19 +61,28 @@
  *   available when this service was written, and the two reads here are
  *   narrow single-field lookups:
  *
- *     - `User.findById(userId).select('name avatarPublicId')` — for
- *       the review-card display snapshots.
+ *     - `User.findById(userId).select('name avatarUrl')` -- for the
+ *       review-card display snapshots. NOTE: the select key is
+ *       `avatarUrl` (the actual User field, see `User.model.ts`),
+ *       NOT `avatarPublicId`. An earlier revision of this file
+ *       selected `avatarPublicId`, which silently returned no value
+ *       for that key on every query -- so every review was written
+ *       with a `null` avatar snapshot even when the customer had one.
+ *       The local variable / return field is still named
+ *       `avatarPublicId` because that matches the review's storage
+ *       field (`InsertReviewData.customerAvatarPublicId`).
+ *
  *     - `ProviderProfile.findOne({ userId }).select('...')` +
- *       `updateOne` — for the rating-aggregate write-through.
+ *       `updateOne` -- for the rating-aggregate write-through.
  *
  *   When the respective repositories gain (or already have) methods for
  *   these, this file promotes to those and the direct model imports are
  *   removed. Same discipline as Phase 10's two documented dynamic
  *   imports in `paypal-webhook.service.ts`.
  *
- * ═════════════════════════════════════════════════════════════════════
- * RATING AGGREGATE — BEST-EFFORT, NOT TRANSACTIONAL
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
+ * RATING AGGREGATE -- BEST-EFFORT, NOT TRANSACTIONAL
+ * ---------------------------------------------------------------------
  *
  *   The `ProviderProfile.rating` / `.ratingCount` fields are a DERIVED
  *   CACHE of the Review collection. The Review collection is the source
@@ -81,8 +90,8 @@
  *   status change), we recompute the aggregate and write it to the
  *   ProviderProfile.
  *
- *   This write is best-effort, non-fatal. If it fails — network blip,
- *   write conflict, Atlas hiccup — the Review mutation still succeeds
+ *   This write is best-effort, non-fatal. If it fails -- network blip,
+ *   write conflict, Atlas hiccup -- the Review mutation still succeeds
  *   and the customer sees their review. A Phase 12 reconciliation job
  *   rebuilds the aggregate for every provider from the Review
  *   collection. Rebuilding is cheap ($facet on an indexed query); the
@@ -91,28 +100,28 @@
  *
  *   Failure is logged loudly, never silently swallowed.
  *
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
  * `review_body` MODERATION SURFACE
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
  *
  *   `moderateTextAndLog` is called with the surface `'review_body'`.
  *   If the `ModerationSurface` union in `@businessplus/shared-types`
- *   does not yet include this value, add it there — the moderation
+ *   does not yet include this value, add it there -- the moderation
  *   log analytics care about surface-level breakdowns, and reusing
  *   `'quotation_message'` would mislabel every review scan.
  *
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
  * NOTIFICATION ENQUEUE (Phase 12)
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
  *
- *   Two hooks, both non-fatal (same posture as Files 8.1–8.3):
+ *   Two hooks, both non-fatal (same posture as Files 8.1-8.3):
  *
- *     - `createReview` → `notifications.send_review_published`, only
+ *     - `createReview` -> `notifications.send_review_published`, only
  *       when the review actually ended up `'published'`. A `'pending'`
  *       review is not visible on the provider's profile yet, so
  *       notifying would be wrong.
  *
- *     - `replyToReview` → `notifications.send_review_reply`. The reply
+ *     - `replyToReview` -> `notifications.send_review_reply`. The reply
  *       endpoint requires the review to already be `'published'`, so
  *       no additional gate is needed.
  *
@@ -121,12 +130,12 @@
  *   gets a fresh `_id`, so the notification correctly fires for the
  *   new one.
  *
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
  * FLAG PERSISTENCE (Phase 13a)
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
  *
  *   Phase 11 shipped `flagReview` accepting `reason` + `note` but
- *   discarding them — no flag-record storage existed. Phase 13a closes
+ *   discarding them -- no flag-record storage existed. Phase 13a closes
  *   that gap:
  *
  *     - The review's `flags[]` array (see `Review.model.ts`) receives
@@ -135,7 +144,7 @@
  *     - The status transition to `'flagged'` still fires (it is what
  *       drives the public-list exclusion and the rating aggregate).
  *     - The note, if present, passes through the moderation pipeline.
- *       A `'rejected'` outcome throws 422 BEFORE either write fires —
+ *       A `'rejected'` outcome throws 422 BEFORE either write fires --
  *       a hostile note cannot reach storage.
  *
  *   TWO-WRITE ORDERING: status first, flag append second.
@@ -144,13 +153,46 @@
  *     review (it filters on `status: 'flagged'`); only the flag
  *     details are missing, and a retried flag from the same actor
  *     re-appends cleanly. The reverse order would leave a flag record
- *     on a still-published review — invisible to the queue, and
+ *     on a still-published review -- invisible to the queue, and
  *     effectively lost.
  *
  *   MULTIPLE FLAGS PER REVIEW ARE ALLOWED. A review flagged twice (by
  *   the same provider after a dismiss, or by two different admins)
  *   accumulates both records. The review's `status` is the current
  *   moderation decision; the flag list is the audit trail.
+ *
+ * ---------------------------------------------------------------------
+ * PHASE 22 -- providerName AND customerName IN THE WIRE MAPPER
+ * ---------------------------------------------------------------------
+ *
+ *   `Review.providerName` is now surfaced from storage's
+ *   `providerDisplayName`. The storage field has always existed (see
+ *   `InsertReviewData.providerDisplayName` in `review.repository.ts`);
+ *   only the mapper was omitting it. No migration, no schema change --
+ *   just a one-line addition to `toWireReview`.
+ *
+ *   `Review.customerName` is now surfaced from storage's
+ *   `customerName`, but WITH A TRANSFORMATION: the wire value is
+ *   FIRST NAME ONLY (extracted via `firstToken`).
+ *
+ *   FIRST-NAME-ONLY POLICY (locked Phase 22):
+ *   The provider already knows the customer's full name -- this person
+ *   was their client on the quote request that produced the review. The
+ *   review list is a memory aid, not a new identity reveal. A full name
+ *   in a review LIST surface (which shows many rows at once) is a
+ *   different exposure than the same name on the private lead the
+ *   provider earned. First-name-only keeps the surface honest about
+ *   its purpose.
+ *
+ *   The extraction lives HERE, not in shared-types or in the frontend.
+ *   Flipping the policy later (to full name, or to "A customer") is a
+ *   one-line change to the `firstToken` call in `toWireReview` -- no
+ *   storage migration, no wire-shape change.
+ *
+ *   Why a snapshot, not a live join: a review must render correctly
+ *   even after the customer renames their account or their account is
+ *   deleted. Snapshotting matches the pattern already used for
+ *   `serviceName` / `serviceSlug` / `refNumber`.
  */
 
 import { Types } from 'mongoose';
@@ -183,12 +225,12 @@ import type {
 import type { ReviewReplySubdoc } from '../../shared/models/Review.model';
 import type { LeanReview } from './review.repository';
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Constants
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
- * Rolling edit window. Anchored to `firstEditedAt ?? createdAt` — see
+ * Rolling edit window. Anchored to `firstEditedAt ?? createdAt` -- see
  * shared-types/review.ts `UpdateReviewInput` doc comment for the
  * reasoning. Measured in days.
  */
@@ -202,14 +244,43 @@ const AUTO_PUBLISH_ENABLED = true;
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Wire mapper (storage → shared-types)
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
+// Wire mapper (storage -> shared-types)
+// -----------------------------------------------------------------------------
+
+/**
+ * Extract the first whitespace-separated token from a display name.
+ *
+ *   "Rajesh Kumar"    -> "Rajesh"
+ *   "Aisha"           -> "Aisha"
+ *   "  John  Smith "  -> "John"
+ *   ""                -> "BusinessPlus user"
+ *
+ * The fallback matches the fallback used by `resolveUserDisplay` when
+ * the user row is missing entirely, so a customer whose name is
+ * somehow empty renders the same placeholder as a deleted user.
+ *
+ * FIRST-NAME-ONLY POLICY: see the file header "PHASE 22 -- providerName
+ * AND customerName IN THE WIRE MAPPER". The extraction is deliberately
+ * in this file (not in shared-types, not in the frontend) so flipping
+ * the policy is a one-line change here.
+ */
+function firstToken(name: string): string {
+  const trimmed = name.trim();
+  if (trimmed.length === 0) {
+    return 'BusinessPlus user';
+  }
+  const spaceIndex = trimmed.indexOf(' ');
+  if (spaceIndex === -1) {
+    return trimmed;
+  }
+  return trimmed.slice(0, spaceIndex);
+}
 
 /**
  * The `ReviewReply` wire contract has an `id: string`. Our subdoc is
  * `_id: false` (see `Review.model.ts`) because the relationship is
- * strictly 1:1 — a reply is never addressed by its own id. At the wire
+ * strictly 1:1 -- a reply is never addressed by its own id. At the wire
  * boundary we surface the PARENT review's id, which is the natural
  * composite identifier. Documented here because it looks surprising.
  */
@@ -228,7 +299,9 @@ export function toWireReview(lean: LeanReview): Review {
   return {
     id: parentId,
     customerId: lean.customerId.toString(),
+    customerName: firstToken(lean.customerName),
     providerId: lean.providerId.toString(),
+    providerName: lean.providerDisplayName,
     quoteRequestId: lean.quoteRequestId.toString(),
     refNumber: lean.refNumber,
     itemId: lean.itemId.toString(),
@@ -249,33 +322,43 @@ export function toWireReview(lean: LeanReview): Review {
   };
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Display-name resolution (promotion candidate — see file header)
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
+// Display-name resolution (promotion candidate -- see file header)
+// -----------------------------------------------------------------------------
 
 /**
  * Resolve a user's display name + avatar public id. Returns safe
- * defaults when the user is missing or the fields are unset — the
+ * defaults when the user is missing or the fields are unset -- the
  * review still renders, just with a placeholder name. Every other
  * consumer of this data (quotation cards, chat) has its own fallback;
  * we do not want a missing user row to 500 a review card render.
+ *
+ * FIELD NAME NOTE (bug fix): the select key is `avatarUrl` -- the
+ * actual field declared on `User.model.ts`. An earlier revision of
+ * this function selected `avatarPublicId`, which does not exist on
+ * the User document, so the query returned nothing for that key and
+ * every review was written with a `null` avatar snapshot even when
+ * the customer had a real one. The local return field is still named
+ * `avatarPublicId` because that matches the review's own storage
+ * field (`InsertReviewData.customerAvatarPublicId`), but the source
+ * of the value is the User's `avatarUrl`.
  */
 async function resolveUserDisplay(
   userId: string,
 ): Promise<{ name: string; avatarPublicId: string | null }> {
   const user = await User.findById(userId)
-    .select('name avatarPublicId')
-    .lean<{ readonly name?: string; readonly avatarPublicId?: string | null } | null>();
+    .select('name avatarUrl')
+    .lean<{ readonly name?: string; readonly avatarUrl?: string | null } | null>();
 
   return {
     name: user?.name ?? 'BusinessPlus user',
-    avatarPublicId: user?.avatarPublicId ?? null,
+    avatarPublicId: user?.avatarUrl ?? null,
   };
 }
 
 /**
  * Resolve the provider's display name from their User id (which is
- * what `Quotation.providerId` references — see file header).
+ * what `Quotation.providerId` references -- see file header).
  */
 async function resolveProviderDisplay(userId: string): Promise<string> {
   const user = await User.findById(userId)
@@ -284,9 +367,9 @@ async function resolveProviderDisplay(userId: string): Promise<string> {
   return user?.name ?? 'Provider';
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Rating aggregate write-through (best-effort — see file header)
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
+// Rating aggregate write-through (best-effort -- see file header)
+// -----------------------------------------------------------------------------
 
 /**
  * Recompute `ProviderProfile.rating` and `.ratingCount` from the
@@ -313,7 +396,7 @@ async function recomputeProviderRatingAggregate(
       },
     ).exec();
   } catch (err) {
-    // Loud, but non-fatal — see file header.
+    // Loud, but non-fatal -- see file header.
     console.warn(
       'review: failed to recompute provider rating aggregate',
       { providerId, err },
@@ -321,20 +404,20 @@ async function recomputeProviderRatingAggregate(
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Moderation helpers
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Run the moderation pipeline on a review body. Returns the sanitized
  * text and the log id (for later back-fill), or `null` body when the
  * input was empty.
  *
- * Throws 422 on moderation `'rejected'` — same posture as quote-request
+ * Throws 422 on moderation `'rejected'` -- same posture as quote-request
  * note rejection. Redacted bodies are stored sanitized; the review
  * still publishes.
  *
- * Also reused for flag notes (Phase 13a) — a flag note is user text
+ * Also reused for flag notes (Phase 13a) -- a flag note is user text
  * like any other and passes through the same anti-bypass pipeline.
  */
 async function moderateReviewBody(
@@ -359,14 +442,14 @@ async function moderateReviewBody(
   return { body: result.sanitized, logId };
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Notification enqueue (Phase 12) — non-fatal, same posture as 8.1–8.3
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
+// Notification enqueue (Phase 12) -- non-fatal, same posture as 8.1-8.3
+// -----------------------------------------------------------------------------
 
 /**
  * Enqueue the provider notification for a newly-published review.
  *
- * NON-FATAL — the review row is durable; the provider can always see
+ * NON-FATAL -- the review row is durable; the provider can always see
  * new reviews by opening their dashboard. The email is a nudge.
  *
  * Idempotency key: `notify-review-published-<reviewId>`. The review
@@ -397,7 +480,7 @@ async function enqueueReviewPublishedNotification(
 /**
  * Enqueue the customer notification for a provider reply.
  *
- * NON-FATAL — the reply row is durable on the parent review document;
+ * NON-FATAL -- the reply row is durable on the parent review document;
  * the customer can always see it by opening the review detail page.
  *
  * Idempotency key: `notify-review-reply-<reviewId>`. The reply is
@@ -425,9 +508,9 @@ async function enqueueReviewReplyNotification(
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Reads
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 export interface ListReviewsQuery {
   readonly page: number;
@@ -439,7 +522,7 @@ export interface ListReviewsQuery {
 }
 
 /**
- * Public provider review list. `status: 'published'` is FORCED here —
+ * Public provider review list. `status: 'published'` is FORCED here --
  * pending / flagged / rejected / removed reviews never appear in a
  * public list, regardless of the caller's query. This is the ONLY place
  * that rule is enforced for the public surface.
@@ -482,7 +565,7 @@ export async function listProviderReviews(
 
 /**
  * The caller's own reviews (customer's history). No `status` filter is
- * applied — a customer sees their own reviews regardless of moderation
+ * applied -- a customer sees their own reviews regardless of moderation
  * state, exactly like they can see their own pending quote requests.
  */
 export async function listMyReviews(
@@ -524,11 +607,11 @@ export async function listMyReviews(
  * Ownership-checked single read. `userId` is the caller's user id
  * (regardless of role); the authorization rule is:
  *
- *   - admin → always allowed (Phase 13 admin console)
- *   - customer → must be the review's customerId
- *   - provider → must be the review's providerId
+ *   - admin -> always allowed (Phase 13 admin console)
+ *   - customer -> must be the review's customerId
+ *   - provider -> must be the review's providerId
  *
- * Any failure → 404. See codebase-wide ownership rule.
+ * Any failure -> 404. See codebase-wide ownership rule.
  */
 export async function getReviewForUser(
   reviewId: string,
@@ -558,9 +641,9 @@ export async function getReviewForUser(
   return toWireReview(review);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Create
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Create a review against an awarded + completed quotation.
@@ -571,7 +654,7 @@ export async function getReviewForUser(
  *   3. Quotation status is `'accepted'` (else 422).
  *   4. Parent QR item is `'completed'` with a non-null `completedAt`
  *      (else 422).
- *   5. No LIVE review for this quotation (else 422 — friendly pre-check
+ *   5. No LIVE review for this quotation (else 422 -- friendly pre-check
  *      before the DB unique index throws E11000).
  *
  * The checks are ordered cheapest-first so a hostile caller cannot
@@ -587,7 +670,7 @@ export async function createReview(
     throw ApiError.notFound('Quotation not found');
   }
 
-  // (2) Ownership — 404, not 403.
+  // (2) Ownership -- 404, not 403.
   if (quotation.customerId.toString() !== customerId) {
     throw ApiError.notFound('Quotation not found');
   }
@@ -631,7 +714,7 @@ export async function createReview(
     );
   }
 
-  // Moderation — runs BEFORE the insert so the sanitized body is what
+  // Moderation -- runs BEFORE the insert so the sanitized body is what
   // gets stored. A `'rejected'` outcome throws; the insert never runs.
   let sanitizedBody: string | null = null;
   let moderationLogId: string | null = null;
@@ -694,14 +777,14 @@ export async function createReview(
     }
   }
 
-  // Best-effort rating recompute — only matters when the review is
+  // Best-effort rating recompute -- only matters when the review is
   // actually published (a `'pending'` review does not affect the
   // public aggregate).
   if (created.status === 'published') {
     await recomputeProviderRatingAggregate(quotation.providerId.toString());
   }
 
-  // ── Phase 12 — enqueue the provider notification ──
+  // -- Phase 12 -- enqueue the provider notification --
   //
   // Only fires when the review actually published. A `'pending'`
   // review is not visible on the provider's profile yet; notifying
@@ -717,20 +800,20 @@ export async function createReview(
   return toWireReview(created);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Update
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Update the customer's own review. Edit window is a rolling
  * `REVIEW_EDIT_WINDOW_DAYS` days anchored to
- * `firstEditedAt ?? createdAt` — the first edit seeds `firstEditedAt`
+ * `firstEditedAt ?? createdAt` -- the first edit seeds `firstEditedAt`
  * (via the repository's aggregation-pipeline update) and does NOT move
  * it on subsequent edits, so the window's start is fixed at the first
  * mutation.
  *
  * Rating changes trigger a provider aggregate recompute (only when the
- * review is currently `'published'` — see `recomputeProviderRatingAggregate`).
+ * review is currently `'published'` -- see `recomputeProviderRatingAggregate`).
  *
  * Edits do NOT trigger a notification. A provider sees the updated
  * review the next time they open their dashboard; a "you were edited"
@@ -813,9 +896,9 @@ export async function updateReview(
   return toWireReview(updated);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Delete (soft — status 'removed')
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
+// Delete (soft -- status 'removed')
+// -----------------------------------------------------------------------------
 
 /**
  * Soft-delete the customer's own review.
@@ -853,9 +936,9 @@ export async function deleteOwnReview(
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Provider reply
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Provider replies to a review of themselves.
@@ -863,15 +946,15 @@ export async function deleteOwnReview(
  * Rules:
  *   - The review must exist and the caller must be its `providerId`
  *     (else 404).
- *   - The review must be `'published'` — you cannot reply to a
+ *   - The review must be `'published'` -- you cannot reply to a
  *     pending, flagged, rejected, or removed review.
- *   - Exactly one reply per review. A second attempt → 422.
+ *   - Exactly one reply per review. A second attempt -> 422.
  *
  * The reply body is moderated. A redacted body still posts (the review
  * stands; only the contact info was stripped).
  *
  * On success, enqueues a non-fatal `notifications.send_review_reply`
- * job for the customer — see the file header "NOTIFICATION ENQUEUE
+ * job for the customer -- see the file header "NOTIFICATION ENQUEUE
  * (Phase 12)".
  */
 export async function replyToReview(
@@ -915,10 +998,10 @@ export async function replyToReview(
     throw ApiError.notFound('Review not found');
   }
 
-  // ── Phase 12 — enqueue the customer notification ──
+  // -- Phase 12 -- enqueue the customer notification --
   //
   // The reply is durable; the customer can see it on the review's
-  // detail page. Non-fatal — see the file header.
+  // detail page. Non-fatal -- see the file header.
   await enqueueReviewReplyNotification(
     updated._id.toString(),
     updated.customerId.toString(),
@@ -927,9 +1010,9 @@ export async function replyToReview(
   return toWireReview(updated);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Flag (Phase 13a — persistence)
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
+// Flag (Phase 13a -- persistence)
+// -----------------------------------------------------------------------------
 
 /**
  * Flag a published review for moderation.
@@ -938,15 +1021,15 @@ export async function replyToReview(
  *   - The reviewed provider (they disagree with the review).
  *   - An admin (Phase 13 dispute console).
  *
- * A customer cannot flag their own review. Anyone else → 404, not 403.
+ * A customer cannot flag their own review. Anyone else -> 404, not 403.
  *
  * PHASE 13a PERSISTENCE:
  *   - The flag's `reason` / `note` / `flaggerId` / `flaggerRole` are
- *     appended to the review's `flags[]` array — see the file header
+ *     appended to the review's `flags[]` array -- see the file header
  *     "FLAG PERSISTENCE (Phase 13a)".
  *   - The `note`, if present, passes through the moderation pipeline
  *     BEFORE either write fires. A `'rejected'` outcome throws 422.
- *   - The `reason === 'other'` → `note` requirement is re-checked here
+ *   - The `reason === 'other'` -> `note` requirement is re-checked here
  *     (defense in depth on top of the route-layer Zod refine).
  *
  * WRITE ORDER: status transition first, flag append second. Rationale
@@ -955,7 +1038,7 @@ export async function replyToReview(
  * audit. If the append fails, the queue still works and a retried flag
  * re-appends cleanly.
  *
- * No notification fires — the provider initiated the action themselves,
+ * No notification fires -- the provider initiated the action themselves,
  * and the customer discovers the flag via their dashboard. If a future
  * product needs "your review was flagged", that is a separate
  * notification type.
@@ -987,7 +1070,7 @@ export async function flagReview(
     );
   }
 
-  // ── Validate + moderate the note (Phase 13a) ──
+  // -- Validate + moderate the note (Phase 13a) --
   //
   // The route-layer Zod schema requires `note` when `reason === 'other'`.
   // We re-check here so an internal caller (a future admin console, a
@@ -1009,7 +1092,7 @@ export async function flagReview(
     sanitizedNote = moderated.body;
   }
 
-  // ── Write 1: status transition ──
+  // -- Write 1: status transition --
   const updated = await reviewRepo.setReviewStatus(reviewId, 'flagged', null);
   if (!updated) {
     // Race with a concurrent delete. The `findById` above succeeded
@@ -1017,10 +1100,10 @@ export async function flagReview(
     throw ApiError.notFound('Review not found');
   }
 
-  // ── Write 2: append the flag record ──
+  // -- Write 2: append the flag record --
   //
   // `flaggerRole` is narrowed to 'provider' | 'admin' by the check
-  // above — the repository's `AppendReviewFlagData.flaggerRole` union
+  // above -- the repository's `AppendReviewFlagData.flaggerRole` union
   // (`ReviewFlaggerRole`) accepts exactly those two values, so no cast
   // is needed.
   const narrowedRole: 'provider' | 'admin' = isAdmin ? 'admin' : 'provider';
@@ -1033,7 +1116,7 @@ export async function flagReview(
   });
 
   // Removing the review from `'published'` removes it from the
-  // aggregate — recompute so the provider's rating reflects the
+  // aggregate -- recompute so the provider's rating reflects the
   // pending moderation decision.
   await recomputeProviderRatingAggregate(review.providerId.toString());
 }

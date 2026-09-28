@@ -1,0 +1,70 @@
+/**
+ * UserAvatar styles.
+ *
+ * One root element, three size classes. The same class set is
+ * applied to both the <img> branch and the initials-<span> branch
+ * -- display: inline-flex centers text inside the span and is
+ * harmless on the replaced <img> element, whose width/height and
+ * object-fit do the real work. This keeps the TSX free of a
+ * "which shape am I" branch beyond the img-vs-span pick.
+ *
+ * Color pair (--avatar-bg / --avatar-fg) is a CSS custom property
+ * so a future theme (dark mode, brand-skin) can override both
+ * without forking the component. The fallbacks are the current
+ * launch values: slate-700 background, pure white initials.
+ *
+ * Sizes mirror UserAvatarSize exactly:
+ *   sm  32px  -- inline table rows, dense lists
+ *   md  40px  -- nav header (default)
+ *   lg  80px  -- profile page, expanded author card
+ */
+
+.root {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+
+  /* Default size matches the md class. Callers get a sane frame
+     even if the CSS module somehow fails to load the size class
+     (e.g. a stale build artifact); the size class overrides below
+     always win when present. */
+  width: 40px;
+  height: 40px;
+
+  border-radius: 50%;
+  overflow: hidden;
+
+  /* Only meaningful on the <img> branch; ignored by the span.
+     Cover-crops the source so a non-square avatar never distorts. */
+  object-fit: cover;
+
+  background-color: var(--avatar-bg, #334155);
+  color: var(--avatar-fg, #ffffff);
+
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.sm {
+  width: 32px;
+  height: 32px;
+  font-size: 12px;
+}
+
+.md {
+  width: 40px;
+  height: 40px;
+  font-size: 14px;
+}
+
+.lg {
+  width: 80px;
+  height: 80px;
+  font-size: 28px;
+}

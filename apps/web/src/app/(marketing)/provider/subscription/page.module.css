@@ -1,0 +1,139 @@
+/*
+ * @businessplus/web -- /provider/subscription styles
+ *
+ * Companion stylesheet for page.tsx. Covers the header, the tiers
+ * section (an empty container that SubscriptionTiers renders into),
+ * and the "How subscriptions work" note block below the tiers.
+ *
+ * ---------------------------------------------------------------------
+ * SCOPE
+ * ---------------------------------------------------------------------
+ *
+ *   This module styles only the page chrome. The tiers component's
+ *   internal markup (period toggle, tier cards, buttons) lives in
+ *   SubscriptionTiers.module.css and is NOT addressed here.
+ *
+ *   The outer `<div className="container">` is the app-wide centered
+ *   max-width wrapper -- it owns its own padding and max-width. This
+ *   file does not touch it.
+ *
+ * ---------------------------------------------------------------------
+ * THIS FILE IS A NEAR-TWIN OF /provider/credits/page.module.css
+ * ---------------------------------------------------------------------
+ *
+ *   The two provider monetization pages share the same chrome shape:
+ *   a header block, a component mount section, and a notes block.
+ *   Same rationale as the check-out return/cancel pair -- two
+ *   surfaces, same visual language, independent ownership.
+ *
+ *   Extract a shared `<ProviderPageShell>` when a THIRD provider
+ *   monetization page appears. Not before.
+ */
+
+/* -- Header -- */
+
+.header {
+  margin-bottom: 32px;
+}
+
+.title {
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--color-text, #111827);
+  margin: 0 0 8px;
+  line-height: 1.2;
+}
+
+.subtitle {
+  font-size: 14px;
+  color: var(--color-text-muted, #6b7280);
+  margin: 0;
+  line-height: 1.55;
+  max-width: 640px;
+}
+
+/* -- Tiers section -- */
+
+/*
+ * The tiers section is deliberately bare: a plain block-level
+ * container with bottom margin. The component inside owns its own
+ * padding, borders, and grid.
+ */
+.tiersSection {
+  margin-bottom: 40px;
+}
+
+/* -- "How subscriptions work" notes -- */
+
+.noteSection {
+  padding: 24px;
+  border: 1px solid var(--color-border-subtle, #e5e7eb);
+  border-radius: 12px;
+  background: var(--color-surface-subtle, #f9fafb);
+}
+
+.noteHeading {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-text, #111827);
+  margin: 0 0 12px;
+  letter-spacing: 0.01em;
+}
+
+.noteList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.noteItem {
+  position: relative;
+  padding-left: 20px;
+  font-size: 14px;
+  color: var(--color-text-muted, #6b7280);
+  line-height: 1.6;
+}
+
+/*
+ * Inline bullet, not `list-style`. A `list-style-type: disc` renders
+ * at the browser's default font size and vertical alignment, which
+ * does not match the note's 14px line height on every engine. A
+ * positioned pseudo-element gives a stable dot that sits on the
+ * text's optical center.
+ */
+.noteItem::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 0.6em;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-primary, #2563eb);
+  opacity: 0.6;
+}
+
+/*
+ * `<strong>` inside a note item. Inherits the item's color rather
+ * than the browser's default bold-black -- the surrounding muted
+ * text carries enough visual hierarchy on its own, and a darker
+ * weight would fragment the sentence.
+ */
+.noteItem strong {
+  color: var(--color-text, #111827);
+  font-weight: 700;
+}
+
+.noteLink {
+  color: var(--color-primary, #2563eb);
+  font-weight: 600;
+  text-decoration: none;
+  border-bottom: 1px solid currentColor;
+}
+
+.noteLink:hover {
+  color: var(--color-primary-hover, #1d4ed8);
+}

@@ -1,150 +1,229 @@
 'use server';
 
 /**
- * @businessplus/web — auth Server Actions
+ * @businessplus/web - auth Server Actions
  *
  * Server Actions that mediate the Web app's sign-in, sign-up, and
- * sign-out flows. Each action:
+ * sign-out flows. Seven actions today:
  *
- *   - POSTs to the API's auth endpoint.
- *   - Writes or clears session cookies via `setSessionCookies()` /
- *     `clearSessionCookies()`.
- *   - Returns a structured result the calling UI can render.
+ *   signIn(email, password, remember)      POST   /auth/login
+ *   signUp(...)                            POST   /auth/register
+ *   googleLogin(idToken, remember)         POST   /auth/google
+ *   requestPasswordReset(email)            POST   /auth/forgot-password
+ *   resetPassword(token, newPassword)      POST   /auth/reset-password
+ *   updateAvatar(avatarUrl)                PATCH  /auth/me/avatar
+ *   signOut()                              POST   /auth/logout + clear cookies
  *
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
+ * RESULT CARRIES ROLE
+ * ---------------------------------------------------------------------
+ *
+ *   `signIn`, `signUp`, and `googleLogin` all return the authenticated
+ *   user's role, so the CALLER can route appropriately:
+ *
+ *     provider -> /provider
+ *     customer -> /dashboard (or stay where they are on /cart/*)
+ *     admin    -> /dashboard (temporary; /admin doesn't exist yet)
+ *
+ * ---------------------------------------------------------------------
+ * REMEMBER ME -- WHERE THE COOKIE WRITE HAPPENS
+ * ---------------------------------------------------------------------
+ *
+ *   The three authenticate-and-set-cookies actions accept a `remember`
+ *   boolean and pass it through to `setSessionCookies`. That helper
+ *   also writes a non-secret `bp_remember` marker so the user's choice
+ *   survives token rotation on both refresh paths. See
+ *   `lib/session.ts` "REMEMBER ME" for the full contract.
+ *
+ * ---------------------------------------------------------------------
+ * FORGOT PASSWORD -- TWO HALVES OF ONE FLOW
+ * ---------------------------------------------------------------------
+ *
+ *   The password-reset flow spans two actions and two pages:
+ *
+ *     1. `requestPasswordReset(email)` -- called from the AuthModal's
+ *        forgot-password subview. Enumeration-safe: the API returns
+ *        200 for both registered and unregistered emails.
+ *
+ *     2. `resetPassword(token, newPassword)` -- called from the
+ *        `/reset-password` page, which the user reaches via the link
+ *        in the email. The token arrives in the URL's `?token=` query
+ *        param; this action forwards it to the API.
+ *
+ *   The reset action is NOT enumeration-safe (the token IS the
+ *   credential). On success, the API clears the user's refresh-token
+ *   hash -- every existing session is invalidated. The user must
+ *   sign in again with the new password. This is the correct
+ *   security posture after a credential change.
+ *
+ * ---------------------------------------------------------------------
+ * UPDATE AVATAR -- WHY IT LIVES HERE, NOT IN provider.action.ts
+ * ---------------------------------------------------------------------
+ *
+ *   `updateAvatar(avatarUrl)` sets or clears the authenticated
+ *   caller's `avatarUrl` field. The endpoint is `PATCH /auth/me/avatar`
+ *   (see `apps/api/.../auth.controller.ts`) -- it lives in the auth
+ *   module because `avatarUrl` is a field on the `User` document, not
+ *   on `ProviderProfile`.
+ *
+ *   The Web-side action belongs in this file for the same reason:
+ *   it is an authenticated self-mutation on the /auth surface, exactly
+ *   like `signOut` and `resetPassword`. Placing it in
+ *   `provider.action.ts` would be wrong -- a customer can also change
+ *   their avatar from a future `/account/profile` page, and that
+ *   file is gated on provider role at the API layer.
+ *
+ *   REVALIDATION -- UNLIKE THE OTHER ACTIONS IN THIS FILE:
+ *
+ *   Every other action here either sets cookies (signIn/signUp/
+ *   googleLogin/signOut) or produces a transient modal message
+ *   (forgotPassword/resetPassword). None of them mutate RSC-visible
+ *   data, so none revalidate. `updateAvatar` DOES mutate RSC-visible
+ *   data: the header's `UserAvatar` (rendered by every layout) shows
+ *   the new image on the next render pass. It therefore follows the
+ *   `review.action.ts` pattern -- `revalidatePath('/', 'layout')` on
+ *   success, and the CALLER must still call `router.refresh()`. The
+ *   revalidation marks the cached RSC payload stale; the refresh
+ *   fetches the fresh one. See `review.action.ts` "REVALIDATION
+ *   CONTRACT" for the two-half contract.
+ *
+ *   NO COOKIE CHANGES. An avatar update is not a credential change
+ *   -- the session stays valid. Unlike `signOut` and `resetPassword`,
+ *   this action does not touch `bp_access` / `bp_refresh` /
+ *   `bp_remember`.
+ *
+ * ---------------------------------------------------------------------
  * THE NESTED RESPONSE BUG WE FIXED
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
  *
- *   A previous revision declared a LOCAL `AuthTokensResponse` shape
- *   that read `response.accessToken` at the TOP level of the API
- *   response. The API's actual shape nests it:
+ *   The API's login response nests tokens under `data.tokens`. A
+ *   previous revision read `response.accessToken` at the top level,
+ *   producing cookies with the literal string "undefined". The fix
+ *   is the `AuthResult` type from shared-types plus the runtime guard
+ *   in `extractValidTokens`.
  *
- *     { data: { user: {...}, tokens: { accessToken, refreshToken } } }
+ * ---------------------------------------------------------------------
+ * GOOGLE OAUTH FLOW -- WHY AN ID TOKEN, NOT A REDIRECT
+ * ---------------------------------------------------------------------
  *
- *   Result: `response.accessToken` was `undefined`, so the cookie
- *   was set to the literal string `"undefined"`. Confirmed in DevTools
- *   by cookie size (9 and 10 bytes — exactly `"undefined"`).
+ *   `googleLogin(idToken, remember)` forwards a Google Identity
+ *   Services (GIS) ID token to the API. The API verifies it against
+ *   Google's public keys, upserts the user, and returns a normal
+ *   `AuthResult` -- exactly like the email/password flows.
  *
- *   The fix: import `AuthResult` from `@businessplus/shared-types` —
- *   the single source of truth for the wire shape. Plus a runtime
- *   guard (`extractValidTokens`) so a future contract drift fails
- *   gracefully instead of silently writing garbage cookies.
+ * ---------------------------------------------------------------------
+ * SIGN-OUT - TWO STEPS, SECOND MUST NOT DEPEND ON FIRST
+ * ---------------------------------------------------------------------
  *
- *   Lesson captured here so it doesn't repeat: **never declare a
- *   local interface to shape an API response.** Always import the
- *   shared type. The compiler cannot catch a mismatch you've told it
- *   to trust.
+ *   `signOut()` does:
  *
- * ═════════════════════════════════════════════════════════════════════
- * REGISTRATION REQUIRES A ROLE
- * ═════════════════════════════════════════════════════════════════════
+ *     1. Best-effort `POST /auth/logout`. Wrapped in try/catch that
+ *        logs but does not throw.
  *
- *   The API's `RegisterInput` requires four fields:
+ *     2. Unconditional `clearSessionCookies()`.
  *
- *     { email, password, name, role: 'customer' | 'provider' }
+ *   The clear runs regardless of the API call's outcome.
  *
- *   `signUp` takes `role` as its fourth parameter, typed as
- *   `RegisterInput['role']` so a bad value is a compile error.
- *
- *   The role originates at the TRIGGER POINT, not inside the modal:
- *
- *     - "Get Started Now" (customer CTA)   → openRegister()          → 'customer'
- *     - "Join BusinessPlus" (provider CTA) → openProviderRegister()  → 'provider'
- *     - Nav "Register" button               → openRegister()          → 'customer'
- *
- * ═════════════════════════════════════════════════════════════════════
- * SIGN-OUT — TWO STEPS, SECOND MUST NOT DEPEND ON FIRST
- * ═════════════════════════════════════════════════════════════════════
- *
- *   `signOut()` performs two actions in a strict order:
- *
- *     1. POST /auth/logout to the API (with the current access
- *        token). Server-side, this nulls the user's refresh-token
- *        hash — every device is signed out. Security-critical: a
- *        leaked refresh token from a signed-out user is otherwise
- *        valid until its 30-day expiry.
- *
- *     2. Clear our Web-side cookies (`bp_access`, `bp_refresh`).
- *        This is what actually signs the user out of the Next.js
- *        app.
- *
- *   **The cookie clear MUST happen unconditionally**, even if the
- *   API call fails. If the network hiccups and we skip the clear,
- *   the user clicks "Sign out" and stays signed in — the worst
- *   possible failure mode for a logout button. A silently-retained
- *   server-side token is a security caveat; a broken logout is a UX
- *   disaster.
- *
- *   So the API call is wrapped in try/catch that logs but does not
- *   re-throw, and the cookie clear runs after regardless.
- *
- *   The action always returns `{ success: true }`. There is no
- *   "logout failed" state to surface to the user — the browser
- *   cookies are gone, the app treats them as signed out, done. If
- *   the API call failed, that's an ops concern captured in the logs,
- *   not a user-facing concern.
- *
- * ═════════════════════════════════════════════════════════════════════
- * 'USE SERVER' FILE CONSTRAINT — ASYNC FUNCTIONS ONLY
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
+ * 'USE SERVER' FILE CONSTRAINT - ASYNC FUNCTIONS ONLY
+ * ---------------------------------------------------------------------
  *
  *   Next.js enforces that a file marked `'use server'` can ONLY
- *   export async functions. Constants, classes, sync functions fail
- *   the build. `AuthActionResult` and `extractValidTokens` are
- *   module-private — not exported — so they're allowed.
- *
- * ═════════════════════════════════════════════════════════════════════
- * ERROR POSTURE — RETURN, NEVER THROW
- * ═════════════════════════════════════════════════════════════════════
- *
- *   Every expected failure returns a structured error. Programming
- *   bugs (TypeError) still re-throw to the error boundary. The
- *   try/catch only intercepts `ApiError` (structured API failure).
+ *   export async functions. Types and constants used here are
+ *   module-private.
  */
+
+import { revalidatePath } from 'next/cache';
 
 import type {
   AuthResult,
+  ForgotPasswordInput,
+  GoogleLoginInput,
+  OwnProfile,
   RegisterInput,
+  ResetPasswordInput,
   TokenPair,
+  UserRole,
 } from '@businessplus/shared-types';
 
 import { ApiError, apiFetch, authedApiFetch } from '../api';
 import { clearSessionCookies, setSessionCookies } from '../session';
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Result type
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
+// Result types
+// -----------------------------------------------------------------------------
 
 /**
- * Discriminated union returned by `signIn` and `signUp`. The boolean
- * `success` literal is the discriminant.
+ * Discriminated union returned by the three authenticate-and-set-cookies
+ * actions.
  *
- * Not exported — see "'USE SERVER' FILE CONSTRAINT" in the header.
+ * Not exported -- see the file-header 'use server' constraint.
  */
 type AuthActionResult =
-  | { readonly success: true }
+  | { readonly success: true; readonly role: UserRole }
   | {
       readonly success: false;
-      /** Human-readable message, ready for inline display. */
       readonly error: string;
-      /**
-       * Stable machine-readable code from the API, or a synthetic
-       * code for client-side failures (`INVALID_AUTH_RESPONSE`).
-       */
       readonly code: string | null;
     };
 
-// ─────────────────────────────────────────────────────────────────────────────
+/**
+ * Result of `requestPasswordReset`.
+ *
+ * Deliberately does NOT carry a role or user id -- the flow is
+ * enumeration-safe and produces the same success outcome for every
+ * input. See "FORGOT PASSWORD" in the file header.
+ */
+type RequestPasswordResetResult =
+  | { readonly success: true }
+  | {
+      readonly success: false;
+      readonly error: string;
+      readonly code: string | null;
+    };
+
+/**
+ * Result of `resetPassword`.
+ *
+ * On success, the user's password is updated AND all existing
+ * sessions are invalidated server-side. The caller (the
+ * `/reset-password` page) navigates to the sign-in view so the
+ * customer can authenticate with the new password.
+ */
+type ResetPasswordResult =
+  | { readonly success: true }
+  | {
+      readonly success: false;
+      readonly error: string;
+      readonly code: string | null;
+    };
+
+/**
+ * Result of `updateAvatar`.
+ *
+ * The success branch carries the refreshed `OwnProfile` so the caller
+ * can update any local state without a follow-up GET -- the API's
+ * `PATCH /auth/me/avatar` returns the full profile.
+ *
+ * The failure branch matches the shape every other action in this
+ * file uses: `error` (human-readable), `code` (machine-readable from
+ * the API's `ApiError.code`).
+ */
+type UpdateAvatarResult =
+  | { readonly success: true; readonly profile: OwnProfile }
+  | {
+      readonly success: false;
+      readonly error: string;
+      readonly code: string | null;
+    };
+
+// -----------------------------------------------------------------------------
 // Defensive token extraction
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Validate the token pair inside an `AuthResult` before it reaches
  * `setSessionCookies()`.
- *
- * Returns the tokens if they're non-empty strings; `null` otherwise.
- * See "THE NESTED RESPONSE BUG WE FIXED" in the file header for why
- * this runtime check exists despite TypeScript's blessing.
  */
 function extractValidTokens(result: AuthResult): TokenPair | null {
   const { tokens } = result;
@@ -162,20 +241,20 @@ function extractValidTokens(result: AuthResult): TokenPair | null {
   return tokens;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // signIn
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Sign the visitor in with email + password.
  *
- * On success: writes the access + refresh cookies via
- * `setSessionCookies()` and returns `{ success: true }`. The caller
- * (AuthModal) handles `router.refresh()` and closing the modal.
+ * `remember` controls whether the cookies are persistent or
+ * session-scoped. See "REMEMBER ME" in the file header.
  */
 export async function signIn(
   email: string,
   password: string,
+  remember: boolean,
 ): Promise<AuthActionResult> {
   try {
     const result = await apiFetch<AuthResult>('/auth/login', {
@@ -200,12 +279,15 @@ export async function signIn(
       };
     }
 
-    await setSessionCookies({
-      accessToken: tokens.accessToken,
-      refreshToken: tokens.refreshToken,
-    });
+    await setSessionCookies(
+      {
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+      },
+      { remember },
+    );
 
-    return { success: true };
+    return { success: true, role: result.user.role };
   } catch (err) {
     if (err instanceof ApiError) {
       return { success: false, error: err.message, code: err.code };
@@ -214,28 +296,22 @@ export async function signIn(
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // signUp
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Register a new account with the specified role.
  *
- * The API auto-logs-in on successful registration (auth.controller.ts
- * — the `register` handler sets the refresh cookie on the response),
- * so this action writes the session cookies exactly like `signIn`.
- *
- * @param name - The user's display name.
- * @param email - Unique across all accounts.
- * @param password - Minimum enforced client-side; the API enforces
- *                   the real constraint.
- * @param role - `'customer'` or `'provider'`.
+ * `remember` controls whether the cookies are persistent or
+ * session-scoped. See "REMEMBER ME" in the file header.
  */
 export async function signUp(
   name: string,
   email: string,
   password: string,
   role: RegisterInput['role'],
+  remember: boolean,
 ): Promise<AuthActionResult> {
   try {
     const result = await apiFetch<AuthResult>('/auth/register', {
@@ -265,9 +341,99 @@ export async function signUp(
       };
     }
 
-    await setSessionCookies({
-      accessToken: tokens.accessToken,
-      refreshToken: tokens.refreshToken,
+    await setSessionCookies(
+      {
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+      },
+      { remember },
+    );
+
+    return { success: true, role: result.user.role };
+  } catch (err) {
+    if (err instanceof ApiError) {
+      return { success: false, error: err.message, code: err.code };
+    }
+    throw err;
+  }
+}
+
+// -----------------------------------------------------------------------------
+// googleLogin
+// -----------------------------------------------------------------------------
+
+/**
+ * Sign the visitor in with a Google Identity Services ID token.
+ *
+ * `remember` controls whether the cookies are persistent or
+ * session-scoped. See "REMEMBER ME" in the file header.
+ */
+export async function googleLogin(
+  idToken: string,
+  remember: boolean,
+): Promise<AuthActionResult> {
+  try {
+    const result = await apiFetch<AuthResult>('/auth/google', {
+      method: 'POST',
+      body: { idToken } satisfies GoogleLoginInput,
+    });
+
+    const tokens = extractValidTokens(result);
+    if (tokens === null) {
+      // eslint-disable-next-line no-console
+      console.error(
+        '[auth] googleLogin: /auth/google returned a response without valid ' +
+          'tokens. Raw response body:',
+        JSON.stringify(result),
+      );
+      return {
+        success: false,
+        error:
+          'Signed in but the session could not be established. ' +
+          'Please try again.',
+        code: 'INVALID_AUTH_RESPONSE',
+      };
+    }
+
+    await setSessionCookies(
+      {
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+      },
+      { remember },
+    );
+
+    return { success: true, role: result.user.role };
+  } catch (err) {
+    if (err instanceof ApiError) {
+      return { success: false, error: err.message, code: err.code };
+    }
+    throw err;
+  }
+}
+
+// -----------------------------------------------------------------------------
+// requestPasswordReset
+// -----------------------------------------------------------------------------
+
+/**
+ * Request a password reset link for the given email.
+ *
+ * ENUMERATION-SAFE: the API returns 200 for both registered and
+ * unregistered emails. This action only returns `{ success: false }`
+ * on network failures, 500s, or rate-limit errors -- never on
+ * "email not found".
+ *
+ * On success, does NOT revalidate any path. The response is a
+ * transient modal message, not a data change.
+ */
+export async function requestPasswordReset(
+  email: string,
+): Promise<RequestPasswordResetResult> {
+  try {
+    await apiFetch<unknown>('/auth/forgot-password', {
+      method: 'POST',
+      body: { email } satisfies ForgotPasswordInput,
     });
 
     return { success: true };
@@ -279,50 +445,143 @@ export async function signUp(
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// signOut
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
+// resetPassword
+// -----------------------------------------------------------------------------
 
 /**
- * Sign the visitor out.
+ * Complete the password reset using the token from the email link.
  *
- * Two steps, second must not depend on first — see "SIGN-OUT" in the
- * file header for the full reasoning. In short:
+ * The token arrives in the URL's `?token=` query param on the
+ * `/reset-password` page. The page extracts it and passes it here as
+ * the first argument; the API's `POST /auth/reset-password` verifies
+ * it (single-use, 30-minute expiry) and updates the password.
  *
- *   1. Best-effort `POST /auth/logout` to revoke the refresh-token
- *      hash server-side. `try/catch` that logs but does not throw.
- *   2. Unconditional `clearSessionCookies()` — this is what actually
- *      signs the user out of the Next.js app.
+ * On success:
+ *   - The user's password hash is updated.
+ *   - The reset token is cleared (single-use).
+ *   - ALL existing sessions are invalidated server-side (the API
+ *     clears the refresh-token hash).
  *
- * Always returns `{ success: true }`. There is no "logout failed"
- * state to surface — the browser cookies are gone either way.
+ * The caller should navigate the user to the sign-in view and
+ * encourage them to authenticate with the new password. The API does
+ * NOT auto-login after a reset -- forcing a re-auth is the standard
+ * security posture after a credential change.
+ *
+ * Failure modes:
+ *   - Malformed / unknown / expired token -> 400 with code
+ *     `AUTH_RESET_TOKEN_INVALID` or `AUTH_RESET_TOKEN_EXPIRED`
+ *   - Suspended or deleted user -> 400 with `AUTH_RESET_USER_INACTIVE`
+ *   - Validation error (password too short, etc.) -> 422
+ *   - Network failure -> NETWORK_ERROR
+ *
+ * The caller renders `result.error` inline. The page offers a link
+ * back to the sign-in view where the user can request a fresh reset
+ * if their token expired.
+ */
+export async function resetPassword(
+  token: string,
+  newPassword: string,
+): Promise<ResetPasswordResult> {
+  try {
+    await apiFetch<unknown>('/auth/reset-password', {
+      method: 'POST',
+      body: {
+        token,
+        password: newPassword,
+      } satisfies ResetPasswordInput,
+    });
+
+    return { success: true };
+  } catch (err) {
+    if (err instanceof ApiError) {
+      return { success: false, error: err.message, code: err.code };
+    }
+    throw err;
+  }
+}
+
+// -----------------------------------------------------------------------------
+// updateAvatar
+// -----------------------------------------------------------------------------
+
+/**
+ * Set or clear the authenticated caller's avatar.
+ *
+ * `avatarUrl` is a Cloudinary public_id (returned by the signed-upload
+ * flow in `lib/cloudinary.ts`), an absolute URL (a Google OAuth
+ * `picture` claim), or `null` to clear the avatar entirely. The
+ * Web-side `UserAvatar` component handles both string shapes at
+ * render time -- see `lib/cloudinary-url.ts` "ABSOLUTE-URL
+ * PASSTHROUGH".
+ *
+ * On success:
+ *   - The User's `avatarUrl` is updated in MongoDB.
+ *   - The API returns the refreshed `OwnProfile`, which this action
+ *     passes through unchanged.
+ *   - `revalidatePath('/', 'layout')` invalidates every cached RSC
+ *     payload, so the header's `UserAvatar` re-renders on the next
+ *     fetch. The CALLER is responsible for `router.refresh()` to
+ *     trigger that fetch -- this action only marks the cache stale.
+ *     See "UPDATE AVATAR -- WHY IT LIVES HERE" in the file header.
+ *
+ * Does NOT touch cookies. An avatar change is not a credential
+ * change; the session stays valid across all devices.
+ *
+ * Failure modes the caller may branch on:
+ *   - 401 AUTH_REQUIRED           -- no valid session
+ *   - 404 AUTH_USER_NOT_FOUND     -- user deleted mid-session
+ *   - 422 VALIDATION_ERROR        -- avatarUrl missing or > 500 chars
+ *   - NETWORK_ERROR / TIMEOUT     -- upstream unreachable
+ *
+ * The caller renders `result.error` inline.
+ */
+export async function updateAvatar(
+  avatarUrl: string | null,
+): Promise<UpdateAvatarResult> {
+  try {
+    const profile = await authedApiFetch<OwnProfile>('/auth/me/avatar', {
+      method: 'PATCH',
+      body: { avatarUrl },
+    });
+
+    revalidatePath('/', 'layout');
+
+    return { success: true, profile };
+  } catch (err) {
+    if (err instanceof ApiError) {
+      return { success: false, error: err.message, code: err.code };
+    }
+    throw err;
+  }
+}
+
+// -----------------------------------------------------------------------------
+// signOut
+// -----------------------------------------------------------------------------
+
+/**
+ * Sign the visitor out. Always returns `{ success: true }`.
  *
  * **Caller responsibility:** after this action resolves, the calling
  * component should `router.refresh()` so Server Components re-render
- * with the cleared session and the UI transitions to the signed-out
- * state. The `UserMenu` component does this on the client side.
+ * with the cleared session.
  */
 export async function signOut(): Promise<{ readonly success: true }> {
-  // ── Step 1: revoke server-side (best effort) ──
-  //
-  // `authedApiFetch` reads the access token from the `bp_access`
-  // cookie and attaches it as a Bearer header. If the token is
-  // expired or missing, the API returns 401 — we don't care, the
-  // cookie clear below still runs.
+  // -- Step 1: revoke server-side (best effort) --
   try {
     await authedApiFetch('/auth/logout', { method: 'POST' });
   } catch (err) {
-    // Swallow — see "SIGN-OUT" in the file header. The user's
-    // experience is identical whether or not this succeeds.
+    // Swallow. See "SIGN-OUT" in the file header.
     // eslint-disable-next-line no-console
     console.warn(
-      '[auth] signOut: /auth/logout failed — proceeding with local ' +
+      '[auth] signOut: /auth/logout failed - proceeding with local ' +
         'cookie clear anyway:',
       err instanceof Error ? err.message : err,
     );
   }
 
-  // ── Step 2: clear our cookies (unconditional) ──
+  // -- Step 2: clear our cookies (unconditional) --
   await clearSessionCookies();
 
   return { success: true };

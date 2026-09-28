@@ -1,0 +1,559 @@
+/*
+ * @businessplus/web - interactive quotation card styles
+ *
+ * Companion stylesheet for `components/dashboard/QuotationCard.tsx`.
+ * Every class referenced there is defined here. A missing class
+ * resolves to `undefined` and the browser silently falls back to UA
+ * defaults (handoff Lesson #188).
+ *
+ * ---------------------------------------------------------------------
+ * LAYOUT -- THREE COLUMNS + THREE FULL-WIDTH ROWS
+ * ---------------------------------------------------------------------
+ *
+ *   Top row (three-column grid):
+ *
+ *     [ avatar ] [ provider + stars + message ] [ price column ]
+ *
+ *   The price column stacks three elements vertically, right-aligned:
+ *
+ *     [ AED 275.00          ]   <- price pill (blue, filled)
+ *     [ 4 hours             ]   <- duration tag (muted grey)
+ *     [ BEST VALUE          ]   <- best-value tag (green, optional)
+ *
+ *   Below the top row, full-width rows added via `grid-column: 1 / -1`:
+ *
+ *     - Attachments (conditional -- provider-uploaded images / PDFs)
+ *     - Error banner (conditional)
+ *     - Action row OR terminal status tag
+ *
+ *   The card is a CSS Grid (not Flexbox) because the three-column
+ *   top row and the full-width rows below it need a shared alignment
+ *   context. Every "full-width" class spans all columns with
+ *   `grid-column: 1 / -1`, which auto-adjusts at the mobile
+ *   breakpoint where the grid drops from three columns to two.
+ *
+ * ---------------------------------------------------------------------
+ * MESSAGE PREVIEW TRUNCATION -- BOTH PREFIXED AND STANDARD
+ * ---------------------------------------------------------------------
+ *
+ *   `.messagePreview` clamps to two lines. Firefox has supported the
+ *   unprefixed `line-clamp` property since v68; Safari and older
+ *   Chrome still require `-webkit-line-clamp` paired with
+ *   `display: -webkit-box` and `-webkit-box-orient: vertical`.
+ *
+ *   Both properties are declared. Without the standard one, Firefox
+ *   ignores the clamp entirely and a long provider message renders
+ *   at full length, which breaks the card's vertical rhythm in a
+ *   quote-comparison list where every row is expected to be the same
+ *   height.
+ *
+ * ---------------------------------------------------------------------
+ * TOKENS
+ * ---------------------------------------------------------------------
+ *
+ *   Same palette as the rest of the Web app:
+ *
+ *      #0058f9  -- primary blue
+ *      #0046c7  -- primary blue hover
+ *      #eff6ff  -- very light blue
+ *      #0f172a  -- near-black text
+ *      #4b5563  -- muted body text
+ *      #6b7280  -- lighter muted
+ *      #9ca3af  -- placeholder grey
+ *      #d1d5db  -- default border grey
+ *      #e5e7eb  -- lighter border grey
+ *      #f3f4f6  -- surface grey
+ *      #f9fafb  -- lighter surface
+ *      #ffffff  -- card white
+ *      #fbbf24  -- star gold
+ *      #047857  -- success green (best-value tag text)
+ */
+
+/* ---------------------------------------------------------------------
+ * Card container
+ * --------------------------------------------------------------------- */
+
+.card {
+  display: grid;
+  grid-template-columns:
+    64px
+    minmax(0, 1fr)
+    auto;
+  align-items: center;
+  gap: 16px 20px;
+  padding: 18px 24px;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+}
+
+@media (max-width: 640px) {
+  .card {
+    grid-template-columns: 48px minmax(0, 1fr);
+    row-gap: 12px;
+    padding: 16px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Avatar
+ * --------------------------------------------------------------------- */
+
+.avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  background-color: #e5e7eb;
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.avatarInitial {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1;
+  color: #6b7280;
+  user-select: none;
+}
+
+@media (max-width: 640px) {
+  .avatar {
+    width: 48px;
+    height: 48px;
+  }
+
+  .avatarInitial {
+    font-size: 18px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Provider details column
+ * --------------------------------------------------------------------- */
+
+.details {
+  min-width: 0;
+}
+
+.providerName {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #0058f9;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .providerName {
+    white-space: normal;
+  }
+}
+
+.ratingRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+}
+
+.stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.starFilled,
+.starEmpty {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.starFilled {
+  fill: #fbbf24;
+}
+
+.starEmpty {
+  fill: #d1d5db;
+}
+
+.reviewCount {
+  font-size: 13px;
+  font-weight: 500;
+  color: #6b7280;
+}
+
+.messagePreview {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #4b5563;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ---------------------------------------------------------------------
+ * Price column
+ *
+ * Vertical stack, right-aligned on desktop. On mobile the column
+ * moves under the provider details and left-aligns.
+ * --------------------------------------------------------------------- */
+
+.priceColumn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .priceColumn {
+    grid-column: 2;
+    justify-self: flex-start;
+    align-items: flex-start;
+  }
+}
+
+.pricePill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 20px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #ffffff;
+  background-color: #0058f9;
+  border: 1px solid #0058f9;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------------
+ * Duration tag
+ *
+ * Sits between the price pill and the optional "Best Value" tag.
+ * Muted grey so it reads as supporting info, not as a second price.
+ * The size matches the message-preview text scale so the two pieces
+ * of context (duration, provider message) feel like the same tier.
+ * --------------------------------------------------------------------- */
+
+.durationTag {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #4b5563;
+  white-space: nowrap;
+}
+
+.bestValueTag {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #047857;
+}
+
+/* ---------------------------------------------------------------------
+ * Attachments -- full-width row above the error banner
+ *
+ * Spans every grid column via `grid-column: 1 / -1` so the
+ * `AttachmentGrid` inside gets the full width of the card. This is
+ * load-bearing: without the span, the wrapper would land in the
+ * next available single column (the narrow `details` column) and
+ * squeeze the grid into a stripe.
+ *
+ * The `1 / -1` form (rather than the literal `1 / 4`) is used so the
+ * rule auto-adjusts when the mobile media query drops the grid to
+ * two columns. Same technique `.errorBanner`, `.actionRow`, and
+ * `.terminalTag` already use.
+ *
+ * `align-self: start` overrides the parent grid's `align-items:
+ * center` -- without it, if the attachment row were ever the
+ * tallest element, the other row items would stretch oddly around
+ * it. Explicit start anchors everything to the top of its own row.
+ * --------------------------------------------------------------------- */
+
+.attachmentSection {
+  grid-column: 1 / -1;
+  align-self: start;
+  padding-top: 4px;
+}
+
+/*
+ * The `AttachmentGrid` component renders its own section heading and
+ * margin block. Inside a card, its default outer margin reads as
+ * extra breathing room that is already provided by the parent grid
+ * gap. Strip the bottom margin so the card does not carry a double
+ * gap between the attachment row and the error/action row below it.
+ *
+ * Uses `:last-child` on the grid's own `.section` class -- but that
+ * class is module-scoped to the grid, so this rule reaches in via
+ * the direct-child chain instead. Scoped with `.attachmentSection >`
+ * so it only affects THIS instance (an `AttachmentGrid` elsewhere on
+ * the page keeps its default margins).
+ */
+.attachmentSection > section {
+  margin-bottom: 0;
+}
+
+/* ---------------------------------------------------------------------
+ * Error banner
+ * --------------------------------------------------------------------- */
+
+.errorBanner {
+  grid-column: 1 / -1;
+  padding: 10px 14px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #b91c1c;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+}
+
+/* ---------------------------------------------------------------------
+ * Action row
+ * --------------------------------------------------------------------- */
+
+.actionRow {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+@media (max-width: 640px) {
+  .actionRow {
+    justify-content: flex-start;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Buttons -- shared base
+ * --------------------------------------------------------------------- */
+
+.btnBestValue,
+.btnBestValueActive,
+.btnReject,
+.btnAccept,
+.btnCancel,
+.btnConfirmDestructive,
+.btnConfirmPrimary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.btnBestValue:focus-visible,
+.btnBestValueActive:focus-visible,
+.btnReject:focus-visible,
+.btnAccept:focus-visible,
+.btnCancel:focus-visible,
+.btnConfirmDestructive:focus-visible,
+.btnConfirmPrimary:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.btnBestValue:disabled,
+.btnBestValueActive:disabled,
+.btnReject:disabled,
+.btnAccept:disabled,
+.btnCancel:disabled,
+.btnConfirmDestructive:disabled,
+.btnConfirmPrimary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btnBestValue {
+  color: #0058f9;
+  background-color: #ffffff;
+  border: 1px solid #0058f9;
+}
+
+.btnBestValue:hover:not(:disabled) {
+  background-color: #eff6ff;
+}
+
+.btnBestValueActive {
+  color: #ffffff;
+  background-color: #0058f9;
+  border: 1px solid #0058f9;
+}
+
+.btnBestValueActive:hover:not(:disabled) {
+  background-color: #0046c7;
+  border-color: #0046c7;
+}
+
+.btnReject {
+  color: #b91c1c;
+  background-color: #ffffff;
+  border: 1px solid #fecaca;
+}
+
+.btnReject:hover:not(:disabled) {
+  background-color: #fef2f2;
+  border-color: #fca5a5;
+}
+
+.btnAccept {
+  color: #ffffff;
+  background-color: #0058f9;
+  border: 1px solid #0058f9;
+}
+
+.btnAccept:hover:not(:disabled) {
+  background-color: #0046c7;
+  border-color: #0046c7;
+}
+
+.btnCancel {
+  color: #4b5563;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+}
+
+.btnCancel:hover:not(:disabled) {
+  background-color: #f9fafb;
+  border-color: #9ca3af;
+}
+
+.btnConfirmDestructive {
+  color: #ffffff;
+  background-color: #dc2626;
+  border: 1px solid #dc2626;
+}
+
+.btnConfirmDestructive:hover:not(:disabled) {
+  background-color: #b91c1c;
+  border-color: #b91c1c;
+}
+
+.btnConfirmPrimary {
+  color: #ffffff;
+  background-color: #0058f9;
+  border: 1px solid #0058f9;
+}
+
+.btnConfirmPrimary:hover:not(:disabled) {
+  background-color: #0046c7;
+  border-color: #0046c7;
+}
+
+/* ---------------------------------------------------------------------
+ * Confirm-mode label
+ * --------------------------------------------------------------------- */
+
+.confirmLabel {
+  margin-right: auto;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #4b5563;
+}
+
+@media (max-width: 640px) {
+  .confirmLabel {
+    flex-basis: 100%;
+    margin-right: 0;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Terminal tag row
+ * --------------------------------------------------------------------- */
+
+.terminalTag {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+
+@media (max-width: 640px) {
+  .terminalTag {
+    justify-content: flex-start;
+  }
+}
+
+.statusTag {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.statusTagAccepted {
+  background-color: #ecfdf5;
+  color: #047857;
+  border-color: #a7f3d0;
+}
+
+.statusTagRejected {
+  background-color: #fef2f2;
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+.statusTagWithdrawn {
+  background-color: #f3f4f6;
+  color: #4b5563;
+  border-color: #e5e7eb;
+}
+
+.statusTagExpired {
+  background-color: #fffbeb;
+  color: #b45309;
+  border-color: #fde68a;
+}
+
+/* ---------------------------------------------------------------------
+ * Accessibility -- reduced motion
+ * --------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .btnBestValue,
+  .btnBestValueActive,
+  .btnReject,
+  .btnAccept,
+  .btnCancel,
+  .btnConfirmDestructive,
+  .btnConfirmPrimary {
+    transition: none;
+  }
+}

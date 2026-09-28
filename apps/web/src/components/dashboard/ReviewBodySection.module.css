@@ -1,0 +1,581 @@
+/*
+ * @businessplus/web -- ReviewBodySection styles
+ *
+ * Companion stylesheet for components/dashboard/ReviewBodySection.tsx.
+ * Every class referenced in the TSX is defined here. A missing class
+ * resolves to `undefined` and the browser silently falls back to UA
+ * defaults (handoff Lesson #188) -- the failure mode is a visual
+ * regression, not a build error.
+ *
+ * ---------------------------------------------------------------------
+ * CLASS INVENTORY (all 34 referenced by the TSX)
+ * ---------------------------------------------------------------------
+ *
+ *   View mode:        bodyCard, headerRow, bodyHeading, actions,
+ *                     editButton, deleteButton, actionIcon,
+ *                     bodyText, bodyEmpty
+ *
+ *   Editing mode:     editCard, editHeading, editIntro,
+ *                     fieldGroup, label, requiredMarker,
+ *                     optionalMarker, stars, starButton,
+ *                     starButtonActive, starIcon, ratingLabel,
+ *                     textarea, metaRow, helper, counter,
+ *                     counterError
+ *
+ *   Confirming mode:  deleteCard, deleteHeading, deleteBody,
+ *                     confirmDeleteButton
+ *
+ *   Shared:           error, actionsRow, cancelButton, saveButton
+ *
+ * ---------------------------------------------------------------------
+ * THREE MODES, THREE VISUAL LANGUAGE CHOICES
+ * ---------------------------------------------------------------------
+ *
+ *   view
+ *     White card, solid border. Content-forward: the body text sits
+ *     under a 12px uppercase kicker, with small text-style
+ *     "Edit" and "Delete" affordances in the header row. The
+ *     affordances are deliberately understated -- this is not a page
+ *     whose primary purpose is editing.
+ *
+ *   editing
+ *     White card with a blue left accent (matches the reply card's
+ *     language). Signals "you are inside a distinct mode". Same
+ *     chrome as the body card plus a form.
+ *
+ *   confirming-delete
+ *     White card with a red left accent. Signals "this is a
+ *     destructive decision". Distinct from the blue accents used
+ *     everywhere else -- red is the only colour on the page that
+ *     reads as "irreversible".
+ *
+ *   The three accents (grey kicker / blue left / red left) form a
+ *   visual grammar the reader learns in one glance.
+ *
+ * ---------------------------------------------------------------------
+ * STAR PICKER -- MATCHES ReviewForm EXACTLY
+ * ---------------------------------------------------------------------
+ *
+ *   The editing mode's star picker uses the same geometry as the
+ *   review creation form (`ReviewForm.module.css`): 32x32 buttons,
+ *   no gap between them, gold fill on hover/selected, scale on
+ *   hover. Same discipline as everything else on the review
+ *   surface -- a user who learns one form recognises the other.
+ *
+ * ---------------------------------------------------------------------
+ * TOKENS
+ * ---------------------------------------------------------------------
+ *
+ *      #0058f9  -- primary blue
+ *      #0046c7  -- primary blue hover
+ *      #eff6ff  -- very light blue
+ *      #bfdbfe  -- light blue (edit card accent)
+ *      #0f172a  -- near-black text
+ *      #4b5563  -- muted body text
+ *      #6b7280  -- lighter muted
+ *      #9ca3af  -- placeholder grey / disabled button grey
+ *      #d1d5db  -- default border grey / star empty
+ *      #e5e7eb  -- lighter border grey
+ *      #f3f4f6  -- surface grey (cancel hover)
+ *      #f9fafb  -- lighter surface (delete card bg)
+ *      #ffffff  -- card white
+ *      #fbbf24  -- star gold
+ *      #dc2626  -- error red / delete red
+ *      #b91c1c  -- error text
+ *      #fef2f2  -- error red bg
+ *      #fecaca  -- error red border
+ */
+
+/* ---------------------------------------------------------------------
+ * View mode
+ * --------------------------------------------------------------------- */
+
+.bodyCard {
+  padding: 20px 24px;
+  margin: 0 0 16px;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+}
+
+.headerRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 10px;
+  flex-wrap: wrap;
+}
+
+.bodyHeading {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #6b7280;
+}
+
+/* ---------------------------------------------------------------------
+ * Edit / Delete actions (view mode)
+ *
+ * Small text-style buttons with an inline icon. Deliberately muted
+ * -- the primary content of this card is the review body, not these
+ * affordances.
+ * --------------------------------------------------------------------- */
+
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.editButton,
+.deleteButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  background-color: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
+}
+
+.editButton {
+  color: #0058f9;
+}
+
+.editButton:hover {
+  background-color: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+.editButton:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.deleteButton {
+  color: #b91c1c;
+}
+
+.deleteButton:hover {
+  background-color: #fef2f2;
+  border-color: #fecaca;
+}
+
+.deleteButton:focus-visible {
+  outline: 2px solid #dc2626;
+  outline-offset: 2px;
+}
+
+.actionIcon {
+  flex-shrink: 0;
+  color: currentColor;
+}
+
+/* ---------------------------------------------------------------------
+ * Body content (view mode)
+ * --------------------------------------------------------------------- */
+
+.bodyText {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.7;
+  color: #0f172a;
+  white-space: pre-wrap;
+}
+
+.bodyEmpty {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: #6b7280;
+  font-style: italic;
+}
+
+/* ---------------------------------------------------------------------
+ * Editing mode
+ * --------------------------------------------------------------------- */
+
+.editCard {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 20px 24px;
+  margin: 0 0 16px;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-left: 3px solid #0058f9;
+  border-radius: 10px;
+}
+
+.editHeading {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #0f172a;
+}
+
+.editIntro {
+  margin: -14px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+/* ---------------------------------------------------------------------
+ * Field groups (label + input + helper)
+ * --------------------------------------------------------------------- */
+
+.fieldGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.label {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #0f172a;
+}
+
+.requiredMarker {
+  color: #dc2626;
+}
+
+.optionalMarker {
+  font-weight: 400;
+  color: #6b7280;
+}
+
+/* ---------------------------------------------------------------------
+ * Star picker (editing mode) -- matches ReviewForm.module.css
+ * --------------------------------------------------------------------- */
+
+.stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+}
+
+.starButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  color: #d1d5db;
+  transition:
+    color 100ms ease,
+    transform 100ms ease;
+}
+
+.starButton:hover:not(:disabled) {
+  transform: scale(1.08);
+}
+
+.starButton:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.starButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.starButtonActive {
+  color: #fbbf24;
+}
+
+.starIcon {
+  display: block;
+  width: 28px;
+  height: 28px;
+}
+
+.ratingLabel {
+  margin-left: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #0f172a;
+}
+
+/* ---------------------------------------------------------------------
+ * Textarea (editing mode)
+ * --------------------------------------------------------------------- */
+
+.textarea {
+  width: 100%;
+  min-height: 100px;
+  padding: 12px 14px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #0f172a;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  outline: none;
+  resize: vertical;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.textarea::placeholder {
+  color: #9ca3af;
+}
+
+.textarea:hover:not(:disabled) {
+  border-color: #9ca3af;
+}
+
+.textarea:focus {
+  border-color: #0058f9;
+  box-shadow: 0 0 0 3px #eff6ff;
+}
+
+.textarea:disabled {
+  color: #6b7280;
+  background-color: #f9fafb;
+  cursor: not-allowed;
+}
+
+/* ---------------------------------------------------------------------
+ * Meta row (helper + counter)
+ * --------------------------------------------------------------------- */
+
+.metaRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-height: 18px;
+}
+
+.helper {
+  flex: 1 1 auto;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+.counter {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: #6b7280;
+  white-space: nowrap;
+}
+
+.counterError {
+  color: #dc2626;
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------------
+ * Confirming-delete mode
+ *
+ * Red left accent -- the only red used in the section, signalling
+ * "irreversible". Reads as a warning, not an error.
+ * --------------------------------------------------------------------- */
+
+.deleteCard {
+  padding: 20px 24px;
+  margin: 0 0 16px;
+  background-color: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-left: 3px solid #dc2626;
+  border-radius: 10px;
+}
+
+.deleteHeading {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #0f172a;
+}
+
+.deleteBody {
+  margin: 0 0 16px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #4b5563;
+}
+
+/* ---------------------------------------------------------------------
+ * Shared error block
+ * --------------------------------------------------------------------- */
+
+.error {
+  margin: 0;
+  padding: 10px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #b91c1c;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+}
+
+/* ---------------------------------------------------------------------
+ * Shared actions row (editing + confirming-delete)
+ * --------------------------------------------------------------------- */
+
+.actionsRow {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.cancelButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 18px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #4b5563;
+  background-color: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.cancelButton:hover:not(:disabled) {
+  color: #0f172a;
+  background-color: #f3f4f6;
+  border-color: #9ca3af;
+}
+
+.cancelButton:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.cancelButton:disabled {
+  color: #9ca3af;
+  cursor: not-allowed;
+}
+
+.saveButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 20px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #ffffff;
+  background-color: #0058f9;
+  border: 1px solid #0058f9;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.saveButton:hover:not(:disabled) {
+  background-color: #0046c7;
+  border-color: #0046c7;
+}
+
+.saveButton:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.saveButton:disabled {
+  background-color: #9ca3af;
+  border-color: #9ca3af;
+  cursor: not-allowed;
+}
+
+.confirmDeleteButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 20px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #ffffff;
+  background-color: #dc2626;
+  border: 1px solid #dc2626;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.confirmDeleteButton:hover:not(:disabled) {
+  background-color: #b91c1c;
+  border-color: #b91c1c;
+}
+
+.confirmDeleteButton:focus-visible {
+  outline: 2px solid #dc2626;
+  outline-offset: 2px;
+}
+
+.confirmDeleteButton:disabled {
+  background-color: #9ca3af;
+  border-color: #9ca3af;
+  cursor: not-allowed;
+}
+
+/* ---------------------------------------------------------------------
+ * Reduced motion
+ * --------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .editButton,
+  .deleteButton,
+  .starButton,
+  .textarea,
+  .cancelButton,
+  .saveButton,
+  .confirmDeleteButton {
+    transition: none;
+  }
+
+  .starButton:hover:not(:disabled) {
+    transform: none;
+  }
+}

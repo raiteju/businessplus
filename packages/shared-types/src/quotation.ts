@@ -8,20 +8,20 @@
 
 import type { Money } from './currency';
 
-// ─────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Status
-// ─────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Lifecycle state of a quotation.
  *
- * - `submitted`   — provider just sent it; customer hasn't viewed
- * - `viewed`      — customer opened the quotation
- * - `shortlisted` — customer marked it for closer consideration
- * - `accepted`    — customer awarded this quotation (item becomes awarded)
- * - `rejected`    — customer rejected this quotation
- * - `withdrawn`   — provider retracted before the customer decided
- * - `expired`     — quotation's own validity window passed
+ * - `submitted`   - provider just sent it; customer hasn't viewed
+ * - `viewed`      - customer opened the quotation
+ * - `shortlisted` - customer marked it for closer consideration
+ * - `accepted`    - customer awarded this quotation (item becomes awarded)
+ * - `rejected`    - customer rejected this quotation
+ * - `withdrawn`   - provider retracted before the customer decided
+ * - `expired`     - quotation's own validity window passed
  */
 export type QuotationStatus =
   | 'submitted'
@@ -32,9 +32,72 @@ export type QuotationStatus =
   | 'withdrawn'
   | 'expired';
 
-// ─────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
+// Duration -- value + unit
+// -----------------------------------------------------------------------------
+
+/**
+ * The four units a provider can express a job's estimated duration
+ * in. Stored verbatim on the quotation so the customer sees exactly
+ * what the provider intended ("4 hours", "2 weeks", "1 month") rather
+ * than a lossy collapse to an integer day count.
+ *
+ * Runtime array exported alongside the type union so API-side Zod
+ * schemas and Mongoose enum validators can reference the same source
+ * of truth. `satisfies readonly DurationUnit[]` makes drift a compile
+ * error.
+ *
+ * Why not collapse to days on the wire? Because providers quote work
+ * that spans five orders of magnitude:
+ *
+ *   - 2-hour handyman visit      -> 0.083 days (below the old min of 1)
+ *   - 1-day deep clean           -> 1 day
+ *   - 2-week renovation          -> 14 days
+ *   - 2-month build-out          -> 60 days
+ *
+ * An integer day count cannot represent the first case. The structured
+ * shape preserves intent and lets each consumer format for its
+ * audience (the customer reads "4 hours", the provider's own calendar
+ * integration reads 240 minutes).
+ */
+export type DurationUnit = 'hours' | 'days' | 'weeks' | 'months';
+
+/**
+ * Runtime mirror of `DurationUnit`. Used by:
+ *   - The API's Zod schema (`z.enum(DURATION_UNITS)`)
+ *   - The Mongoose schema's enum validator
+ *
+ * Adding a unit: append to the type union above and to this array;
+ * the `satisfies` guard makes a mismatched update a compile error.
+ */
+export const DURATION_UNITS = [
+  'hours',
+  'days',
+  'weeks',
+  'months',
+] as const satisfies readonly DurationUnit[];
+
+/**
+ * A structured duration: a positive integer `value` paired with a
+ * `unit`. Replaces the former `estimatedDurationDays: number | null`
+ * field, which could not express sub-day durations.
+ *
+ * Validation (both API and client):
+ *   - `value` is a positive integer (`Math.floor(value) === value`, value >= 1)
+ *   - `unit` is one of the four `DurationUnit` literals
+ *
+ * The API caps `value` per unit so a malicious client cannot submit
+ * "999999999 months". The cap lives in the controller's Zod schema,
+ * not here.
+ */
+export interface EstimatedDuration {
+  readonly value: number;
+  readonly unit: DurationUnit;
+}
+
+// -----------------------------------------------------------------------------
 // Provider snapshot
-// ─────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * A denormalized snapshot of the provider at quotation-submission time.
@@ -51,7 +114,7 @@ export interface QuotationProviderSnapshot {
   readonly avatarPublicId: string | null;
 
   /**
-   * The provider's average rating at the time of quotation, 0–5.
+   * The provider's average rating at the time of quotation, 0-5.
    * Stored as a plain number (not Money) because ratings are not
    * currency. Two decimals of precision is enough for display.
    */
@@ -74,9 +137,9 @@ export interface QuotationProviderSnapshot {
   readonly verified: boolean;
 }
 
-// ─────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Quotation
-// ─────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * The full quotation document shape returned to clients.
@@ -103,7 +166,7 @@ export interface Quotation {
 
   /**
    * The ref number of the parent quote request (`REF-JB0001`). Used
-   * everywhere in the UI — never the raw quote-request ObjectId.
+   * everywhere in the UI - never the raw quote-request ObjectId.
    */
   readonly refNumber: string;
 
@@ -125,7 +188,7 @@ export interface Quotation {
 
   /**
    * The provider's message to the customer. Passed through the
-   * anti-bypass moderation pipeline before storage — contact info
+   * anti-bypass moderation pipeline before storage - contact info
    * and external links are redacted.
    */
   readonly message: string;
@@ -137,10 +200,11 @@ export interface Quotation {
   readonly attachmentPublicIds: readonly string[];
 
   /**
-   * Estimated duration in days, from acceptance to completion. A
-   * customer comparing two quotations weighs both price and time.
+   * Estimated job duration. A structured value + unit pair. Null when
+   * the provider is flexible or did not specify. See
+   * `EstimatedDuration` for why this is not an integer day count.
    */
-  readonly estimatedDurationDays: number | null;
+  readonly estimatedDuration: EstimatedDuration | null;
 
   /**
    * Proposed start date, ISO 8601. Null if the provider is flexible.
@@ -154,7 +218,7 @@ export interface Quotation {
   readonly inclusions: readonly string[];
 
   /**
-   * Optional list of exclusions — what's NOT included in the price.
+   * Optional list of exclusions - what's NOT included in the price.
    * Prevents post-award disputes about scope.
    */
   readonly exclusions: readonly string[];
@@ -172,7 +236,7 @@ export interface Quotation {
 
   /**
    * Whether the customer has marked this as their "Best Value" pick
-   * (the highlighted row in the mockup). Independent of `status` —
+   * (the highlighted row in the mockup). Independent of `status` -
    * multiple quotations can be best-value across different items.
    */
   readonly isBestValue: boolean;
@@ -199,9 +263,9 @@ export interface Quotation {
   readonly updatedAt: string;
 }
 
-// ─────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Provider-facing list shape
-// ─────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Compact row shape for the provider's "My Quotations" list.
@@ -219,15 +283,34 @@ export interface QuotationProviderRow {
   readonly acceptedAt: string | null;
 }
 
-// ─────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Customer-facing list shape
-// ─────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Compact row shape for the customer's quotation list.
  *
  * Contains just enough for the modal view in the mockup: provider
  * name, avatar, rating, price, and current status.
+ *
+ * ATTACHMENT PASSTHROUGH
+ *
+ *   `attachmentPublicIds` was added so the customer's quotation card
+ *   can render the files a provider attached at submit time. Before
+ *   this field existed, the Web-side adapter
+ *   (`apps/web/src/lib/quotation.ts` -> `toCustomerRow`) dropped the
+ *   full `Quotation.attachmentPublicIds` field on the way from the
+ *   wire to the compact row, and the customer never saw what the
+ *   provider showed them.
+ *
+ *   The Web renderer (`components/shared/AttachmentGrid`) handles
+ *   both `image` and `raw` Cloudinary resource types -- images render
+ *   as square thumbnails, PDFs render as file tiles. See the grid's
+ *   file header for the shape discrimination logic.
+ *
+ *   The field is required (not optional) so a future adapter that
+ *   forgets to pass it is a compile error, not a silent "no
+ *   attachments" bug.
  */
 export interface QuotationCustomerRow {
   readonly id: string;
@@ -236,16 +319,17 @@ export interface QuotationCustomerRow {
   readonly serviceName: string;
   readonly provider: QuotationProviderSnapshot;
   readonly amount: Money;
-  readonly estimatedDurationDays: number | null;
+  readonly estimatedDuration: EstimatedDuration | null;
   readonly status: QuotationStatus;
   readonly isBestValue: boolean;
   readonly messagePreview: string;
+  readonly attachmentPublicIds: readonly string[];
   readonly submittedAt: string;
 }
 
-// ─────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Input DTOs
-// ─────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Request body for `POST /quotations`.
@@ -263,7 +347,7 @@ export interface CreateQuotationInput {
   readonly amountMinor: number;
   readonly message: string;
   readonly attachmentPublicIds?: readonly string[];
-  readonly estimatedDurationDays?: number;
+  readonly estimatedDuration?: EstimatedDuration;
   readonly proposedStartDate?: string;
   readonly inclusions?: readonly string[];
   readonly exclusions?: readonly string[];
@@ -282,7 +366,7 @@ export interface UpdateQuotationInput {
   readonly amountMinor?: number;
   readonly message?: string;
   readonly attachmentPublicIds?: readonly string[];
-  readonly estimatedDurationDays?: number;
+  readonly estimatedDuration?: EstimatedDuration;
   readonly proposedStartDate?: string;
   readonly inclusions?: readonly string[];
   readonly exclusions?: readonly string[];
@@ -290,7 +374,7 @@ export interface UpdateQuotationInput {
 }
 
 /**
- * Request body for `POST /quotations/:id/accept` — customer awards
+ * Request body for `POST /quotations/:id/accept` - customer awards
  * this quotation. Empty body; the URL identifies the target.
  */
 export type AcceptQuotationInput = Record<string, never>;
@@ -301,14 +385,14 @@ export type AcceptQuotationInput = Record<string, never>;
 export interface RejectQuotationInput {
   /**
    * Optional reason the customer rejected. Moderated. Helps the
-   * provider improve future quotations — but never mandatory, to
+   * provider improve future quotations - but never mandatory, to
    * keep the rejection flow frictionless.
    */
   readonly reason?: string;
 }
 
 /**
- * Request body for `POST /quotations/:id/withdraw` — provider retracts.
+ * Request body for `POST /quotations/:id/withdraw` - provider retracts.
  */
 export interface WithdrawQuotationInput {
   readonly reason?: string;

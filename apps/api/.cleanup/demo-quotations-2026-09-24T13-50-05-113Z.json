@@ -1,0 +1,252 @@
+{
+  "timestamp": "2026-09-24T13:50:05.335Z",
+  "quotations": [
+    {
+      "_id": "6ab41abf10ed6309ad9021ba",
+      "quoteRequestId": "6ab2c3944b61292d1dcc7fdb",
+      "itemId": "6ab2c01a4b61292d1dcc7ed5",
+      "customerId": "6aaab1b1c89b39b0013e8709",
+      "refNumber": "REF-JB00006",
+      "providerId": "6aae39a52e9cbb5edf1bb35c",
+      "provider": {
+        "providerId": "6aae39a52e9cbb5edf1bb35c",
+        "businessName": "Al Noor Cleaning Services",
+        "avatarPublicId": null,
+        "rating": 4.8,
+        "reviewCount": 127,
+        "completedJobCount": 143,
+        "verified": true
+      },
+      "amount": {
+        "amountMinor": 25000,
+        "currency": "AED"
+      },
+      "message": "Hello! Thank you for the opportunity to quote. Our team has 143 completed jobs across Dubai and we can start within the week.",
+      "attachmentPublicIds": [],
+      "estimatedDurationDays": 2,
+      "proposedStartDate": null,
+      "inclusions": [
+        "All cleaning supplies included",
+        "Post-service walkthrough"
+      ],
+      "exclusions": [
+        "Heavy furniture moving"
+      ],
+      "validUntil": "2026-10-08T18:30:23.596Z",
+      "status": "viewed",
+      "isBestValue": false,
+      "viewedAt": "2026-09-23T18:30:53.558Z",
+      "acceptedAt": null,
+      "rejectedAt": null,
+      "withdrawnAt": null,
+      "createdAt": "2026-09-23T18:30:23.616Z",
+      "updatedAt": "2026-09-23T18:30:53.558Z"
+    },
+    {
+      "_id": "6ab41ac010ed6309ad9021c0",
+      "quoteRequestId": "6ab2c3944b61292d1dcc7fdb",
+      "itemId": "6ab2c01a4b61292d1dcc7ed5",
+      "customerId": "6aaab1b1c89b39b0013e8709",
+      "refNumber": "REF-JB00006",
+      "providerId": "6aae39a62e9cbb5edf1bb361",
+      "provider": {
+        "providerId": "6aae39a62e9cbb5edf1bb361",
+        "businessName": "Desert Rose Home Care",
+        "avatarPublicId": null,
+        "rating": 4.6,
+        "reviewCount": 89,
+        "completedJobCount": 102,
+        "verified": true
+      },
+      "amount": {
+        "amountMinor": 30000,
+        "currency": "AED"
+      },
+      "message": "Hello! Thank you for the opportunity to quote. Our team has 102 completed jobs across Dubai and we can start within the week.",
+      "attachmentPublicIds": [],
+      "estimatedDurationDays": 1,
+      "proposedStartDate": null,
+      "inclusions": [
+        "All cleaning supplies included",
+        "Post-service walkthrough"
+      ],
+      "exclusions": [
+        "Heavy furniture moving"
+      ],
+      "validUntil": "2026-10-08T18:30:23.596Z",
+      "status": "viewed",
+      "isBestValue": false,
+      "viewedAt": "2026-09-23T18:30:51.585Z",
+      "acceptedAt": null,
+      "rejectedAt": null,
+      "withdrawnAt": null,
+      "createdAt": "2026-09-23T18:30:24.048Z",
+      "updatedAt": "2026-09-23T18:30:51.585Z"
+    },
+    {
+      "_id": "6ab41ac010ed6309ad9021c4",
+      "quoteRequestId": "6ab2c3944b61292d1dcc7fdb",
+      "itemId": "6ab2c01a4b61292d1dcc7ed5",
+      "customerId": "6aaab1b1c89b39b0013e8709",
+      "refNumber": "REF-JB00006",
+      "providerId": "6aae39a72e9cbb5edf1bb366",
+      "provider": {
+        "providerId": "6aae39a72e9cbb5edf1bb366",
+        "businessName": "Gulf Breeze Facilities",
+        "avatarPublicId": null,
+        "rating": 4.9,
+        "reviewCount": 214,
+        "completedJobCount": 251,
+        "verified": false
+      },
+      "amount": {
+        "amountMinor": 35000,
+        "currency": "AED"
+      },
+      "message": "Hello! Thank you for the opportunity to quote. Our team has 251 completed jobs across Dubai and we can start within the week.",
+      "attachmentPublicIds": [],
+      "estimatedDurationDays": 3,
+      "proposedStartDate": null,
+      "inclusions": [
+        "All cleaning supplies included",
+        "Post-service walkthrough"
+      ],
+      "exclusions": [
+        "Heavy furniture moving"
+      ],
+      "validUntil": "2026-10-08T18:30:23.596Z",
+      "status": "viewed",
+      "isBestValue": false,
+      "viewedAt": "2026-09-23T18:30:49.530Z",
+      "acceptedAt": null,
+      "rejectedAt": null,
+      "withdrawnAt": null,
+      "createdAt": "2026-09-23T18:30:24.468Z",
+      "updatedAt": "2026-09-23T18:30:49.530Z"
+    }
+  ],
+  "quoteRequests": [
+    {
+      "_id": "6ab2c3944b61292d1dcc7fdb",
+      "refNumber": "REF-JB00006",
+      "customerId": "6aaab1b1c89b39b0013e8709",
+      "cityId": "6aaae34f28f2c7fb254d640f",
+      "address": {
+        "streetAddress": "Sheikh Zayed Road, Building 123",
+        "buildingName": "Tower A",
+        "aptNo": "1204",
+        "cityId": "6aaae34f28f2c7fb254d640f",
+        "cityName": "Dubai",
+        "geoPoint": {
+          "type": "Point",
+          "coordinates": [
+            55.2708,
+            25.2048
+          ]
+        },
+        "geocoded": false
+      },
+      "items": [
+        {
+          "id": "6ab2c01a4b61292d1dcc7ed5",
+          "service": {
+            "serviceId": "6aaaef3b28f2c7fb254dc272",
+            "serviceName": "Regular Home Cleaning",
+            "serviceSlug": "regular-home-cleaning",
+            "categoryId": "6aaaef3a28f2c7fb254dc265",
+            "categoryName": "Cleaning",
+            "categorySlug": "cleaning",
+            "thumbnailPublicId": null
+          },
+          "formData": {
+            "frequency": "monthly",
+            "residenceType": "office",
+            "rooms": "5",
+            "details": ""
+          },
+          "attachmentPublicIds": [],
+          "schemaVersion": 1,
+          "status": "quotations_received",
+          "quotationCount": 3,
+          "awardedQuotationId": null,
+          "awardedProviderId": null,
+          "awardedAmount": null,
+          "createdAt": "2026-09-22T18:06:12.715Z",
+          "updatedAt": "2026-09-22T18:06:12.715Z",
+          "awardedAt": null,
+          "completedAt": null,
+          "completionSource": null,
+          "disputedAt": null
+        }
+      ],
+      "status": "active",
+      "totalQuotationCount": 3,
+      "customerNote": null,
+      "expiresAt": "2026-10-06T18:06:12.937Z",
+      "firstAwardedAt": null,
+      "completedAt": null,
+      "disputedAt": null,
+      "createdAt": "2026-09-22T18:06:12.940Z",
+      "updatedAt": "2026-09-23T18:30:24.887Z"
+    }
+  ],
+  "leadAssignments": [
+    {
+      "_id": "6ab41abf10ed6309ad9021bd",
+      "quoteRequestId": "6ab2c3944b61292d1dcc7fdb",
+      "itemId": "6ab2c01a4b61292d1dcc7ed5",
+      "refNumber": "REF-JB00006",
+      "providerId": "6aae39a52e9cbb5edf1bb35c",
+      "cityId": "6aaae34f28f2c7fb254d640f",
+      "rank": 1,
+      "score": 1,
+      "distanceMeters": 500,
+      "tierAtAssignment": "full",
+      "state": "quoted",
+      "notifiedAt": null,
+      "viewedAt": null,
+      "quotationId": "6ab41abf10ed6309ad9021ba",
+      "closedAt": null,
+      "createdAt": "2026-09-23T18:30:23.830Z",
+      "updatedAt": "2026-09-23T18:30:23.830Z"
+    },
+    {
+      "_id": "6ab41ac010ed6309ad9021c2",
+      "quoteRequestId": "6ab2c3944b61292d1dcc7fdb",
+      "itemId": "6ab2c01a4b61292d1dcc7ed5",
+      "refNumber": "REF-JB00006",
+      "providerId": "6aae39a62e9cbb5edf1bb361",
+      "cityId": "6aaae34f28f2c7fb254d640f",
+      "rank": 2,
+      "score": 0.9,
+      "distanceMeters": 600,
+      "tierAtAssignment": "full",
+      "state": "quoted",
+      "notifiedAt": null,
+      "viewedAt": null,
+      "quotationId": "6ab41ac010ed6309ad9021c0",
+      "closedAt": null,
+      "createdAt": "2026-09-23T18:30:24.261Z",
+      "updatedAt": "2026-09-23T18:30:24.261Z"
+    },
+    {
+      "_id": "6ab41ac010ed6309ad9021c6",
+      "quoteRequestId": "6ab2c3944b61292d1dcc7fdb",
+      "itemId": "6ab2c01a4b61292d1dcc7ed5",
+      "refNumber": "REF-JB00006",
+      "providerId": "6aae39a72e9cbb5edf1bb366",
+      "cityId": "6aaae34f28f2c7fb254d640f",
+      "rank": 3,
+      "score": 0.8,
+      "distanceMeters": 700,
+      "tierAtAssignment": "full",
+      "state": "quoted",
+      "notifiedAt": null,
+      "viewedAt": null,
+      "quotationId": "6ab41ac010ed6309ad9021c4",
+      "closedAt": null,
+      "createdAt": "2026-09-23T18:30:24.681Z",
+      "updatedAt": "2026-09-23T18:30:24.681Z"
+    }
+  ]
+}

@@ -1,64 +1,189 @@
 'use client';
 
 /**
- * @businessplus/web — marketing header (2-tier, responsive)
+ * @businessplus/web - marketing header (2-tier, responsive)
  *
  * The chrome on every non-homepage marketing route (catalog today;
  * faq, blog, cart, service detail later). Mounted from
  * `app/(marketing)/(standard)/layout.tsx`.
  *
- * ═════════════════════════════════════════════════════════════════════
- * CITY TAGLINE NEXT TO THE WORDMARK (this revision)
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
+ * ROLE-AWARE PRIMARY NAV
+ * ---------------------------------------------------------------------
  *
- *   The desktop wordmark now renders the visitor's city in small
- *   muted text directly below "BusinessPlus". This matches the
- *   design mockup, which shows the city name acting as a subtle
- *   location context beneath the brand mark.
+ *   The left-side nav links are chosen by the visitor's role:
  *
- *   The city value comes from the `cityName` prop, which the parent
- *   Server Component layout resolves via `getResolvedCity()` (see
- *   `(standard)/layout.tsx`). It reflects the middleware-resolved
- *   visitor city, not the page-level `?city=` override — the header
- *   intentionally says "where the visitor is", the page says "what
- *   they're browsing". Reconciling the two is a separate, deferred
- *   design decision.
+ *     signed out      ->  Categories / FAQ / Blog
+ *                         (the marketing surface)
  *
- *   On mobile (< 768px) the desktop wordmark is hidden entirely
- *   (`.wordmark { display: none }` in the mobile media query), and
- *   the mobile-only `.mobileWordmark` in the utility strip takes
- *   over — no city tagline there, matching the design.
+ *     customer        ->  Dashboard / Browse Services / My Jobs /
+ *                         Reviews
+ *                         (the account-first surface)
  *
- * ═════════════════════════════════════════════════════════════════════
- * ROLE-ADAPTIVE PRIMARY ACTION (handoff §24 #27)
- * ═════════════════════════════════════════════════════════════════════
+ *     provider        ->  Dashboard / Browse Services
+ *                         (provider dashboard + catalog; no "My Jobs"
+ *                         because providers do not post quote requests)
  *
- *   The utility strip's right-side primary action is role-aware,
- *   computed by `getPrimaryAction()`:
+ *     admin           ->  falls through to customer links until the
+ *                         admin console ships in Phase 13c
  *
- *     signed out            →  (nothing)
- *     signed in, customer   →  "Quote Cart (N)"  →  /cart
- *     signed in, provider   →  "My Leads (0)"    →  /provider/leads
- *     signed in, admin      →  (nothing)
+ *   Rationale: the utility strip should reflect what the visitor
+ *   actually does on the site. A signed-out visitor is browsing the
+ *   marketplace; a signed-in customer is managing their quote
+ *   requests; a signed-in provider landed here by browsing the
+ *   public catalog and their work lives at /provider.
  *
- * ═════════════════════════════════════════════════════════════════════
+ *   "Reviews" is the customer's own review history -- the list of
+ *   reviews they have left for providers. It is NOT a provider-facing
+ *   nav item; providers reach their received reviews through
+ *   /provider/* (once that surface ships).
+ *
+ *   "Change City" is unchanged across all roles. It is an
+ *   environmental selector (which city's catalog renders, which
+ *   providers match), not a nav destination -- it applies equally to
+ *   signed-out and signed-in visitors. It stays as the first item
+ *   in the strip.
+ *
+ * ---------------------------------------------------------------------
+ * BELL - SHARED COMPONENT (KNOWN ISSUE A RESOLVED)
+ * ---------------------------------------------------------------------
+ *
+ *   Signed-in visitors (any role) get a bell icon in the utility
+ *   strip, right of the primary action and left of the account menu.
+ *   The bell renders the unread count as a badge and opens a
+ *   dropdown listing the most recent unread notifications.
+ *
+ *   The bell is rendered by the shared component
+ *   `components/shared/NotificationBell.tsx` with
+ *   `variant="marketing"`. Before the extraction, the markup,
+ *   styles, and action callbacks were duplicated in this file and
+ *   in ProviderHeader.tsx. That duplication is closed -- a single
+ *   source of truth for the bell behaviour on both surfaces.
+ *
+ *   What moved OUT of this file:
+ *     - `MarketingBellDropdown` component
+ *     - `BellIcon` helper
+ *     - `handleNotificationClick` (mark read + navigate)
+ *     - `handleMarkAllRead`
+ *     - Bell wrapper ref + its outside-click branch
+ *     - `markNotificationsRead` and `formatDateTime` imports
+ *
+ *   WHY THE BELL IS HIDDEN FROM SIGNED-OUT VISITORS
+ *
+ *   The bell consumes server-rendered props (unreadCount,
+ *   recentNotifications) that are only fetched when a user is signed
+ *   in. Rendering an empty bell for signed-out visitors would be
+ *   misleading - it implies an account exists. Instead, the utility
+ *   strip shows the Sign In / Register CTAs, and the bell is not
+ *   rendered.
+ *
+ * ---------------------------------------------------------------------
+ * BELL VIEW-ALL LINK - CUSTOMER INBOX URL
+ * ---------------------------------------------------------------------
+ *
+ *   The shared bell renders a "View all notifications" footer link
+ *   when `viewAllHref` is a non-empty string. This header passes
+ *   `/notifications` -- the customer inbox page under the
+ *   `(standard)` route group, so it inherits the same marketing
+ *   chrome (search, "Start Now", Quote Cart) that surrounds this
+ *   header.
+ *
+ *   The provider header passes a different URL
+ *   (`/provider/notifications`). The bell itself is role-agnostic;
+ *   the href is supplied by the role-specific header that renders
+ *   it. This mirrors the two-role-single-account model -- each role
+ *   keeps its own chrome across the whole surface, including the
+ *   inbox.
+ *
+ *   Note: the bell is only rendered when `isSignedIn` is true. A
+ *   signed-in provider viewing the catalog sees this marketing bell
+ *   (with the `/notifications` href), not the provider bell -- the
+ *   chrome follows the route, not the role. Same posture as the
+ *   rest of the marketing surface: a provider browsing `/catalog`
+ *   sees marketing chrome.
+ *
+ * ---------------------------------------------------------------------
+ * TIMESTAMPS - ABSOLUTE, NOT RELATIVE
+ * ---------------------------------------------------------------------
+ *
+ *   Same as the provider header's bell: "24 Sep 2026 @ 7:11 PM",
+ *   never "5m ago". Rationale is in `lib/format.ts`. The format is
+ *   rendered inside the shared bell component, so this header no
+ *   longer carries the formatter import.
+ *
+ * ---------------------------------------------------------------------
+ * CITY TAGLINE NEXT TO THE WORDMARK
+ * ---------------------------------------------------------------------
+ *
+ *   The desktop wordmark renders the visitor's city in small muted
+ *   text to the right of "BusinessPlus". Matches the design mockup.
+ *
+ * ---------------------------------------------------------------------
+ * ROLE-ADAPTIVE PRIMARY ACTION (the right-side CTA)
+ * ---------------------------------------------------------------------
+ *
+ *   The utility strip's right-side primary action is separate from
+ *   the nav links. It is also role-aware, computed by
+ *   `getPrimaryAction()`:
+ *
+ *     signed out            ->  (nothing)
+ *     signed in, customer   ->  "Quote Cart (N)"  ->  /cart
+ *     signed in, provider   ->  "My Leads (0)"    ->  /provider/leads
+ *     signed in, admin      ->  (nothing)
+ *
+ *   The provider branch's lead count is hardcoded 0 -- tracked in
+ *   the handoff as Known Issue B.
+ *
+ * ---------------------------------------------------------------------
+ * DRAWER AVATAR - SHARED UserAvatar COMPONENT
+ * ---------------------------------------------------------------------
+ *
+ *   The mobile drawer's user block previously rendered initials
+ *   inline via a local `getInitial` helper and a
+ *   `styles.drawerUserAvatar` span. As of this revision, it renders
+ *   `components/shared/UserAvatar` instead -- the same component
+ *   used by ProviderHeader's dropdown trigger and (via UserMenu)
+ *   the desktop dropdown.
+ *
+ *   What changed:
+ *     - Real Cloudinary-hosted avatars now render in the drawer.
+ *       The previous inline span had no image path at all -- users
+ *       with an uploaded avatar or a Google OAuth avatar still saw
+ *       a letter, which was the visible symptom of "Cloudinary URL
+ *       builder for reads" being missing (handoff Known Issue C).
+ *     - Broken-image fallback is now handled by UserAvatar's
+ *       `onError` branch, which reverts to initials when the CDN
+ *       asset is unreachable. The inline version never needed that
+ *       logic because it never rendered an <img>.
+ *     - Per-user color: the previous drawer avatar used the
+ *       `drawerUserAvatar` CSS background; UserAvatar uses a single
+ *       shared fallback color. This is intentional -- one consistent
+ *       avatar look across the app beats a color-coded surprise in
+ *       one drawer. If a per-user color is wanted later, UserAvatar
+ *       gains an optional `fallbackColor` prop and both call sites
+ *       pass their own derivation.
+ *
+ *   `styles.drawerUserAvatar` in `MarketingHeader.module.css` is now
+ *   dead CSS. Left in place this revision (one file per turn);
+ *   flagged for cleanup in a future pass.
+ *
+ * ---------------------------------------------------------------------
  * WHAT THIS FILE DOES NOT DO
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
  *
- *   - Does not render SiteFooter or AuthModalProvider — those live
+ *   - Does not render SiteFooter or AuthModalProvider - those live
  *     in the outer/standard layouts.
- *   - Does not fetch anything. Props in, JSX out. See §27 lesson #140.
- *   - Does not set `role="banner"` — this is a section header within
- *     the standard shell (see (standard)/layout.tsx for the DOM
- *     ordering that makes it a sibling of <main>).
+ *   - Does not fetch anything. Props in, JSX out.
+ *   - Does not set `role="banner"` - this is a section header within
+ *     the standard shell.
  *
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
  * SIGN-OUT FROM THE DRAWER
- * ═════════════════════════════════════════════════════════════════════
+ * ---------------------------------------------------------------------
  *
- *   Same contract as HeroNav: close the drawer immediately, await the
- *   Server Action, then router.refresh() so every Server Component
- *   re-renders in signed-out state.
+ *   Close the drawer immediately, await the Server Action, then
+ *   `router.refresh()` so every Server Component re-renders in
+ *   signed-out state.
  */
 
 import {
@@ -71,7 +196,10 @@ import {
 import { useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
 
-import type { OwnProfile } from '@businessplus/shared-types';
+import type {
+  Notification,
+  OwnProfile,
+} from '@businessplus/shared-types';
 
 import { signOut } from '../lib/actions/auth.action';
 
@@ -79,17 +207,19 @@ import { Logo } from './brand/Logo';
 import { useAuthModal } from './marketing/AuthModalProvider';
 import { CityPickerModal } from './marketing/CityPickerModal';
 import { UserMenu } from './marketing/UserMenu';
+import { NotificationBell } from './shared/NotificationBell';
+import { UserAvatar } from './shared/UserAvatar';
 
 import styles from './MarketingHeader.module.css';
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Public props
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 export interface MarketingHeaderProps {
   /**
    * Display name of the visitor's resolved city. Rendered as the
-   * small tagline under the wordmark, and as the default value of
+   * small tagline next to the wordmark, and as the default value of
    * the location input in the search bar.
    */
   readonly cityName: string;
@@ -106,11 +236,38 @@ export interface MarketingHeaderProps {
    * signed-in user is a customer. Defaults to 0.
    */
   readonly cartCount?: number;
+
+  /**
+   * Unread notification count for the bell badge. The layout passes
+   * 0 when signed out -- the bell is not rendered in that case
+   * anyway. Defaults to 0.
+   */
+  readonly unreadCount?: number;
+
+  /**
+   * Most recent unread notifications for the bell dropdown. The
+   * layout passes an empty array when signed out. Defaults to an
+   * empty array.
+   */
+  readonly recentNotifications?: readonly Notification[];
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Primary action — role-adaptive
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
+// Module-scope constants
+// -----------------------------------------------------------------------------
+
+/**
+ * Destination for the bell dropdown's "View all notifications"
+ * footer link on the marketing surface. The customer inbox page
+ * lives under `(marketing)/(standard)`, so it inherits the marketing
+ * chrome. The provider header passes a different URL
+ * (`/provider/notifications`).
+ */
+const MARKETING_NOTIFICATIONS_HREF = '/notifications';
+
+// -----------------------------------------------------------------------------
+// Primary action - role-adaptive (the RIGHT-side CTA)
+// -----------------------------------------------------------------------------
 
 type PrimaryActionKind = 'cart' | 'leads';
 
@@ -124,7 +281,7 @@ interface PrimaryAction {
 /**
  * Decide what right-side action (if any) the current user should see.
  * Duplicated in `HeroNav.tsx`; extraction is correct when a THIRD
- * consumer appears (§26).
+ * consumer appears.
  */
 function getPrimaryAction(
   currentUser: OwnProfile | null,
@@ -152,9 +309,9 @@ function getPrimaryAction(
   return null;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Nav link data
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
+// Nav links - role-adaptive
+// -----------------------------------------------------------------------------
 
 interface NavLink {
   readonly href: string;
@@ -162,22 +319,65 @@ interface NavLink {
 }
 
 /**
- * Links rendered in the desktop utility strip AND the mobile drawer.
+ * Signed-out visitors browse the marketing surface.
  */
-const PRIMARY_LINKS: readonly NavLink[] = [
+const PUBLIC_LINKS: readonly NavLink[] = [
   { href: '/catalog', label: 'Categories' },
   { href: '/faq', label: 'FAQ' },
   { href: '/blog', label: 'Blog' },
 ];
 
-// ─────────────────────────────────────────────────────────────────────────────
+/**
+ * Signed-in customers see their account-first surface. Ordering is
+ * deliberate: Dashboard first (the account home), then Browse
+ * Services (the marketplace), then My Jobs (the active work),
+ * then Reviews (past completed work).
+ */
+const CUSTOMER_LINKS: readonly NavLink[] = [
+  { href: '/dashboard', label: 'Dashboard' },
+  { href: '/catalog', label: 'Browse Services' },
+  { href: '/dashboard/jobs', label: 'My Jobs' },
+  { href: '/dashboard/reviews', label: 'Reviews' },
+];
+
+/**
+ * Signed-in providers keep a path back to their work surface and a
+ * path to browse the public catalog. No "My Jobs" / "Reviews" --
+ * providers do not post quote requests and their received reviews
+ * will live under `/provider/*` when that surface ships.
+ */
+const PROVIDER_LINKS: readonly NavLink[] = [
+  { href: '/provider', label: 'Dashboard' },
+  { href: '/catalog', label: 'Browse Services' },
+];
+
+/**
+ * Pick the nav link set for the current visitor.
+ *
+ * Admin falls through to CUSTOMER_LINKS for now -- there is no
+ * admin surface yet (Phase 13c). Consistent with every other role
+ * gate in the codebase.
+ */
+function getNavLinks(currentUser: OwnProfile | null): readonly NavLink[] {
+  if (currentUser === null) {
+    return PUBLIC_LINKS;
+  }
+  if (currentUser.role === 'provider') {
+    return PROVIDER_LINKS;
+  }
+  return CUSTOMER_LINKS;
+}
+
+// -----------------------------------------------------------------------------
 // Component
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 export function MarketingHeader({
   cityName,
   currentUser,
   cartCount = 0,
+  unreadCount = 0,
+  recentNotifications = [],
 }: MarketingHeaderProps) {
   const router = useRouter();
 
@@ -185,6 +385,7 @@ export function MarketingHeader({
 
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isCityPickerOpen, setIsCityPickerOpen] = useState(false);
+  const [isBellOpen, setIsBellOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
 
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -193,12 +394,13 @@ export function MarketingHeader({
   const isSignedIn = currentUser !== null;
 
   const primaryAction = getPrimaryAction(currentUser, cartCount);
+  const navLinks = getNavLinks(currentUser);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  // ── Drawer: open / close ──
+  // -- Drawer: open / close --
 
   const closeDrawer = useCallback(() => {
     setIsDrawerOpen(false);
@@ -209,7 +411,7 @@ export function MarketingHeader({
     setIsDrawerOpen((prev) => !prev);
   }, []);
 
-  // ── City picker: open / close ──
+  // -- City picker: open / close --
 
   const openCityPicker = useCallback(() => {
     setIsDrawerOpen(false);
@@ -220,7 +422,7 @@ export function MarketingHeader({
     setIsCityPickerOpen(open);
   }, []);
 
-  // ── Auth: open from within the drawer ──
+  // -- Auth: open from within the drawer --
 
   const openSignInFromDrawer = useCallback(() => {
     setIsDrawerOpen(false);
@@ -232,7 +434,7 @@ export function MarketingHeader({
     openRegister();
   }, [openRegister]);
 
-  // ── Sign out from the drawer ──
+  // -- Sign out from the drawer --
 
   const handleSignOutFromDrawer = useCallback(() => {
     setIsDrawerOpen(false);
@@ -242,7 +444,21 @@ export function MarketingHeader({
     })();
   }, [router]);
 
-  // ── Escape closes the drawer ──
+  // -- Bell dropdown: open / close --
+  //
+  // The shared NotificationBell component owns its own outside-click,
+  // Escape, notification-click, and mark-all-read flows. This header
+  // only owns the open/closed state, which it passes down as props.
+
+  const closeBell = useCallback(() => {
+    setIsBellOpen(false);
+  }, []);
+
+  const toggleBell = useCallback(() => {
+    setIsBellOpen((prev) => !prev);
+  }, []);
+
+  // -- Escape closes the drawer --
 
   useEffect(() => {
     if (!isDrawerOpen) {
@@ -259,7 +475,7 @@ export function MarketingHeader({
     };
   }, [isDrawerOpen, closeDrawer]);
 
-  // ── Body scroll lock while the drawer is open ──
+  // -- Body scroll lock while the drawer is open --
 
   useEffect(() => {
     if (!isDrawerOpen) {
@@ -272,7 +488,7 @@ export function MarketingHeader({
     };
   }, [isDrawerOpen]);
 
-  // ── Focus the drawer on open ──
+  // -- Focus the drawer on open --
 
   useEffect(() => {
     if (!isDrawerOpen) {
@@ -284,7 +500,7 @@ export function MarketingHeader({
     firstFocusable?.focus();
   }, [isDrawerOpen]);
 
-  // ── Drawer focus trap ──
+  // -- Drawer focus trap --
 
   const handleDrawerKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -315,12 +531,11 @@ export function MarketingHeader({
   return (
     <>
       <header className={styles.root}>
-        {/* ═══════════════════════════════════════════════════════════
-            ROW 1 — utility strip
-           ═══════════════════════════════════════════════════════════ */}
+        {/* ============================================================
+            ROW 1 - utility strip
+           ============================================================ */}
         <div className={styles.utilityStrip}>
           <div className={`container ${styles.utilityInner}`}>
-            {/* Mobile-only wordmark (desktop wordmark lives in Row 2). */}
             <a
               href="/"
               className={styles.mobileWordmark}
@@ -329,7 +544,6 @@ export function MarketingHeader({
               <Logo height={32} />
             </a>
 
-            {/* Desktop left nav. */}
             <nav aria-label="Utility" className={styles.utilityLeft}>
               <button
                 type="button"
@@ -339,19 +553,34 @@ export function MarketingHeader({
                 Change City
                 <ChevronDownIcon className={styles.chevron} />
               </button>
-              {PRIMARY_LINKS.map((link) => (
-                <a key={link.href} href={link.href} className={styles.utilityLink}>
+              {navLinks.map((link) => (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  className={styles.utilityLink}
+                >
                   {link.label}
                 </a>
               ))}
             </nav>
 
-            {/* Right actions + mobile cart/hamburger. */}
             <div className={styles.utilityRight}>
               {primaryAction !== null && (
                 <a href={primaryAction.href} className={styles.utilityLink}>
                   {primaryAction.label} ({primaryAction.count})
                 </a>
+              )}
+
+              {isSignedIn && (
+                <NotificationBell
+                  variant="marketing"
+                  isOpen={isBellOpen}
+                  onToggle={toggleBell}
+                  onClose={closeBell}
+                  unreadCount={unreadCount}
+                  notifications={recentNotifications}
+                  viewAllHref={MARKETING_NOTIFICATIONS_HREF}
+                />
               )}
 
               {isSignedIn ? (
@@ -395,7 +624,6 @@ export function MarketingHeader({
                 </a>
               )}
 
-              {/* Mobile hamburger. */}
               <button
                 ref={triggerRef}
                 type="button"
@@ -411,16 +639,11 @@ export function MarketingHeader({
           </div>
         </div>
 
-        {/* ═══════════════════════════════════════════════════════════
-            ROW 2 — main row (wordmark + search + CTA)
-           ═══════════════════════════════════════════════════════════ */}
+        {/* ============================================================
+            ROW 2 - main row (wordmark + search + CTA)
+           ============================================================ */}
         <div className={styles.mainRow}>
           <div className={`container ${styles.mainInner}`}>
-            {/*
-              Desktop wordmark — Logo + city tagline stacked
-              vertically inside one link. See "CITY TAGLINE NEXT TO
-              THE WORDMARK" in the file header.
-            */}
             <a
               href="/"
               className={styles.wordmark}
@@ -471,9 +694,9 @@ export function MarketingHeader({
         </div>
       </header>
 
-      {/* ═══════════════════════════════════════════════════════════════
+      {/* ============================================================
           Mobile drawer (portalled to document.body)
-         ═══════════════════════════════════════════════════════════════ */}
+         ============================================================ */}
       {mounted &&
         createPortal(
           <div
@@ -518,12 +741,11 @@ export function MarketingHeader({
 
               {isSignedIn && (
                 <div className={styles.drawerUser}>
-                  <span
-                    className={styles.drawerUserAvatar}
-                    aria-hidden="true"
-                  >
-                    {getInitial(currentUser.name)}
-                  </span>
+                  <UserAvatar
+                    name={currentUser.name}
+                    avatarUrl={currentUser.avatarUrl}
+                    size="md"
+                  />
                   <span className={styles.drawerUserText}>
                     <span className={styles.drawerUserName}>
                       {currentUser.name}
@@ -545,7 +767,7 @@ export function MarketingHeader({
                   <ChevronDownIcon className={styles.drawerChevron} />
                 </button>
 
-                {PRIMARY_LINKS.map((link) => (
+                {navLinks.map((link) => (
                   <a
                     key={link.href}
                     href={link.href}
@@ -609,18 +831,9 @@ export function MarketingHeader({
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Helpers
-// ─────────────────────────────────────────────────────────────────────────────
-
-function getInitial(name: string): string {
-  const first = name.trim().charAt(0);
-  return first.length > 0 ? first.toUpperCase() : '?';
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Icons
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 interface IconProps {
   readonly className?: string;

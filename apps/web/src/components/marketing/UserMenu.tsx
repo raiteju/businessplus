@@ -1,11 +1,11 @@
 'use client';
 
 /**
- * @businessplus/web — UserMenu
+ * @businessplus/web -- UserMenu
  *
  * The signed-in user's avatar and dropdown menu, rendered in
- * `<HeroNav />` when a session exists. Shows the user's name + email
- * and provides the Sign Out action.
+ * `<MarketingHeader />` when a session exists. Shows the user's name
+ * + email, role-aware navigation links, and the Sign Out action.
  *
  * ═════════════════════════════════════════════════════════════════════
  * WHY A PLAIN DROPDOWN, NOT role="menu"
@@ -13,16 +13,16 @@
  *
  *   The WAI-ARIA `role="menu"` pattern exists for application
  *   menubars: Tab moves into the menu, arrow keys navigate items,
- *   Escape closes, etc. It has specific requirements — every direct
+ *   Escape closes, etc. It has specific requirements -- every direct
  *   child must be a `menuitem`/`menuitemradio`/`menuitemcheckbox`,
  *   and the dropdown header (name + email) is a special case that
  *   must be handled as a non-focusable group.
  *
  *   That complexity is for menus with ten-plus items navigated by
- *   keyboard alone. Our dropdown has two things (user info + one
- *   action). The `role="menu"` pattern would add spec ceremony
- *   without improving accessibility — screen reader users navigate
- *   via Tab just as well.
+ *   keyboard alone. Our dropdown has three or four things (user info,
+ *   a short list of links, Sign Out). The `role="menu"` pattern would
+ *   add spec ceremony without improving accessibility -- screen
+ *   reader users navigate via Tab just as well.
  *
  *   What it uses instead:
  *     - Plain `<div>` container with no role.
@@ -36,7 +36,7 @@
  *   user dropdowns. ARIA menus are for a different UI vocabulary.
  *
  * ═════════════════════════════════════════════════════════════════════
- * CLICK-OUTSIDE — mousedown, NOT click
+ * CLICK-OUTSIDE -- mousedown, NOT click
  * ═════════════════════════════════════════════════════════════════════
  *
  *   The outside-click detector listens on `mousedown`, not `click`.
@@ -45,26 +45,49 @@
  *   menu on `mousedown`, and the subsequent `click` on that element
  *   fires as intended. If we listened on `click`, the outside
  *   element's own click handler would run FIRST (potentially opening
- *   something else) and then we'd close our menu after — leaving the
+ *   something else) and then we'd close our menu after -- leaving the
  *   user with two overlapping panels.
  *
  *   Same pattern used by Radix, Headless UI, and every mature dropdown
  *   library.
  *
  * ═════════════════════════════════════════════════════════════════════
- * AVATAR — IMAGE OR INITIAL
+ * AVATAR -- SHARED UserAvatar COMPONENT
  * ═════════════════════════════════════════════════════════════════════
  *
- *   When the user has an `avatarUrl` (from Google OAuth or an upload),
- *   show the image. When not, show the first letter of their name in
- *   a colored circle. That's the pattern every modern app uses for
- *   a "not set" avatar — no generic person-silhouette fallback.
+ *   The trigger renders `components/shared/UserAvatar` -- the same
+ *   component ProviderHeader and MarketingHeader's mobile drawer use.
+ *   `size="sm"` (32px) sits cleanly inside the 40x40 trigger button
+ *   without clipping against the button's 2px transparent border.
  *
- *   The circle's background is a hash of the user's ID, producing a
- *   deterministic color per user. Two users with the same initial
- *   get different colors, so the avatar is visually distinguishable
- *   in screenshots and demos. The palette is small (6 values) to
- *   avoid muddy colors.
+ * ═════════════════════════════════════════════════════════════════════
+ * ROLE-AWARE MENU ITEMS (this revision)
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   `getMenuItemsForRole` was a dormant seam -- it returned `[]` for
+ *   every role because none of the target routes existed. The
+ *   `/account/profile` page now exists (slice B), so this file
+ *   activates the seam and returns a real item list per role:
+ *
+ *     customer -> Dashboard, Account settings
+ *     provider -> Provider profile, Account settings
+ *     admin    -> Account settings
+ *
+ *   Why not also link customers to "My Jobs" and "My Reviews"? Those
+ *   already live as top-level nav links on the marketing header for
+ *   signed-in customers (see `MarketingHeader.tsx`'s
+ *   `CUSTOMER_LINKS`). Duplicating them here would just clutter the
+ *   dropdown with items one click away in the chrome above it.
+ *
+ *   Same for providers: "Dashboard / Leads / Quotations / Reviews /
+ *   Profile" are the provider header's own nav. The dropdown is a
+ *   secondary surface for things NOT reachable from the header nav --
+ *   the account-level settings that live outside `/provider/*`.
+ *
+ *   So the rule is: the dropdown carries account-level settings and
+ *   any role-specific surface that is NOT already in the header.
+ *   Right now that's just `/account/profile` and (for providers)
+ *   `/provider/profile`.
  *
  * ═════════════════════════════════════════════════════════════════════
  * SIGN-OUT FLOW
@@ -74,33 +97,13 @@
  *   2. `signOut()` Server Action runs: best-effort API call + always
  *      clears cookies. Always returns `{ success: true }`.
  *   3. `router.refresh()` re-renders the current route with no
- *      session. HeroBanner's `getCurrentUser()` now returns `null`,
- *      HeroNav re-renders in signed-out state, this component
- *      unmounts.
+ *      session. `getCurrentUser()` now returns `null`, and the
+ *      header re-renders in signed-out state.
  *
- *   The `isPending` transition keeps the button in a "Signing out…"
- *   state during the round-trip. There's no error state — see
+ *   The `isPending` transition keeps the button in a "Signing out..."
+ *   state during the round-trip. There is no error state -- see
  *   `auth.action.ts`'s "SIGN-OUT" section for why sign-out cannot
  *   fail from the user's perspective.
- *
- * ═════════════════════════════════════════════════════════════════════
- * WHAT THIS FILE DOES NOT DO (YET)
- * ═════════════════════════════════════════════════════════════════════
- *
- *   The menu currently shows: user name, user email, Sign Out. No
- *   dashboard links. Reason: the routes they'd point at don't exist
- *   yet — a menu full of 404s is worse than a menu with one honest
- *   action. When the following slices land, add menu items here:
- *
- *     - /dashboard          (customer home)
- *     - /provider/dashboard (provider home)
- *     - /provider/profile   (Phase 8.1)
- *     - /settings           (account settings)
- *
- *   Each is 3 lines: an `<a className={styles.item} href="...">`.
- *   The `getMenuItemsForRole()` helper at the bottom of this file is
- *   the seam — it's already role-aware, returns an empty list today,
- *   and becomes the single place those items get declared.
  */
 
 import {
@@ -116,6 +119,7 @@ import { useRouter } from 'next/navigation';
 import type { OwnProfile } from '@businessplus/shared-types';
 
 import { signOut } from '../../lib/actions/auth.action';
+import { UserAvatar } from '../shared/UserAvatar';
 
 import styles from './UserMenu.module.css';
 
@@ -126,7 +130,8 @@ import styles from './UserMenu.module.css';
 export interface UserMenuProps {
   /**
    * The signed-in user's profile, as returned by `getCurrentUser()`
-   * in the parent Server Component and passed down through HeroNav.
+   * in the parent Server Component and passed down through
+   * MarketingHeader.
    */
   readonly currentUser: OwnProfile;
 }
@@ -146,7 +151,7 @@ export function UserMenu({ currentUser }: UserMenuProps) {
   const triggerRef = useRef<HTMLButtonElement>(null);
 
   // ── Click-outside to close ──
-  // Uses `mousedown` — see "CLICK-OUTSIDE" in the file header.
+  // Uses `mousedown` -- see "CLICK-OUTSIDE" in the file header.
   useEffect(() => {
     if (!isOpen) {
       return;
@@ -204,15 +209,13 @@ export function UserMenu({ currentUser }: UserMenuProps) {
       // open state during the re-render.
       setIsOpen(false);
       // Re-render every Server Component with the cleared session.
-      // HeroBanner's getCurrentUser() returns null → HeroNav unmounts
-      // this component and shows the signed-out nav.
+      // getCurrentUser() returns null, and the header unmounts this
+      // component and shows the signed-out nav.
       router.refresh();
     });
   }, [isPending, router]);
 
-  // ── Derived display values ──
-  const initial = getInitial(currentUser.name);
-  const avatarBackground = pickAvatarColor(currentUser.id);
+  const menuItems = getMenuItemsForRole(currentUser.role);
 
   return (
     <div className={styles.container} ref={containerRef}>
@@ -227,22 +230,12 @@ export function UserMenu({ currentUser }: UserMenuProps) {
         aria-controls={menuId}
         aria-label={`Open user menu for ${currentUser.name}`}
       >
-        {currentUser.avatarUrl !== null ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={currentUser.avatarUrl}
-            alt=""
-            className={styles.avatarImage}
-          />
-        ) : (
-          <span
-            className={styles.avatarInitial}
-            style={{ backgroundColor: avatarBackground }}
-            aria-hidden="true"
-          >
-            {initial}
-          </span>
-        )}
+        <UserAvatar
+          name={currentUser.name}
+          avatarUrl={currentUser.avatarUrl}
+          size="sm"
+          alt=""
+        />
       </button>
 
       {isOpen && (
@@ -256,20 +249,19 @@ export function UserMenu({ currentUser }: UserMenuProps) {
             <p className={styles.name}>{currentUser.name}</p>
             <p className={styles.email}>{currentUser.email}</p>
             <span className={styles.roleBadge}>
-              {currentUser.role === 'provider' ? 'Provider' : 'Customer'}
+              {currentUser.role === 'provider'
+                ? 'Provider'
+                : currentUser.role === 'admin'
+                  ? 'Admin'
+                  : 'Customer'}
             </span>
           </div>
 
-          {/*
-            Future: role-aware nav links (My Requests, My Leads,
-            Provider Profile, Settings). Currently empty — see
-            "WHAT THIS FILE DOES NOT DO" in the file header.
-          */}
-          {getMenuItemsForRole(currentUser.role).length > 0 && (
+          {menuItems.length > 0 && (
             <>
               <div className={styles.divider} aria-hidden="true" />
               <nav className={styles.items}>
-                {getMenuItemsForRole(currentUser.role).map((item) => (
+                {menuItems.map((item) => (
                   <a
                     key={item.href}
                     href={item.href}
@@ -303,92 +295,44 @@ export function UserMenu({ currentUser }: UserMenuProps) {
 // Helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
-/**
- * First character of the user's name, uppercased. Falls back to `?`
- * if the name is empty for any reason — a defensive null-guard that
- * should never fire given the API's validation, but a placeholder
- * character is better than a crash.
- */
-function getInitial(name: string): string {
-  const first = name.trim().charAt(0);
-  return first.length > 0 ? first.toUpperCase() : '?';
-}
-
-/**
- * Deterministic avatar color per user. Same user → same color every
- * render (hash of ID). Different users with the same initial get
- * different colors.
- *
- * The palette is six medium-saturation values — readable against the
- * white circle's white text, harmonious side by side, and distinct
- * enough that no two avatars in a normal-sized screenshot look the
- * same.
- */
-const AVATAR_COLORS = [
-  '#2563eb', // brand blue
-  '#0891b2', // cyan
-  '#7c3aed', // violet
-  '#db2777', // pink
-  '#ea580c', // orange
-  '#16a34a', // green
-] as const;
-
-function pickAvatarColor(userId: string): string {
-  // Sum char codes — cheap, deterministic, and stable across
-  // runtimes. Not cryptographic; the color is decoration.
-  let hash = 0;
-  for (let i = 0; i < userId.length; i++) {
-    hash = (hash + userId.charCodeAt(i)) | 0;
-  }
-  const index = Math.abs(hash) % AVATAR_COLORS.length;
-  return AVATAR_COLORS[index]!;
-}
-
 interface MenuItem {
   readonly href: string;
   readonly label: string;
 }
 
 /**
- * Return the menu items for a given role. Currently returns an empty
- * list — none of the target routes exist yet. See "WHAT THIS FILE
- * DOES NOT DO" in the file header for the shape this takes when the
- * dashboard slices land.
+ * Return the account-level navigation items for the given role.
  *
- * The function exists now (rather than being a literal `[]` inline)
- * so the call site is already shaped correctly for when we add items.
- * The commented-out entries below document the intent.
+ * See "ROLE-AWARE MENU ITEMS" in the file header for the design rule:
+ * this dropdown carries account-level settings and any role-specific
+ * surface NOT already in the header's own nav. It is not a second
+ * copy of the top-level links.
  *
- * The parameter is prefixed with `_` because it's not yet read —
- * TypeScript's `noUnusedParameters` (enabled via the project's "all
- * strict flags on" policy) treats leading-underscore PARAMETERS as
- * intentionally unused. This is the standard convention; it does NOT
- * apply to local variables (which is why an earlier revision's
- * `const _role = role;` failed the build).
+ *   customer -> /account/profile
+ *   provider -> /provider/profile, /account/profile
+ *   admin    -> /account/profile
+ *
+ * The `_role` underscore convention is dropped here because the
+ * parameter is now read. The switch below is exhaustive at the type
+ * level: adding a new `UserRole` value without a case here is a
+ * compile error.
  */
 function getMenuItemsForRole(
-  _role: OwnProfile['role'],
+  role: OwnProfile['role'],
 ): readonly MenuItem[] {
-  // switch (_role) {
-  //   case 'provider':
-  //     return [
-  //       { href: '/provider/dashboard', label: 'Dashboard' },
-  //       { href: '/provider/leads',     label: 'My Leads' },
-  //       { href: '/provider/quotations',label: 'My Quotations' },
-  //       { href: '/provider/profile',   label: 'Business Profile' },
-  //       { href: '/settings',           label: 'Account Settings' },
-  //     ];
-  //   case 'customer':
-  //     return [
-  //       { href: '/dashboard',  label: 'My Requests' },
-  //       { href: '/reviews/me', label: 'My Reviews' },
-  //       { href: '/settings',   label: 'Account Settings' },
-  //     ];
-  //   case 'admin':
-  //     return [
-  //       { href: '/admin',      label: 'Admin Console' },
-  //       { href: '/settings',   label: 'Account Settings' },
-  //     ];
-  // }
-  return [];
+  switch (role) {
+    case 'provider':
+      return [
+        { href: '/provider/profile', label: 'Provider profile' },
+        { href: '/account/profile', label: 'Account settings' },
+      ];
+    case 'customer':
+      return [
+        { href: '/account/profile', label: 'Account settings' },
+      ];
+    case 'admin':
+      return [
+        { href: '/account/profile', label: 'Account settings' },
+      ];
+  }
 }

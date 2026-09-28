@@ -1,0 +1,373 @@
+/*
+ * apps/web/src/app/(marketing)/provider/quotations/page.module.css
+ *
+ * @businessplus/web - provider quotations list styles
+ *
+ * Companion stylesheet for
+ * (marketing)/provider/quotations/page.tsx. Every class referenced
+ * there is defined here. A missing class resolves to `undefined`
+ * and the browser silently falls back to UA defaults (handoff
+ * Lesson #188) -- the failure mode is a visual regression, not a
+ * build error.
+ *
+ * ---------------------------------------------------------------------
+ * WHAT THIS MODULE OWNS (AND WHAT IT DOES NOT)
+ * ---------------------------------------------------------------------
+ *
+ *   Owns:
+ *     - Page header (title + range subtitle)
+ *     - Tab strip (six filters: All / Submitted / Viewed / Shortlisted
+ *       / Accepted / Rejected)
+ *     - The <ul> container that wraps QuotationRow children
+ *     - Pagination nav (Prev / page indicator / Next)
+ *     - Empty state
+ *     - Back link
+ *
+ *   Does NOT own:
+ *     - The row layout itself. `.row`, `.ref`, `.service`, `.amount`,
+ *       `.status`, `.statusSubmitted`, etc. live in
+ *       components/provider/QuotationRow.module.css. This module
+ *       only styles the <ul> that wraps them (`.quotationList`).
+ *
+ * ---------------------------------------------------------------------
+ * VISUAL PARITY WITH provider/leads/page.module.css
+ * ---------------------------------------------------------------------
+ *
+ *   Same palette, same spacing scale, same tab strip, same pagination
+ *   and empty-state shapes. The two files differ only in the list
+ *   container class name (`.quotationList` vs `.leadList`). Keeping
+ *   them structurally parallel means a change to one pagination or
+ *   tab style is a diff away from the other.
+ *
+ * ---------------------------------------------------------------------
+ * TAB STRIP -- HORIZONTAL SCROLL ON NARROW SCREENS
+ * ---------------------------------------------------------------------
+ *
+ *   Six tabs fit comfortably on desktop. On mobile they exceed the
+ *   viewport width. Rather than wrapping to two lines (which looks
+ *   broken) or shrinking text below readable size, the strip scrolls
+ *   horizontally with hidden scrollbars. Users swipe. Standard
+ *   pattern for mobile tab bars -- same approach as the leads page.
+ *
+ * ---------------------------------------------------------------------
+ * PAGINATION BUTTONS -- EXPLICIT BORDER
+ * ---------------------------------------------------------------------
+ *
+ *   `.pageButton` renders as `<a>`; its disabled sibling renders as a
+ *   `<span aria-disabled="true">`. Both carry an explicit border so
+ *   the two variants are visually identical apart from colour -- and
+ *   so a future swap to real `<button>` elements does not inherit a
+ *   UA ring (handoff Lesson #154).
+ *
+ * ---------------------------------------------------------------------
+ * PALETTE
+ * ---------------------------------------------------------------------
+ *
+ *      #0058f9  -- primary blue (active tab, active link)
+ *      #0046c7  -- primary blue hover
+ *      #eff6ff  -- very light blue (active tab background)
+ *      #0f172a  -- near-black text
+ *      #4b5563  -- muted body text
+ *      #6b7280  -- lighter muted
+ *      #9ca3af  -- placeholder grey
+ *      #d1d5db  -- default border grey
+ *      #e5e7eb  -- lighter border grey
+ *      #f3f4f6  -- surface grey
+ *      #f9fafb  -- lighter surface (empty-state background)
+ *      #ffffff  -- card white
+ */
+
+/* ---------------------------------------------------------------------
+ * Page header
+ * --------------------------------------------------------------------- */
+
+.header {
+  margin: 32px 0 20px;
+}
+
+.title {
+  margin: 0 0 6px;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #0f172a;
+}
+
+.subtitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #4b5563;
+}
+
+@media (max-width: 640px) {
+  .header {
+    margin: 24px 0 16px;
+  }
+
+  .title {
+    font-size: 20px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Tab strip
+ * --------------------------------------------------------------------- */
+
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 20px;
+  padding: 4px 0;
+  border-bottom: 1px solid #e5e7eb;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: #4b5563;
+  background-color: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.tab:hover {
+  color: #0f172a;
+  background-color: #f3f4f6;
+}
+
+.tab:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.tabActive {
+  color: #0058f9;
+  background-color: #eff6ff;
+  font-weight: 600;
+}
+
+.tabActive:hover {
+  color: #0058f9;
+  background-color: #eff6ff;
+}
+
+/* ---------------------------------------------------------------------
+ * Quotation list -- container only
+ *
+ * The <li> card styling travels with QuotationRow.module.css. `gap`
+ * and `list-reset` are the two rules the row module cannot own
+ * because it does not see the <ul>.
+ * --------------------------------------------------------------------- */
+
+.quotationList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 24px;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---------------------------------------------------------------------
+ * Pagination -- identical shape to provider/leads/page.module.css
+ * --------------------------------------------------------------------- */
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin: 8px 0 32px;
+  flex-wrap: wrap;
+}
+
+.pageButton,
+.pageButtonDisabled {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 96px;
+  padding: 9px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  border-radius: 6px;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.pageButton {
+  color: #0058f9;
+  background-color: #ffffff;
+  border: 1px solid #0058f9;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.pageButton:hover {
+  background-color: #eff6ff;
+}
+
+.pageButton:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.pageButtonDisabled {
+  color: #9ca3af;
+  background-color: #f9fafb;
+  border: 1px solid #e5e7eb;
+  cursor: not-allowed;
+}
+
+.pageIndicator {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #4b5563;
+}
+
+@media (max-width: 480px) {
+  .pagination {
+    gap: 10px;
+  }
+
+  .pageButton,
+  .pageButtonDisabled {
+    min-width: 0;
+    padding: 9px 12px;
+    font-size: 13px;
+  }
+
+  .pageIndicator {
+    font-size: 13px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Empty state
+ *
+ * Structurally identical to the customer /dashboard/jobs empty state
+ * and the provider /leads empty state. Same shell, quotations-
+ * specific copy is in the TSX's <EmptyQuotations />.
+ * --------------------------------------------------------------------- */
+
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 48px 24px;
+  margin-bottom: 24px;
+  text-align: center;
+  background-color: #f9fafb;
+  border-radius: 12px;
+}
+
+.emptyTitle {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #0f172a;
+}
+
+.emptyBody {
+  margin: 0;
+  max-width: 460px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: #4b5563;
+}
+
+.emptyCta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 8px;
+  padding: 10px 24px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #ffffff;
+  background-color: #0058f9;
+  border: 1px solid #0058f9;
+  border-radius: 6px;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.emptyCta:hover {
+  background-color: #0046c7;
+  border-color: #0046c7;
+}
+
+.emptyCta:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------------
+ * Back link
+ * --------------------------------------------------------------------- */
+
+.backWrap {
+  margin: 32px 0 24px;
+}
+
+.backLink {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0058f9;
+  text-decoration: none;
+  transition: text-decoration-color 120ms ease;
+}
+
+.backLink:hover {
+  text-decoration: underline;
+}
+
+.backLink:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* ---------------------------------------------------------------------
+ * Accessibility -- reduced motion
+ * --------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .tab,
+  .pageButton,
+  .emptyCta,
+  .backLink {
+    transition: none;
+  }
+}

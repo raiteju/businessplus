@@ -18,8 +18,8 @@
  *
  * Refresh token delivery — dual channel:
  *   Web clients:     refresh token is set as an httpOnly cookie by the
- *                    server. The client never touches it directly;
- *                    the browser sends it automatically on requests
+ *                    server. The client never touches it directly; the
+ *                    browser sends it automatically on requests
  *                    to /api/v1/auth/*.
  *
  *   Mobile clients:  React Native does not manage cookies reliably
@@ -60,6 +60,20 @@
  *   `/api/v1` in `routes/index.ts` and always resolves a city (or
  *   throws before reaching any handler). Same pattern used in
  *   `quote-request.controller.ts`.
+ *
+ * SCHEMA LOCATION — ALL BODY SCHEMAS LIVE IN validators/auth.validators
+ *
+ *   `auth.validators.ts` is the single source of truth for every auth
+ *   request body schema. This controller imports only the inferred
+ *   body TYPES from that module; `auth.routes.ts` imports the schemas
+ *   themselves and wires them through `validateBody`.
+ *
+ *   The avatar endpoint (`PATCH /auth/me/avatar`) follows the same
+ *   discipline: `updateAvatarSchema` and its `UpdateAvatarBody` type
+ *   live in `auth.validators.ts` alongside every other auth schema.
+ *   The `updateAvatar` handler below reads `req.body as
+ *   UpdateAvatarBody` — the shape the route-level validation already
+ *   enforced.
  */
 
 import { isProduction } from '../../config/env';
@@ -77,6 +91,7 @@ import type {
   LoginBody,
   RegisterBody,
   ResetPasswordBody,
+  UpdateAvatarBody,
 } from './validators/auth.validators';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -248,6 +263,30 @@ export const me = asyncHandler(async (req, res) => {
   const profile = await authService.getOwnProfile(user.userId);
 
   sendSuccess(res, profile, 'Profile loaded');
+});
+
+/**
+ * PATCH /api/v1/auth/me/avatar
+ *
+ * Body validated by `validateBody(updateAvatarSchema)` upstream (see
+ * `auth.routes.ts`). Sets or clears the caller's `avatarUrl`. Both
+ * roles (customer, provider) can call it — the field is user-scoped,
+ * not role-scoped. See `auth.service.ts` "AVATAR UPDATE (updateAvatar)"
+ * for the design rationale.
+ *
+ * Returns the refreshed `OwnProfile` so the client can render the new
+ * avatar URL without a follow-up GET.
+ *
+ * Does NOT touch the refresh cookie. An avatar change is not a
+ * credential change and does not invalidate the session.
+ */
+export const updateAvatar = asyncHandler(async (req, res) => {
+  const user = requireAuth(req);
+  const body = req.body as UpdateAvatarBody;
+
+  const profile = await authService.updateAvatar(user.userId, body.avatarUrl);
+
+  sendSuccess(res, profile, 'Avatar updated');
 });
 
 /**
