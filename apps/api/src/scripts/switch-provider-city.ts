@@ -1,11 +1,50 @@
 /**
- * @businessplus/api -- switch a provider's home city (TEST UTILITY)
+ * @businessplus/api -- switch a provider's home city (DEV TEST UTILITY)
  *
  * Reassigns a provider's `ProviderProfile.cityId` to a different city.
  * Used ONLY for verifying the multi-country pricing behavior -- the
  * provider's resolved country drives their billing currency, so
  * switching the city flips the currency on /provider/credits and
  * /provider/subscriptions on the next page refresh.
+ *
+ * ─────────────────────────────────────────────────────────────────
+ * ⚠️  THIS SCRIPT MUTATES REAL DATA  ⚠️
+ * ─────────────────────────────────────────────────────────────────
+ *
+ *   Unlike `inspect-providers.ts` (which is read-only), this script
+ *   writes to the database. It changes the target provider's billing
+ *   country, which changes their displayed currency, which changes
+ *   the amount they will be charged. That is the entire point of the
+ *   script -- but it is also why the production guard below exists.
+ *
+ *   Run this against a DEVELOPMENT database. Never against production
+ *   unless you have a specific, understood reason and you have told
+ *   someone else on the team first.
+ *
+ * ─────────────────────────────────────────────────────────────────
+ * PRODUCTION GUARD
+ * ─────────────────────────────────────────────────────────────────
+ *
+ *   The script REFUSES to run when `NODE_ENV === 'production'` unless
+ *   the `--force-prod` flag is passed. This is deliberately strict:
+ *
+ *     - The common failure mode is a developer running a scratch
+ *       command against the wrong database (a production connection
+ *       string left in their local `.env` from a debugging session).
+ *       The guard catches that case before any data is touched.
+ *
+ *     - A CI job that accidentally invokes every script in the
+ *       scripts folder would skip this one on production deploys.
+ *
+ *     - The `--force-prod` escape hatch exists because there IS a
+ *       legitimate use: a QA engineer on a real production issue who
+ *       needs to reproduce a provider's exact currency state. The
+ *       flag forces them to type it explicitly -- a deliberate act,
+ *       not a copy-paste accident.
+ *
+ *   ANY other value of `NODE_ENV` (including unset, 'development',
+ *   'test', 'staging') passes the guard. Staging is meant for this.
+ *   Production is not.
  *
  * ─────────────────────────────────────────────────────────────────
  * USAGE
@@ -18,6 +57,9 @@
  *
  *   Example -- restore Aisha to Dubai:
  *     npx tsx --env-file=../../.env src/scripts/switch-provider-city.ts provider1@test.local dubai
+ *
+ *   Force against a production database (DANGEROUS):
+ *     npx tsx --env-file=../../.env src/scripts/switch-provider-city.ts provider1@test.local dubai --force-prod
  *
  * ─────────────────────────────────────────────────────────────────
  * WHAT IT TOUCHES
@@ -37,18 +79,14 @@
  *   needed").
  *
  * ─────────────────────────────────────────────────────────────────
- * SAFETY CHECKS
+ * SAFETY CHECKS (in order, all before any write)
  * ─────────────────────────────────────────────────────────────────
  *
- *   1. The email must resolve to an existing User with role='provider'.
- *      A customer email or a missing email aborts with a clear error.
- *
- *   2. The User must have a ProviderProfile. A user with role='provider'
- *      but no profile is a data-integrity issue -- the script reports
- *      it rather than silently doing nothing.
- *
- *   3. The target city slug must resolve to an existing, active City.
- *      A typo aborts with the list of valid slugs.
+ *   0. NODE_ENV is not 'production' (or --force-prod was passed)
+ *   1. The email resolves to an existing User with role='provider'
+ *   2. The User has a ProviderProfile
+ *   3. The target city slug resolves to an existing, active City
+ *   4. The current city is different from the target (no-op guard)
  *
  *   Every check fails LOUDLY before any write. The script never
  *   leaves the DB in a half-modified state.
@@ -65,11 +103,16 @@ import { User } from '../shared/models/User.model';
 // Arg parsing
 // ─────────────────────────────────────────────────────────────────
 
-const args = process.argv.slice(2);
+const rawArgs = process.argv.slice(2);
+
+// Filter the optional flag out first, so the positional-arg count
+// check below stays simple (`email` + `citySlug` = 2).
+const forceProd = rawArgs.includes('--force-prod');
+const args = rawArgs.filter((a) => a !== '--force-prod');
 
 if (args.length !== 2) {
   console.error(
-    'Usage: npx tsx --env-file=../../.env src/scripts/switch-provider-city.ts <email> <city-slug>',
+    'Usage: npx tsx --env-file=../../.env src/scripts/switch-provider-city.ts <email> <city-slug> [--force-prod]',
   );
   console.error(
     'Example: npx tsx --env-file=../../.env src/scripts/switch-provider-city.ts provider1@test.local kathmandu',
@@ -105,6 +148,38 @@ interface LeanProfile {
 }
 
 async function main(): Promise<void> {
+  // ── Production guard ──
+  //
+  // See "PRODUCTION GUARD" in the file header for the full rationale.
+  // This check runs BEFORE any DB connection, so a misconfigured
+  // invocation fails without even touching the database.
+  const nodeEnv = process.env.NODE_ENV ?? '(unset)';
+  const isProduction = process.env.NODE_ENV === 'production';
+
+  console.log(
+    `[switch-provider-city] NODE_ENV: ${nodeEnv}${forceProd ? ' (--force-prod)' : ''}`,
+  );
+
+  if (isProduction && !forceProd) {
+    console.error('');
+    console.error('════════════════════════════════════════════════════════════════');
+    console.error('  REFUSING TO RUN: NODE_ENV is "production".');
+    console.error('════════════════════════════════════════════════════════════════');
+    console.error('');
+    console.error('  This script mutates ProviderProfile.cityId, which');
+    console.error('  changes the provider\'s billing country and the');
+    console.error('  currency they are charged in.');
+    console.error('');
+    console.error('  If this is intentional, re-run with --force-prod:');
+    console.error('');
+    console.error(
+      `    npx tsx --env-file=../../.env src/scripts/switch-provider-city.ts ${email} ${citySlug} --force-prod`,
+    );
+    console.error('');
+    process.exitCode = 1;
+    return;
+  }
+
   await connectDatabase();
   console.log('[switch-provider-city] connected to MongoDB');
 
