@@ -25,7 +25,8 @@
  *
  *     1. Provider clicks "Buy 10 credits" (or "Subscribe to Full").
  *     2. POST /credits/purchase hits this service.
- *     3. We create an Order (`status: 'pending'`).
+ *     3. We create an Order (`status: 'pending'`) with a snapshot of
+ *        the pricing catalog version that priced it.
  *     4. We create a PaymentTransaction (`status: 'pending'`).
  *     5. We call PayPal to create the order / subscription.
  *     6. We attach PayPal's ID to our Order + mark the transaction
@@ -59,25 +60,13 @@
  *       order.
  *
  * ═════════════════════════════════════════════════════════════════════
- * PRICING IS NOW DATA, NOT CODE (v26 -- this revision)
+ * PRICING IS DATA, NOT CODE
  * ═════════════════════════════════════════════════════════════════════
  *
- *   Before this revision, the credit pack catalog and subscription
- *   tier pricing were declared as `const CREDIT_PACKS` and
- *   `const SUBSCRIPTION_PRICING` in THIS FILE. Adding a new country
- *   meant a developer edited code, opened a PR, waited for deploy.
- *
- *   That model is dead. Pricing is now data:
- *
- *     - Each Country has a `PricingCatalog` document (see
- *       `PricingCatalog.model.ts`).
- *     - The catalog carries its own `currency` (denormalized from
- *       Country), `creditPacks`, `subscriptions`, and `tax`.
- *     - Admin console (Phase 13c, future slice) is the only writer
- *       after the seed.
- *
- *   The two checkout functions below NO LONGER hold price data.
- *   They:
+ *   The credit pack catalog and subscription tier pricing live in
+ *   the `pricing_catalogs` MongoDB collection (one document per
+ *   country, admin-editable). The two checkout functions below NO
+ *   LONGER hold price data. They:
  *
  *     1. Call `pricingService.getActiveCatalogForProviderOrThrow(...)`
  *        to resolve which catalog applies to the caller.
@@ -88,6 +77,29 @@
  *   (from `GET /payments/catalog`) and the price the Order records
  *   BOTH come from the same DB row. No more "frontend constant and
  *   backend constant must stay in sync" hazard.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * PRICING CATALOG VERSION -- SNAPSHOTTED ON THE ORDER
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   Prices are mutable. An admin can edit a country's pack prices or
+ *   tier pricing at any time. When that happens, the correct
+ *   commercial behavior is:
+ *
+ *     - Existing orders keep their price (already recorded on
+ *       `Order.items[].unitPrice` at checkout).
+ *     - New orders pay the new price.
+ *     - Support can prove WHICH price book applied to any order.
+ *
+ *   The first two points were always true (Order snapshots prices).
+ *   The third point is why both `insertOrder` calls below write
+ *   `pricingCatalogVersion: catalog.version` -- a monotonic integer
+ *   copied from `PricingCatalog.version` at the moment of checkout.
+ *
+ *   See `Order.model.ts` "PRICING SNAPSHOT" for the full design and
+ *   `InsertOrderInput` in `payment.repository.ts` for why the field
+ *   is required rather than optional (so the compiler rejects any
+ *   future caller that forgets it).
  *
  * ═════════════════════════════════════════════════════════════════════
  * FEATURE GATES ARE ENFORCED HERE, NOT IN THE READ PATH
@@ -128,6 +140,12 @@
  *   for a country whose PayPal plans do not exist", which would
  *   fail at the PayPal API call. We fail earlier with a clearer
  *   error.
+ *
+ *   The READ path carries a matching guard in `pricing.service.ts`
+ *   (`SUBSCRIPTION_SUPPORTED_CURRENCIES`), so the frontend never
+ *   even renders the Subscribe button for a non-supported currency.
+ *   Both paths agree by construction; if either is edited without
+ *   the other, the mismatch is visible.
  *
  * ═════════════════════════════════════════════════════════════════════
  * IDEMPOTENCY -- NAMESPACED KEYS (Locked Decision #67)
@@ -266,6 +284,10 @@ const PAYPAL_PLAN_IDS: Record<
  * provisioned today. Enforced as a hard guard in
  * `createSubscriptionCheckout` -- see the file header "SUBSCRIPTIONS
  * ARE UAE-ONLY TODAY".
+ *
+ * Mirrors `SUBSCRIPTION_SUPPORTED_CURRENCIES` in `pricing.service.ts`
+ * (the read path). When NPR/USD plans ship, both constants broaden
+ * together.
  */
 const SUBSCRIPTION_SUPPORTED_CURRENCY: CurrencyCode = 'AED';
 
@@ -359,6 +381,10 @@ export async function createCreditPurchaseCheckout(
   // reconciliation sweep. That trade-off is intentional: an Order
   // row with a failed PayPal call is BETTER AUDIT than no row at
   // all.
+  //
+  // `pricingCatalogVersion` snapshots the version of the price book
+  // that produced `amountMinor`. See "PRICING CATALOG VERSION" in
+  // the file header.
   const items: readonly OrderItemSubdoc[] = [
     {
       id: new Types.ObjectId().toString(),
@@ -377,6 +403,7 @@ export async function createCreditPurchaseCheckout(
     kind: 'credit_purchase',
     items,
     total: { amountMinor, currency },
+    pricingCatalogVersion: catalog.version,
   });
 
   // ── 6. Insert the PaymentTransaction (status: 'pending') ──
@@ -580,6 +607,10 @@ export async function createSubscriptionCheckout(
   const planId = resolvePaypalPlanId(input.tier, input.billingPeriod);
 
   // ── 6. Insert the Order ──
+  //
+  // `pricingCatalogVersion` snapshots the version of the price book
+  // that produced `amountMinor`. See "PRICING CATALOG VERSION" in
+  // the file header.
   const items: readonly OrderItemSubdoc[] = [
     {
       id: new Types.ObjectId().toString(),
@@ -598,6 +629,7 @@ export async function createSubscriptionCheckout(
     kind: 'subscription',
     items,
     total: { amountMinor, currency },
+    pricingCatalogVersion: catalog.version,
   });
 
   // ── 7. Insert the PaymentTransaction ──
@@ -817,6 +849,10 @@ function buildCancelUrl(flow: 'credit' | 'subscription', orderId: string): strin
  *   - `items[].{unitPrice, subtotal}` are MoneySubdocs already; the
  *     contract's Money shape is structurally identical, so no deep
  *     transform is needed.
+ *   - `pricingCatalogVersion` is an integer-or-null scalar; it
+ *     passes through verbatim. Its nullability rules are the same
+ *     on both sides of the boundary (see `Order.model.ts` "PRICING
+ *     SNAPSHOT" and `shared-types/src/payment.ts`).
  */
 function toOrderView(o: LeanOrder): WireOrder {
   return {
@@ -836,6 +872,9 @@ function toOrderView(o: LeanOrder): WireOrder {
       o.fulfillmentReferenceId !== null
         ? o.fulfillmentReferenceId.toString()
         : null,
+    // Passes through as-is. See the function JSDoc for why no
+    // conversion is required -- both sides type it `number | null`.
+    pricingCatalogVersion: o.pricingCatalogVersion,
     paidAt: o.paidAt !== null ? o.paidAt.toISOString() : null,
     fulfilledAt: o.fulfilledAt !== null ? o.fulfilledAt.toISOString() : null,
     refundedAt: o.refundedAt !== null ? o.refundedAt.toISOString() : null,

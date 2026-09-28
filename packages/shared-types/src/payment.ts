@@ -4,6 +4,44 @@
  * Covers orders, PayPal transactions, refunds, and webhook events.
  * All payment processing is delegated to PayPal — we never touch
  * card data, which keeps us in PCI SAQ-A scope.
+ *
+ * ─────────────────────────────────────────────────────────────
+ * PRICING SNAPSHOT -- `pricingCatalogVersion`
+ * ─────────────────────────────────────────────────────────────
+ *
+ *   Prices are DATA (see `pricing.ts` -- the per-country
+ *   PricingCatalog). An Order's price must be IMMUTABLE history:
+ *   once a customer is charged, the amount they agreed to is
+ *   frozen forever, even if an admin later edits the price book.
+ *
+ *   The Order's `items[].{unitPrice, subtotal}` and `total` already
+ *   carry the snapshot amounts. What was missing was a reference to
+ *   WHICH pricing catalog version produced those amounts -- the
+ *   identifier support needs to answer "why was this customer
+ *   charged AED 99 when our records show AED 129?".
+ *
+ *   `pricingCatalogVersion` is that reference. It is copied from
+ *   `PricingCatalog.version` at checkout time and never re-read from
+ *   the (mutable) catalog.
+ *
+ *   NULLABILITY -- THREE CASES, TWO MEANINGS
+ *
+ *     - `null` for legacy Orders created before the pricing slice
+ *       shipped. These are historical; we do not backfill (guessing
+ *       which version applied would be worse than admitting we do
+ *       not know).
+ *
+ *     - `null` for future `kind: 'job_payment'` Orders. A job
+ *       payment is priced by the QUOTATION, not by the platform's
+ *       pricing catalog -- there is no catalog version to snapshot.
+ *       The semantic here is "not applicable", not "unknown".
+ *
+ *     - A positive integer for every `credit_purchase` and
+ *       `subscription` Order created after the pricing slice.
+ *
+ *   Consumers must not treat `null` as "unknown" universally -- the
+ *   meaning depends on `kind`. See `Order.model.ts` "PRICING
+ *   SNAPSHOT" for the full design.
  */
 
 import type { Money } from './currency';
@@ -81,6 +119,10 @@ export interface Order {
   /**
    * PayPal's own order ID. Distinct from our internal `id`.
    * Used when calling PayPal APIs and when verifying webhooks.
+   *
+   * NOTE: for `kind: 'subscription'`, this field carries PayPal's
+   * SUBSCRIPTION id, not an order id. See `Order.model.ts`
+   * "`paypalOrderId` — ONE FIELD, TWO PAYPAL RESOURCES".
    */
   readonly paypalOrderId: string | null;
 
@@ -89,6 +131,24 @@ export interface Order {
    * If for credits, the wallet ID credited. Populated at fulfillment.
    */
   readonly fulfillmentReferenceId: string | null;
+
+  /**
+   * The version of the pricing catalog against which this order was
+   * priced. Copied from `PricingCatalog.version` at checkout time so
+   * the amount charged is traceable to the exact price book that
+   * applied.
+   *
+   * `null` for:
+   *   - Legacy orders created before the pricing slice shipped.
+   *   - Future `kind: 'job_payment'` orders, which are priced by the
+   *     accepted quotation rather than by the pricing catalog.
+   *
+   * A positive integer for every `credit_purchase` and `subscription`
+   * order created after the slice shipped.
+   *
+   * See the file header "PRICING SNAPSHOT" for the full rationale.
+   */
+  readonly pricingCatalogVersion: number | null;
 
   readonly paidAt: string | null;
   readonly fulfilledAt: string | null;

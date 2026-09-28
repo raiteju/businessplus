@@ -68,6 +68,33 @@
  *   translate E11000 into a clean "already exists" signal.
  *
  * ═════════════════════════════════════════════════════════════════════
+ * PRICING CATALOG VERSION — SNAPSHOTTED AT CHECKOUT, REQUIRED IN INPUT
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   `InsertOrderInput.pricingCatalogVersion` is REQUIRED — a
+ *   `number | null`, not an optional field. This is deliberate:
+ *
+ *     - The caller MUST decide the version explicitly for every new
+ *       Order. There is no safe default.
+ *
+ *     - `null` is a MEANINGFUL value for `kind: 'job_payment'`
+ *       (priced by the quotation, not by a catalog). Making the
+ *       field optional would conflate "caller forgot" with "not
+ *       applicable" -- two very different states that must not be
+ *       indistinguishable in the database.
+ *
+ *     - Making it required forces the compiler to reject any future
+ *       call site that omits it. The payment service's two
+ *       `insertOrder` calls are the only current writers; both
+ *       resolve a catalog first and pass its version.
+ *
+ *   The repository itself does NOT look up or validate the version.
+ *   It writes exactly what it is given -- dumb data-layer discipline,
+ *   same as every other field. Validation of the version (e.g. "must
+ *   be a positive integer") is enforced by the `Order` model's schema
+ *   validators.
+ *
+ * ═════════════════════════════════════════════════════════════════════
  * ESM import note:
  *   `Types` is imported as a value because this file calls
  *   `Types.ObjectId.isValid` at runtime. See Lesson #16.
@@ -112,6 +139,23 @@ export interface InsertOrderInput {
   readonly kind: OrderKind;
   readonly items: readonly OrderItemSubdoc[];
   readonly total: MoneySubdoc;
+
+  /**
+   * The pricing catalog version this Order was priced against.
+   *
+   * REQUIRED — not optional. See "PRICING CATALOG VERSION" in the
+   * file header for why the type is `number | null` rather than
+   * `number | undefined`:
+   *
+   *   - A positive integer for `credit_purchase` and `subscription`
+   *     Orders. Copied from `PricingCatalog.version` at checkout.
+   *
+   *   - `null` for `job_payment` Orders. Those are priced by the
+   *     accepted quotation, not by a platform catalog -- there is no
+   *     version to snapshot. The semantic is "not applicable", not
+   *     "unknown".
+   */
+  readonly pricingCatalogVersion: number | null;
 }
 
 export interface UpdateOrderStatusPatch {
@@ -253,6 +297,11 @@ export async function findOrdersByStatus(
  * Insert a new order in `status: 'pending'`. All lifecycle timestamps
  * are null on insert; the service fills them as the order progresses.
  *
+ * The `pricingCatalogVersion` field is written verbatim from the
+ * input — this repository does not resolve it. See the file header
+ * "PRICING CATALOG VERSION" for why the input requires it and why
+ * `null` is a meaningful value for `job_payment` orders.
+ *
  * Returns the lean document with its new `_id`.
  */
 export async function insertOrder(
@@ -274,6 +323,8 @@ export async function insertOrder(
         paymentProvider: 'paypal',
         paypalOrderId: null,
         fulfillmentReferenceId: null,
+        // Snapshotted at checkout time. See the file header.
+        pricingCatalogVersion: input.pricingCatalogVersion,
         paidAt: null,
         fulfilledAt: null,
         refundedAt: null,
@@ -299,6 +350,11 @@ export async function insertOrder(
  * `undefined` patch fields are not written; explicit `null` clears a
  * field (used for `paypalOrderId` when rolling back a failed checkout
  * — rarely needed, but the shape supports it).
+ *
+ * NOTE: `pricingCatalogVersion` is INTENTIONALLY NOT in the patch
+ * shape. Once written at insert, the version is immutable for the
+ * life of the Order. Changing it would falsify the audit trail --
+ * the whole point of the field is to prove what was charged when.
  */
 export async function updateOrderStatus(
   orderId: string,

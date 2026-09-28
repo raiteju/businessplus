@@ -83,6 +83,85 @@
  *   system.
  *
  * ═════════════════════════════════════════════════════════════════════
+ * PRICING SNAPSHOT — `pricingCatalogVersion`
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   Prices are not permanent. The admin console (Phase 13c, future
+ *   slice) will let an operator edit any country's price book at any
+ *   time. When that happens, the correct commercial behavior is:
+ *
+ *     - Existing subscribers keep paying the price they agreed to.
+ *     - New subscribers pay the new price.
+ *     - Historical Orders remain readable as records of what was
+ *       charged at the moment of purchase.
+ *
+ *   That requires the price of an Order to be IMMUTABLE — baked into
+ *   the Order document at checkout time and never re-read from the
+ *   (mutable) catalog afterward. Every price-relevant field on this
+ *   schema already works this way:
+ *
+ *     - `items[].unitPrice`      — snapshot of the price at checkout
+ *     - `items[].subtotal`       — snapshot of the line total
+ *     - `total`                  — snapshot of the order total
+ *
+ *   What was missing was a way to identify WHICH catalog version the
+ *   snapshot came from. Without it, support cannot answer "why was
+ *   this customer charged AED 99 when our records show AED 129?" —
+ *   the customer is correct, but we have no way to prove it without
+ *   cross-referencing timestamps against a change log.
+ *
+ *   `pricingCatalogVersion` closes that gap. It is an INTEGER copied
+ *   from `PricingCatalog.version` at the moment the Order is created
+ *   (`payment.service.ts`, inside the checkout functions). The
+ *   PricingCatalog model increments `version` on every activation, so
+ *   two Orders with the same `pricingCatalogVersion` were priced
+ *   against the exact same price book.
+ *
+ *   NULLABILITY
+ *
+ *     - `null` for legacy Orders created before this field existed.
+ *       These are historical; we do not backfill (there is no way to
+ *       know which version applied, and guessing would be worse than
+ *       admitting we do not know).
+ *
+ *     - `null` for `kind: 'job_payment'` Orders in the future. A job
+ *       payment is priced by the QUOTATION, not by the platform's
+ *       pricing catalog — the amount comes from the accepted
+ *       quotation, not from a pack or a tier. There is no catalog
+ *       version to snapshot. When Phase 11 ships, the service sets
+ *       this field to `null` for those orders and the semantic is
+ *       "not applicable", not "unknown".
+ *
+ *     - A positive integer for every `credit_purchase` and
+ *       `subscription` Order created after this slice. Those are the
+ *       two kinds whose prices come from a PricingCatalog row.
+ *
+ *   WHY NOT A REFERENCE (ObjectId) TO A `PricingCatalogHistory` ROW
+ *
+ *     A future design could snapshot the entire catalog contents on
+ *     every version bump into a `pricing_catalog_history` collection
+ *     and store the history row's `_id` on the Order. That is a
+ *     heavier design and unnecessary today:
+ *
+ *       1. The Order's own `items` array already carries the exact
+ *          prices that were charged. The version number is a
+ *          REFERENCE for support, not a source of truth.
+ *
+ *       2. If we ever need to reconstruct "what did the catalog look
+ *          like at version 3?", we can add the history collection
+ *          then — the wire contract only promises an integer
+ *          version number exists. The storage strategy for history
+ *          is deferred.
+ *
+ *   WIRE CONTRACT
+ *
+ *     `Order.pricingCatalogVersion: number | null` is added to the
+ *     `Order` interface in `@businessplus/shared-types`. It travels
+ *     through `toOrderView` in `payment.service.ts` verbatim, so the
+ *     frontend's Order History list can render a receipt line like
+ *     "Prices v3 · activated 15 Oct 2026" once it chooses to.
+ *
+ * ═════════════════════════════════════════════════════════════════════
  * `paypalOrderId` — ONE FIELD, TWO PAYPAL RESOURCES
  * ═════════════════════════════════════════════════════════════════════
  *
@@ -208,6 +287,10 @@
  *   - { kind: 1, status: 1, createdAt: -1 }
  *       Admin reporting: "how many subscription purchases succeeded
  *       this week?" Grouped by kind then status.
+ *
+ *   NO INDEX on `pricingCatalogVersion`. It is a read-and-display
+ *   field, never a query filter. Support queries find the Order by
+ *   `_id` or `userId`, then read the version as a side field.
  *
  *   With autoIndex: false in production, indexes are built by the
  *   seed / migration scripts. Do NOT add ad-hoc `.createIndexes()`
@@ -463,6 +546,25 @@ export interface OrderSchema {
   fulfillmentReferenceId: Types.ObjectId | null;
 
   /**
+   * The version of the pricing catalog against which this Order was
+   * priced. Copied from `PricingCatalog.version` at checkout time.
+   *
+   * See "PRICING SNAPSHOT" in the file header for the full rationale.
+   * In short: prices are mutable data, an Order's price is immutable
+   * history, and this integer is the reference that lets support
+   * prove which price book applied when.
+   *
+   * `null` for:
+   *   - Legacy Orders created before this field existed.
+   *   - Future `kind: 'job_payment'` Orders, which are priced by the
+   *     accepted quotation, not by the pricing catalog.
+   *
+   * A positive integer for every `credit_purchase` and `subscription`
+   * Order created after the pricing-catalog slice shipped.
+   */
+  pricingCatalogVersion: number | null;
+
+  /**
    * Timestamps of the meaningful lifecycle events. Each is null until
    * the corresponding transition occurs.
    *
@@ -557,6 +659,20 @@ const orderSchema = new Schema<OrderSchema>(
       type: Schema.Types.ObjectId,
       default: null,
     },
+    pricingCatalogVersion: {
+      type: Number,
+      default: null,
+      // Positive integer when present. The default `null` covers
+      // legacy Orders (pre-slice) and future job payments (priced by
+      // quotation, not by the catalog). See "PRICING SNAPSHOT" in
+      // the file header.
+      min: [1, 'pricingCatalogVersion must be >= 1 when set'],
+      validate: {
+        validator: (v: number | null): boolean =>
+          v === null || Number.isInteger(v),
+        message: 'pricingCatalogVersion must be an integer or null',
+      },
+    },
     paidAt: {
       type: Date,
       default: null,
@@ -618,6 +734,10 @@ orderSchema.index(
   { kind: 1, status: 1, createdAt: -1 },
   { name: 'kind_status_recent' },
 );
+
+// NO index on `pricingCatalogVersion` — it is a read-and-display
+// field, never a query filter. See the file header's "INDEXES"
+// section for the full rationale.
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Model export
