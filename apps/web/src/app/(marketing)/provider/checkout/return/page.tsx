@@ -1,40 +1,44 @@
 /**
- * @businessplus/web -- PayPal return landing page
+ * @businessplus/web -- PayPal return landing page (provider)
  *
- * Renders `/checkout/return?flow=<credit|subscription>&orderId=<id>` --
- * the page the API's `handlePaypalReturn` handler redirects the browser
- * to after the customer approves on PayPal's site.
+ * Renders `/provider/checkout/return?flow=<credit|subscription>&orderId=<id>` --
+ * the page the API's `handlePaypalReturn` handler redirects the
+ * browser to after the customer approves on PayPal's site.
  *
- * ---------------------------------------------------------------------
- * ROUTE PATH -- WHY `/checkout/return`, NOT `/payments/return`
- * ---------------------------------------------------------------------
+ * ─────────────────────────────────────────────────────────────
+ * ROUTE PATH -- WHY `/provider/checkout/return`
+ * ─────────────────────────────────────────────────────────────
  *
- *   The API's `payment.controller.ts` builds the redirect with
- *   `buildFrontendRedirectUrl(kind, flow, orderId)`:
+ *   This page lives under the PROVIDER route group so it renders
+ *   <ProviderHeader>. The two current checkout flows (credit pack
+ *   purchase, subscription purchase) are both provider-initiated --
+ *   `POST /credits/purchase` and `POST /subscriptions/checkout` are
+ *   gated by `authorize('provider')` on the API side.
  *
- *     const path = kind === 'return' ? '/checkout/return'
- *                                    : '/checkout/cancel';
- *     return `${env.WEB_BASE_URL}${path}?${params.toString()}`;
+ *   HISTORICAL CONTEXT
  *
- *   The handoff (Section 37) estimated
- *   `app/payments/return/[flow]/[orderId]/page.tsx`. That shape does
- *   NOT match the actual controller, which emits a FLAT path with
- *   `flow` and `orderId` as query params. The handoff was written
- *   before `payment.controller.ts` was authored and its file list
- *   carried an outdated assumption.
+ *     This page originally lived at `/checkout/return` under the
+ *     `(marketing)/(standard)` route group, which renders the
+ *     CUSTOMER chrome (<MarketingHeader>). That was correct when
+ *     the only buyers were customers. It is wrong now: a provider
+ *     who just paid for a credit pack would land on the return page
+ *     and see the customer chrome around it -- wrong header, wrong
+ *     footer, wrong context.
  *
- *   The page below matches the controller: flat route + `searchParams`.
- *   This is a case of Lesson #354 applied to routes -- verify against
- *   the actual code, not the handoff's memory of it.
+ *     The fix was to move this file to the provider route group.
+ *     The API's `buildFrontendRedirectUrl` (see
+ *     `payment.controller.ts`) was updated to match. When a
+ *     customer-initiated flow lands (Phase 11's `job_payment`), the
+ *     API will route THAT flow to `/checkout/*` instead -- the
+ *     customer route that still exists for exactly this reason.
  *
- *   Route group `(marketing)/(standard)` does NOT appear in the URL.
- *   The effective path is `/checkout/return` exactly as the API
- *   emits. Putting this page here gives it the standard chrome
- *   (header, footer) instead of the marketing landing chrome.
+ *   The API's `FLOW_ROUTES` map is the single source of truth for
+ *   which flow goes where. See `payment.controller.ts`'s
+ *   "RETURN / CANCEL REDIRECT TARGET" section.
  *
- * ---------------------------------------------------------------------
+ * ─────────────────────────────────────────────────────────────
  * WHAT THIS PAGE DOES -- AND DELIBERATELY DOES NOT DO
- * ---------------------------------------------------------------------
+ * ─────────────────────────────────────────────────────────────
  *
  *   DOES:
  *     - Validates the `orderId` query param
@@ -60,9 +64,9 @@
  *       already does, add a rate-limit exposure, and create a
  *       second path that could disagree with the webhook.
  *
- * ---------------------------------------------------------------------
+ * ─────────────────────────────────────────────────────────────
  * WHY THE PAGE IS A SERVER COMPONENT WITH NO POLLING
- * ---------------------------------------------------------------------
+ * ─────────────────────────────────────────────────────────────
  *
  *   The tempting design is a client island that polls
  *   `GET /payments/orders/:id` every 2 seconds until `status` leaves
@@ -81,9 +85,9 @@
  *   If polling becomes a real need (measured, not guessed), it is a
  *   small follow-up slice. Today it would be premature.
  *
- * ---------------------------------------------------------------------
+ * ─────────────────────────────────────────────────────────────
  * SESSION + OWNERSHIP
- * ---------------------------------------------------------------------
+ * ─────────────────────────────────────────────────────────────
  *
  *   The API's return handler (`handlePaypalReturn`) is PUBLIC -- it
  *   does not require auth, because the customer's cookie may not
@@ -98,9 +102,9 @@
  *   `requireSession()`. In the common case (session still valid on
  *   return), the customer lands here authenticated.
  *
- * ---------------------------------------------------------------------
+ * ─────────────────────────────────────────────────────────────
  * iconClass TYPE -- `string | undefined`
- * ---------------------------------------------------------------------
+ * ─────────────────────────────────────────────────────────────
  *
  *   `StatusView.iconClass` is typed `string | undefined`, not `string`.
  *   Reason: every CSS Module class lookup (`styles.iconSuccess`,
@@ -391,7 +395,7 @@ function readSingle(
  * frontend. A fresh fetch of the order is all the re-render needs.
  */
 function currentUrl(orderId: string): string {
-  return `/checkout/return?orderId=${encodeURIComponent(orderId)}`;
+  return `/provider/checkout/return?orderId=${encodeURIComponent(orderId)}`;
 }
 
 // -----------------------------------------------------------------------------

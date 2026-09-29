@@ -1,29 +1,32 @@
 /**
- * @businessplus/web -- PayPal cancel landing page
+ * @businessplus/web -- PayPal cancel landing page (provider)
  *
- * Renders `/checkout/cancel?flow=<credit|subscription>&orderId=<id>` --
+ * Renders `/provider/checkout/cancel?flow=<credit|subscription>&orderId=<id>` --
  * the page the API's `handlePaypalCancel` handler redirects the browser
  * to when the customer clicks "Cancel" on PayPal's approval page.
  *
- * ---------------------------------------------------------------------
- * ROUTE PATH -- WHY `/checkout/cancel`, NOT `/payments/cancel`
- * ---------------------------------------------------------------------
+ * ─────────────────────────────────────────────────────────────
+ * ROUTE PATH -- WHY `/provider/checkout/cancel`
+ * ─────────────────────────────────────────────────────────────
  *
- *   Same rationale as the return page. `payment.controller.ts`'s
- *   `buildFrontendRedirectUrl(kind, flow, orderId)` emits a flat
- *   path with `flow` and `orderId` as query params:
+ *   Same rationale as `/provider/checkout/return`. See that page's
+ *   file header ("ROUTE PATH") for the full context.
  *
- *     const path = kind === 'return' ? '/checkout/return'
- *                                    : '/checkout/cancel';
+ *   Short version: the two current checkout flows (credit pack
+ *   purchase, subscription purchase) are both provider-initiated.
+ *   The cancel page must therefore render under the PROVIDER route
+ *   group so it inherits <ProviderHeader>. The API's
+ *   `FLOW_ROUTES` map in `payment.controller.ts` is the source of
+ *   truth for which flow routes to which frontend prefix.
  *
- *   The handoff's Section 37 estimated a `/payments/cancel/[flow]/
- *   [orderId]` dynamic route. It does not match the actual controller.
- *   Verify against the code, not the handoff (Lesson #354 applied to
- *   routes).
+ *   A future customer-initiated flow (Phase 11 `job_payment`) will
+ *   route to `/checkout/cancel` instead -- the customer route that
+ *   still exists for exactly this reason.
  *
- * ---------------------------------------------------------------------
- * WHAT THIS PAGE DOES -- AND WHY THE CANCELLED ORDER IS NOT "MARKED CANCELLED" HERE
- * ---------------------------------------------------------------------
+ * ─────────────────────────────────────────────────────────────
+ * WHAT THIS PAGE DOES -- AND WHY THE CANCELLED ORDER IS NOT
+ * "MARKED CANCELLED" HERE
+ * ─────────────────────────────────────────────────────────────
  *
  *   DOES:
  *     - Validates the `orderId` query param
@@ -53,9 +56,9 @@
  *       processes normally. This page re-reads the current status
  *       and renders accordingly.
  *
- * ---------------------------------------------------------------------
+ * ─────────────────────────────────────────────────────────────
  * THE `flow` PARAM IS INFORMATIONAL, NOT AUTHORITATIVE
- * ---------------------------------------------------------------------
+ * ─────────────────────────────────────────────────────────────
  *
  *   `flow` tells us which page the customer came FROM (credit
  *   purchase or subscription). We use it ONLY to pick the right

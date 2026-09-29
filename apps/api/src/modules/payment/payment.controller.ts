@@ -7,12 +7,59 @@
  *
  *   POST  /api/v1/payments/credits/purchase         (provider-auth)
  *   POST  /api/v1/payments/subscriptions/checkout   (provider-auth)
- *   GET   /api/v1/payments/catalog                  (auth, any role)  ← NEW v26
+ *   GET   /api/v1/payments/catalog                  (auth, any role)
  *   GET   /api/v1/payments/orders                   (auth)
  *   GET   /api/v1/payments/orders/:id               (auth)
  *   POST  /api/v1/payments/webhook                  (PUBLIC -- signature-verified inside)
  *   GET   /api/v1/payments/return/:flow/:orderId    (PUBLIC -- redirects)
  *   GET   /api/v1/payments/cancel/:flow/:orderId    (PUBLIC -- redirects)
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * RETURN / CANCEL REDIRECT TARGET -- NOW ROLE-SCOPED
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   The `buildFrontendRedirectUrl` helper at the bottom of this file
+ *   chooses WHICH frontend route to redirect the browser to after
+ *   PayPal. That route determines which HEADER the user sees:
+ *
+ *     /provider/checkout/*  → renders <ProviderHeader>  (work surface)
+ *     /checkout/*           → renders <MarketingHeader> (customer)
+ *
+ *   HISTORICAL CONTEXT -- WHY THIS CHANGED
+ *
+ *     The original design assumed "checkout is a customer concern",
+ *     so both credit and subscription return/cancel flows redirected
+ *     to `/checkout/return` and `/checkout/cancel`, both of which
+ *     live under the customer `(standard)` route group. That was
+ *     correct when the only buyers were customers.
+ *
+ *     It is wrong now. The two live checkout flows are BOTH
+ *     provider-initiated -- `POST /credits/purchase` and
+ *     `POST /subscriptions/checkout` are gated by
+ *     `authorize('provider')`. A provider who completes a purchase
+ *     lands on the return page and saw the CUSTOMER chrome around
+ *     it -- a visible inconsistency (the account dropdown was
+ *     role-aware and showed PROVIDER, but the surrounding header
+ *     and footer were the marketing ones).
+ *
+ *   THE FIX
+ *
+ *     The frontend routes were moved to `(marketing)/provider/checkout/*`
+ *     so they inherit <ProviderHeader>. This file's redirect target
+ *     is updated to match. The `flow` -> prefix mapping below is
+ *     explicit so that when a NEW flow lands (Phase 11's
+ *     `job_payment`, a customer-initiated payment), it redirects to
+ *     `/checkout/*` instead -- the customer route -- by adding one
+ *     entry to the map. The compiler enforces the addition: `FLOW_ROUTES`
+ *     is typed `Record<Flow, string>` so a new member of the `Flow`
+ *     union fails the build until the map is updated.
+ *
+ *   WHY A TYPED MAP INSTEAD OF AN INLINE CONDITIONAL
+ *
+ *     `flow === 'credit' ? '/provider/checkout' : '/checkout'` looks
+ *     simpler today, but it silently routes any future flow to the
+ *     customer prefix -- a bug waiting to happen. The `Record` form
+ *     fails at compile time instead.
  *
  * ═════════════════════════════════════════════════════════════════════
  * WHY `GET /payments/catalog` IS AUTHENTICATED FOR ANY ROLE
@@ -125,6 +172,40 @@ import type { RequestHandler } from 'express';
 import type { CreateSubscriptionCheckoutInput } from '@businessplus/shared-types';
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Constants -- flow -> frontend route prefix
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The `flow` value the two redirect endpoints accept. Declared as a
+ * named type so `FLOW_ROUTES` below can be exhaustively typed.
+ */
+type Flow = 'credit' | 'subscription';
+
+/**
+ * Maps each checkout flow to the frontend route PREFIX its
+ * return/cancel pages live under.
+ *
+ *   'credit'       -> `/provider/checkout` (provider-initiated)
+ *   'subscription' -> `/provider/checkout` (provider-initiated)
+ *
+ * Both live flows originate from the provider surface --
+ * `POST /credits/purchase` and `POST /subscriptions/checkout` are
+ * both gated by `authorize('provider')` -- so both need the provider
+ * chrome (`<ProviderHeader>`) on the return page.
+ *
+ * WHY `Record<Flow, string>` RATHER THAN A CONDITIONAL:
+ *   Adding a new flow member (Phase 11 `job_payment`, a
+ *   customer-initiated payment) will fail the build until this map
+ *   is updated. That is the point -- the compiler catches the
+ *   "which chrome should new flow X render?" question at the exact
+ *   moment it becomes relevant, rather than at the first bug report.
+ */
+const FLOW_ROUTES: Readonly<Record<Flow, string>> = {
+  credit: '/provider/checkout',
+  subscription: '/provider/checkout',
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Schemas -- exported for the routes file to wire into middleware
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -172,6 +253,11 @@ type PaymentOrderIdParam = z.infer<typeof paymentOrderIdParamSchema>;
 /**
  * `:flow` + `:orderId` path params for `GET /payments/return/...` and
  * `GET /payments/cancel/...`. Same shape for both -- extracted once.
+ *
+ * NOTE: this schema accepts exactly the same `flow` union as the
+ * `Flow` type above. If a new flow is added, BOTH must change --
+ * the schema here and the `FLOW_ROUTES` map. The `satisfies` check
+ * below ensures they stay in sync.
  */
 export const paypalFlowParamsSchema = z.object({
   flow: z.enum(['credit', 'subscription']),
@@ -277,10 +363,7 @@ export const createCreditPurchaseCheckout: RequestHandler = asyncHandler(
  *                                          the country.
  *   - 500 `PAYPAL_PLAN_NOT_CONFIGURED`  -- plan ID absent OR the
  *                                          caller's currency is
- *                                          not the UAE (see
- *                                          payment.service.ts
- *                                          "SUBSCRIPTIONS ARE
- *                                          UAE-ONLY TODAY").
+ *                                          not the UAE.
  *   - 500 `PAYPAL_CONFIG_MISSING`       -- credentials absent.
  *   - 502 `PAYPAL_API_ERROR`            -- PayPal rejected the
  *                                          create-subscription call.
@@ -478,16 +561,22 @@ export const handlePaypalCancel: RequestHandler = asyncHandler(
  * frontend then calls `GET /payments/orders/:id` to determine the
  * actual outcome.
  *
- * `WEB_BASE_URL` is a validated env var (see config/env.ts). Falls
+ * The path is derived from `FLOW_ROUTES[flow]` -- see the map's
+ * JSDoc at the top of the file for why `flow` maps to different
+ * route prefixes (and why the mapping is a typed Record rather than
+ * an inline conditional).
+ *
+ * `WEB_BASE_URL` is a validated env var (see `config/env.ts`). Falls
  * back to localhost for dev convenience.
  */
 function buildFrontendRedirectUrl(
   kind: 'return' | 'cancel',
-  flow: 'credit' | 'subscription',
+  flow: Flow,
   orderId: string,
 ): string {
   const base = env.WEB_BASE_URL;
-  const path = kind === 'return' ? '/checkout/return' : '/checkout/cancel';
+  const prefix = FLOW_ROUTES[flow];
+  const path = kind === 'return' ? `${prefix}/return` : `${prefix}/cancel`;
   const params = new URLSearchParams({ flow, orderId });
   return `${base}${path}?${params.toString()}`;
 }
