@@ -2,9 +2,10 @@
  * @businessplus/api -- admin country controller (HTTP layer)
  *
  * Thin HTTP adapter over `admin-country.service.ts` for the ADMIN
- * country management surface. Four endpoints:
+ * country management surface. Five endpoints:
  *
  *   GET    /api/v1/admin/countries         -- paginated list
+ *   GET    /api/v1/admin/countries/codes   -- codes-only list (picker)
  *   GET    /api/v1/admin/countries/:id     -- detail
  *   POST   /api/v1/admin/countries         -- create
  *   PATCH  /api/v1/admin/countries/:id     -- update
@@ -15,109 +16,73 @@
  * gate.
  *
  * ---------------------------------------------------------------------
+ * ROUTE ORDERING -- /codes MUST BE REGISTERED BEFORE /:id
+ * ---------------------------------------------------------------------
+ *
+ *   `/codes` and `/:id` are both single-segment paths under
+ *   `/admin/countries`. Express matches them in REGISTRATION order,
+ *   not by specificity -- a request for `/codes` will route to the
+ *   `:id` handler with `id === 'codes'` unless `/codes` is declared
+ *   FIRST.
+ *
+ *   The `:id` handler's param validator (`adminCountryIdParamSchema`)
+ *   would then reject `'codes'` with a 400 (not a 24-character
+ *   ObjectId), producing a confusing error for what should be a
+ *   valid route.
+ *
+ *   The route-ordering fix lives in `admin-country.routes.ts` -- this
+ *   controller file just provides the handlers. See that file's
+ *   "ROUTE ORDERING" note for the registration order.
+ *
+ * ---------------------------------------------------------------------
  * NO DELETE ENDPOINT
  * ---------------------------------------------------------------------
  *
  *   Unlike the user and provider slices, this router has NO delete
  *   route. Deactivating (`PATCH { isActive: false }`) is the
  *   terminal operation. See the shared-types file header "NO DELETE
- *   ENDPOINT" for the reasoning -- a hard delete orphans the
- *   country's cities, and `isActive: false` already serves the
- *   market-retirement use case.
+ *   ENDPOINT" for the reasoning.
  *
  * ---------------------------------------------------------------------
  * WHY THIS FILE IS SEPARATE FROM `geo.controller.ts`
  * ---------------------------------------------------------------------
  *
- *   `modules/geo/` owns the PUBLIC geo read surface
- *   (`GET /geo/countries`, `GET /geo/cities?countryCode=`). Every
- *   handler in `geo.controller.ts` is unauthenticated -- the
- *   geo-selector is a public picker and the data must be
- *   crawlable.
- *
- *   This file is the opposite: every handler assumes an admin has
- *   already passed `authorize('admin')`. Different trust boundary,
- *   same folder as the other admin surfaces (`admin-page.*`,
- *   `admin-user.*`, `admin-provider.*`, `matching.admin.*`).
- *
- *   The split mirrors `admin-page.*` vs `page.*` and `admin-user.*`
- *   vs `auth.*`. Same principle: the security boundary is
- *   greppable -- one folder contains only public handlers, the
- *   other only admin handlers.
- *
- * ---------------------------------------------------------------------
- * WHY THIS FILE HAS NO UNIQUE-VALUE ARRAYS
- * ---------------------------------------------------------------------
- *
- *   `admin-user.controller.ts` imports `USER_ROLES` and
- *   `USER_STATUSES` from its service. `admin-provider.controller.ts`
- *   re-declares `PROVIDER_VERIFICATION_STATUSES` and
- *   `PROVIDER_STATUSES` locally with `satisfies` guards because its
- *   service does not export them.
- *
- *   This file needs ONE enum-like array: the currency codes. That
- *   array lives in the Country model as a `satisfies`-guarded const
- *   -- it is not exported (module-private). Re-declaring it here
- *   with a `satisfies readonly CurrencyCode[]` guard mirrors the
- *   provider controller's approach. Drift between the wire union
- *   (`CurrencyCode`) and this array is a compile error.
- *
- *   TRACKED DEBT: exporting the currency array from the model (or
- *   from a shared API constants module) would give the controller
- *   a single import instead of a re-declaration. The refactor is a
- *   one-line export change in `Country.model.ts` plus swapping the
- *   two blocks below for imports. Not done in this slice to keep
- *   the change count bounded.
+ *   `modules/geo/` owns the PUBLIC geo read surface. This file is
+ *   the OPPOSITE -- every handler assumes an admin has already
+ *   passed `authorize('admin')`. Different trust boundary, same
+ *   folder as the other admin surfaces. Same split as
+ *   `admin-page.*` vs `page.*`.
  *
  * ---------------------------------------------------------------------
  * WHY THE LIST ENDPOINT PARSES QUERY PARAMS INLINE (NOT VIA ZOD)
  * ---------------------------------------------------------------------
  *
- *   Same pattern as `admin-page.controller.ts`,
- *   `admin-user.controller.ts`, and `admin-provider.controller.ts`.
- *   The codebase has `validateBody` and `validateParams`
- *   middleware but no `validateQuery`. Query parsing is done in
- *   the handler with explicit `typeof x === 'string'` guards.
+ *   The codebase has `validateBody` and `validateParams` middleware
+ *   but no `validateQuery`. Query parsing is done in the handler
+ *   with explicit `typeof x === 'string'` guards.
  *
  *   The tolerant-query policy applies: an unrecognized
- *   `?isActive=` value is silently ignored (treated as "no
- *   filter"), not a 400. Query params are user-editable URLs; a
- *   stray bookmarked character should not break the page. Request
- *   BODIES are the opposite -- a malformed create/update body is a
- *   client bug and is strictly validated.
+ *   `?isActive=` value is silently ignored (treated as "no filter"),
+ *   not a 400.
  *
  * ---------------------------------------------------------------------
  * THE isActive FILTER QUERY PARAM IS A STRING, NOT A BOOLEAN
  * ---------------------------------------------------------------------
  *
  *   The list endpoint accepts `?isActive=true` or `?isActive=false`
- *   as LITERAL STRINGS. The parser converts them to a boolean.
- *   Any other value (including `'TRUE'`, `'1'`, `'yes'`) is
- *   treated as "no filter" -- same tolerant policy as the
- *   `?status=` and `?role=` filters on the sibling controllers.
- *
- *   Why not accept `?isActive=1`? Because the admin console's tab
- *   strip produces the URL, and its tabs render `'true'` and
- *   `'false'` as the query values (see the Web list page). Matching
- *   that spelling exactly keeps the contract tight -- a URL that
- *   was produced by the UI always round-trips; a hand-typed URL
- *   with a different spelling simply falls back to "All".
+ *   as LITERAL STRINGS. Any other value (including `'TRUE'`, `'1'`,
+ *   `'yes'`) is treated as "no filter". The admin console's tab
+ *   strip produces exactly `'true'` / `'false'`; matching that
+ *   spelling exactly keeps the contract tight.
  *
  * ---------------------------------------------------------------------
  * RESPONSE ENVELOPE
  * ---------------------------------------------------------------------
  *
- *   All success responses use `sendSuccess(res, data, message)` --
- *   the confirmed codebase pattern. Error responses are shaped by
- *   `errorHandler`; the `code` field surfaces from every
- *   `AdminCountryError` throw site in `admin-country.service.ts`.
- *
- *   The `AdminCountryError` class carries a `code` string union
- *   (COUNTRY_NOT_FOUND | COUNTRY_CODE_IMMUTABLE |
- *   COUNTRY_CODE_CONFLICT | COUNTRY_SLUG_CONFLICT). The
- *   errorHandler maps these to HTTP status codes the same way it
- *   maps the sibling slices' codes. This controller does NOT
- *   translate them -- it lets them propagate.
+ *   All success responses use `sendSuccess(res, data, message)`.
+ *   Error responses are shaped by `errorHandler`; the `code` field
+ *   surfaces from every `AdminCountryError` throw site in
+ *   `admin-country.service.ts`.
  */
 
 import { z } from 'zod';
@@ -137,8 +102,7 @@ import type { CurrencyCode } from '@businessplus/shared-types';
 
 /**
  * MongoDB ObjectId format -- 24 hex characters, anchored at both
- * ends. Same regex as `admin-user.controller.ts`,
- * `admin-page.controller.ts`, and `admin-provider.controller.ts`.
+ * ends. Same regex as the sibling admin controllers.
  */
 const objectIdString = z
   .string()
@@ -159,9 +123,7 @@ const LIST_DEFAULT_PAGE_SIZE = 20;
 
 /**
  * ISO 3166-1 alpha-2 country code, uppercase. Exactly two
- * uppercase letters. The Country model stores codes uppercase
- * (schema `uppercase: true`); this schema rejects any other shape
- * before the service sees it.
+ * uppercase letters.
  */
 const countryCodeString = z
   .string()
@@ -184,11 +146,8 @@ const slugString = z
   );
 
 /**
- * Canonical currency values, mirroring the wire union. See "WHY
- * THIS FILE HAS NO UNIQUE-VALUE ARRAYS" in the file header for why
- * this is not imported from the model.
- *
- * The order is the model's order: primary launch markets first.
+ * Canonical currency values, mirroring the wire union. The order is
+ * the model's order: primary launch markets first.
  */
 const CURRENCY_CODES = [
   'AED',
@@ -201,9 +160,7 @@ const CURRENCY_CODES = [
 // ---------------------------------------------------------------------
 
 /**
- * `:id` path param for every `/admin/countries/:id` route. Same
- * shape as the sibling slices' param schemas -- field name is `id`
- * because the routes declare `:id`.
+ * `:id` path param for every `/admin/countries/:id` route.
  */
 export const adminCountryIdParamSchema = z.object({
   id: objectIdString,
@@ -217,23 +174,10 @@ export type AdminCountryIdParam = z.infer<
  * `POST /admin/countries` body. Mirrors the wire contract's
  * `CreateCountryInput`.
  *
- * All four fields are REQUIRED at create time:
- *
- *   - `code` -- the immutable lookup key, format-validated here
- *   - `name` -- the display name, 1-120 chars
- *   - `currency` -- one of the `CurrencyCode` union values
- *   - `slug` -- the URL-safe identifier, format-validated here
- *
- * `isActive` is deliberately absent. New countries are created
- * active (matching the model's default); a two-step
- * create-then-PATCH is the explicit way to reach a non-default
- * state. See the shared-types file header for the reasoning.
- *
- * The `code` regex requires UPPERCASE. The model stores codes
- * uppercase via schema `uppercase: true`, so a lowercase 'ae' would
- * be normalized by Mongoose anyway -- but rejecting it at the
- * boundary makes the contract explicit and prevents a client from
- * believing it stored lowercase.
+ * All four fields are REQUIRED at create time. `isActive` is
+ * deliberately absent -- new countries are created active; a
+ * two-step create-then-PATCH is the explicit way to reach a
+ * non-default state.
  */
 export const createCountryBodySchema = z.object({
   code: countryCodeString,
@@ -254,22 +198,13 @@ export type CreateCountryBody = z.infer<typeof createCountryBodySchema>;
  * `PATCH /admin/countries/:id` body. Mirrors the wire contract's
  * `UpdateCountryInput`.
  *
- * Every field is optional -- a PATCH may touch any subset. An empty
- * body `{}` is legal and produces a no-op (see the service's
- * short-circuit).
+ * Every field is optional -- an empty body `{}` is a legal no-op.
  *
- * The `code` field is present as OPTIONAL for a specific reason --
- * see "THE `code` FIELD IS IMMUTABLE AFTER CREATE" in the
- * shared-types file header. The service accepts it only when it
- * equals the current value; a DIFFERING code produces
- * `COUNTRY_CODE_IMMUTABLE`.
- *
- * Why not just OMIT `code` from the update schema? Because the
- * service needs to distinguish "client did not send a code" from
- * "client sent a DIFFERING code" in order to produce a specific
- * error. If Zod silently stripped it, an operator who mistakenly
- * renamed AE to AE2 would see a 200 with no visible change -- worse
- * than a loud 400.
+ * The `code` field is present as OPTIONAL so the service can
+ * distinguish "client did not send a code" from "client sent a
+ * DIFFERING code" and produce a specific `COUNTRY_CODE_IMMUTABLE`
+ * error in the latter case. If Zod stripped it, an operator who
+ * mistakenly tried to rename AE would see a silent 200.
  */
 export const updateCountryBodySchema = z.object({
   code: countryCodeString.optional(),
@@ -325,8 +260,8 @@ function readUpdateBody(req: { body: unknown }): UpdateCountryBody {
 /**
  * `GET /api/v1/admin/countries`
  *
- * Paginated list of ALL countries, newest-created first. Query
- * params:
+ * Paginated list of ALL countries, sorted by `isActive` (active
+ * first) then by `name` ascending. Query params:
  *
  *   ?page=N          1-indexed page number (default 1)
  *   ?pageSize=N      items per page, clamped to [1, 100] (default 20)
@@ -335,19 +270,10 @@ function readUpdateBody(req: { body: unknown }): UpdateCountryBody {
  *                   (default: no filter -- every country)
  *
  * Returns `{ countries, total, page, pageSize }` inside the
- * standard envelope. The `page` and `pageSize` echo back the
- * EFFECTIVE values (after clamping), so the admin console can
- * render its pagination footer without duplicating the clamping
- * logic.
- *
- * Query parsing is inline -- see "WHY THE LIST ENDPOINT PARSES
- * QUERY PARAMS INLINE" in the file header.
+ * standard envelope.
  */
 export const listAdminCountries: RequestHandler = asyncHandler(
   async (req, res) => {
-    // Same discipline as the sibling list handlers: `requireAuth` is
-    // called for symmetry even though the list does not use the
-    // userId. The admin gate runs at the routes layer regardless.
     requireAuth(req);
 
     // -- Parse and clamp pagination --
@@ -374,14 +300,11 @@ export const listAdminCountries: RequestHandler = asyncHandler(
       isActive = false;
     }
 
-    // -- Build the filter conditionally so we never pass
-    //    `{ isActive: undefined }` into the repository --
     const filter: { isActive?: boolean } = {};
     if (isActive !== undefined) {
       filter.isActive = isActive;
     }
 
-    // -- Delegate to the service --
     const result = await adminCountryService.listCountries(
       filter,
       page,
@@ -402,6 +325,52 @@ export const listAdminCountries: RequestHandler = asyncHandler(
 );
 
 // ---------------------------------------------------------------------
+// Handlers -- codes-only list (used by the admin enable-picker)
+// ---------------------------------------------------------------------
+
+/**
+ * `GET /api/v1/admin/countries/codes`
+ *
+ * Returns every country `code` currently in the collection, unsorted.
+ * Used by the admin enable-picker to filter the canonical ISO list
+ * down to "countries not yet enabled".
+ *
+ * No query params, no pagination, no filters. The response is small
+ * (~110 codes today, bounded by ~250 ever) and always returns the
+ * full set -- the picker needs ALL of them to run its
+ * filter-the-world-list operation.
+ *
+ * Response shape: `{ codes: ["AE", "US", ...] }` inside the standard
+ * envelope. Wrapped in an object rather than returned as a bare
+ * array for two reasons:
+ *
+ *   1. Envelope consistency -- every other admin endpoint returns
+ *      an object as the `data` payload. A bare array would be the
+ *      one exception, and exceptions force every consumer to
+ *      remember the shape is different here.
+ *
+ *   2. Forward compatibility -- if a future version wants to add a
+ *      `total` field or a `count` field alongside the codes, the
+ *      object wrapper accommodates the addition without a breaking
+ *      change to the response shape.
+ *
+ * ROUTE ORDERING NOTE: this handler's route MUST be registered
+ * BEFORE the `/:id` detail route in `admin-country.routes.ts`.
+ * Express matches single-segment paths in registration order, not
+ * by specificity. A request for `/codes` would otherwise be routed
+ * to `getAdminCountry` with `id === 'codes'`, and the param
+ * validator would reject it with a 400. See the file header
+ * "ROUTE ORDERING".
+ */
+export const listAdminCountryCodes: RequestHandler = asyncHandler(
+  async (req, res) => {
+    requireAuth(req);
+    const codes = await adminCountryService.listCountryCodes();
+    sendSuccess(res, { codes }, 'Country codes fetched');
+  },
+);
+
+// ---------------------------------------------------------------------
 // Handlers -- detail
 // ---------------------------------------------------------------------
 
@@ -410,10 +379,9 @@ export const listAdminCountries: RequestHandler = asyncHandler(
  *
  * Detail read for any country. The service throws
  * `AdminCountryError` with code `COUNTRY_NOT_FOUND` when no country
- * exists with the given id (including malformed ObjectId -- the
- * repository returns null for both, and the service maps null to
- * 404, not 400). The error propagates to `errorHandler`, which
- * inspects `.code` to select the HTTP status.
+ * exists with the given id (including malformed ObjectId). The error
+ * propagates to `errorHandler`, which inspects `.code` to select the
+ * HTTP status.
  */
 export const getAdminCountry: RequestHandler = asyncHandler(
   async (req, res) => {
@@ -464,13 +432,6 @@ export const createAdminCountry: RequestHandler = asyncHandler(
  *   - 404 `COUNTRY_NOT_FOUND`      -- no country with that id
  *   - 400 `COUNTRY_CODE_IMMUTABLE` -- body carries a differing code
  *   - 409 `COUNTRY_SLUG_CONFLICT`  -- new slug owned by another row
- *
- * The PATCH shape (not POST) matches the codebase convention for a
- * partial update of named fields. See `admin-user.controller.ts`
- * "WHY THE CHANGE-ROLE ROUTE IS PATCH, NOT POST" for the parallel
- * argument -- though here the PATCH operates on the entity itself
- * rather than a named sub-field, because every writable field is
- * part of the resource's core shape.
  */
 export const updateAdminCountry: RequestHandler = asyncHandler(
   async (req, res) => {
