@@ -9,7 +9,7 @@
  * WHAT LIVES HERE
  * ---------------------------------------------------------------------
  *
- *   Three read functions:
+ *   Four read functions:
  *
  *     listCountries(filter, page, pageSize)
  *       -- delegates to the repository, maps each row to the
@@ -23,6 +23,11 @@
  *     getCountryById(id)
  *       -- single-country read, mapped to AdminCountryView. Throws
  *          COUNTRY_NOT_FOUND if the repository returns null.
+ *
+ *     listCountryCodes()
+ *       -- codes-only read used by the admin enable-picker. Returns
+ *          every `code` currently in the collection. See the file
+ *          bottom for the full JSDoc.
  *
  *   Two write functions:
  *
@@ -103,8 +108,8 @@
  *     COUNTRY_CODE_CONFLICT    -> 409
  *     COUNTRY_SLUG_CONFLICT    -> 409
  *
- *   If `errorHandler` needs extending, that happens in C-6 (routes)
- *   where the middleware chain is visible, not here.
+ *   If `errorHandler` needs extending, that happens in the routes
+ *   file where the middleware chain is visible, not here.
  *
  * ---------------------------------------------------------------------
  * WIRE SHAPE MAPPING
@@ -143,8 +148,7 @@
  *     Web app's `next: { revalidate }` cache. Both are future
  *     slices -- the cache-tag (`'geo'`) is already declared in
  *     `apps/web/src/lib/geo.ts` awaiting a `revalidateTag('geo')`
- *     call from a Server Action. That call goes in the Web
- *     Server Action (C-9), not here.
+ *     call from a Server Action.
  *
  *   - NO cascade to City documents on `isActive` change. See the
  *     shared-types header "COUNTRY vs CITY -- SOFT CASCADE ON
@@ -163,6 +167,7 @@ import {
   findCountryByCode,
   findCountryBySlug,
   listAdminCountries,
+  listAllCountryCodes,
   type AdminCountryFilter,
   type AdminCountryRow,
 } from './admin-country.repository';
@@ -508,4 +513,34 @@ export async function updateCountry(
   }
 
   return toAdminCountryView(updated);
+}
+
+// -----------------------------------------------------------------------
+// Codes-only read (used by the admin enable-picker)
+// -----------------------------------------------------------------------
+
+/**
+ * Return every country `code` currently in the collection.
+ *
+ * Used by the admin enable-picker to filter the canonical ISO list
+ * down to "countries not yet enabled". See the repository's
+ * `listAllCountryCodes` for the full reasoning behind the codes-only
+ * read (covering-index behavior, no pagination, no hydration).
+ *
+ * The service layer exists here purely for symmetry with every other
+ * read on this surface: the repository is an implementation detail,
+ * the service is the module the controller imports. A future
+ * transformation (deduplication, sorting, filtering by a
+ * permissions rule) would have an obvious home.
+ *
+ * Returns the codes in the order the repository provides them --
+ * currently unsorted. The admin enable-picker sorts them client-side
+ * by name, because the picker has the country names available from
+ * the static `ISO_COUNTRIES` reference and can present them in the
+ * order the operator expects (alphabetical by name). Sorting here
+ * would require the service to know about the ISO reference, which
+ * is out of its remit.
+ */
+export async function listCountryCodes(): Promise<readonly string[]> {
+  return listAllCountryCodes();
 }
