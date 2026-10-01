@@ -214,7 +214,7 @@ export async function listAdminCountries(
 
   const [items, total] = await Promise.all([
     Country.find(query)
-      .sort({ createdAt: -1 })
+      .sort({ isActive: -1, name: 1 })
       .skip(skip)
       .limit(safeSize)
       .lean<AdminCountryRow[]>()
