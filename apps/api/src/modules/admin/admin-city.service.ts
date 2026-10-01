@@ -1,0 +1,559 @@
+/**
+ * @businessplus/api -- admin-city.service
+ *
+ * Business logic for the /admin/cities slice. Sits between the
+ * controller (HTTP parsing) and the repository (data access). Owns
+ * the guards, the state transitions, and the wire-shape mapping.
+ *
+ * ---------------------------------------------------------------------
+ * WHAT LIVES HERE
+ * ---------------------------------------------------------------------
+ *
+ *   Read functions:
+ *
+ *     listCities(filter, page, pageSize)
+ *     countCities(filter)
+ *     getCityById(id)
+ *
+ *   Write functions:
+ *
+ *     createCity(input)
+ *     updateCity(id, input)
+ *
+ *   NO DELETE. See the shared-types file header "NO DELETE ENDPOINT"
+ *   for why. Deactivating via `updateCity(id, { isActive: false })`
+ *   is the terminal operation.
+ *
+ * ---------------------------------------------------------------------
+ * THE FIVE GUARDS (in order of evaluation)
+ * ---------------------------------------------------------------------
+ *
+ *   CREATE path:
+ *
+ *     1. PARENT_COUNTRY_NOT_FOUND    (404)
+ *     2. PARENT_COUNTRY_NOT_ACTIVE   (400)
+ *     3. CITY_SLUG_CONFLICT          (409)
+ *
+ *   UPDATE path:
+ *
+ *     1. CITY_NOT_FOUND              (404)
+ *     2. CITY_COUNTRY_IMMUTABLE      (400)
+ *     3. CITY_SLUG_CONFLICT          (409)
+ *
+ *   Order matters. On CREATE, the parent lookup fires first because
+ *   every other guard depends on the parent existing and being
+ *   active -- a slug probe against a non-existent parent is a query
+ *   that cannot be meaningfully evaluated. On UPDATE, the existence
+ *   check fires first, then immutability, then slug.
+ *
+ * ---------------------------------------------------------------------
+ * WHY countryId IS IMMUTABLE (mirrors COUNTRY_CODE_IMMUTABLE)
+ * ---------------------------------------------------------------------
+ *
+ *   Re-parenting a city would orphan every provider profile whose
+ *   `cityId` points at the city (the provider's service area is
+ *   scoped by city, not by country), and it would silently change
+ *   every historical price snapshot that resolved through the old
+ *   country's currency. That is a migration, not a form edit.
+ *
+ *   The guard fires on a DIFFERING `countryId` only. A matching
+ *   value is a no-op, so a client that always sends a full payload
+ *   is not punished for it. This is the same "no-op rename-to-self"
+ *   pattern used by `COUNTRY_CODE_IMMUTABLE` and
+ *   `COUNTRY_CURRENCY_IMMUTABLE` -- see the country service header.
+ *
+ * ---------------------------------------------------------------------
+ * WHY CREATE REQUIRES AN ACTIVE PARENT
+ * ---------------------------------------------------------------------
+ *
+ *   Creating a city under an inactive country produces an orphan:
+ *   the country is invisible to the public picker (see
+ *   `fetchAllCitiesGrouped`), so its cities are invisible regardless
+ *   of the city's own `isActive` flag. The guard here makes the
+ *   create path reject that state at the API boundary. The admin
+ *   Web form filters the country picker to `?isActive=true` so the
+ *   failure is unreachable in the happy path -- the server guard
+ *   exists for the API-direct caller.
+ *
+ *   The UPDATE path does NOT re-validate the parent's isActive flag,
+ *   because `countryId` is immutable and cannot change. If the
+ *   parent country is deactivated AFTER the city was created, the
+ *   operator can still edit the city's name / radius / timezone --
+ *   the read-layer cascade is what hides the market, not a write
+ *   guard.
+ *
+ * ---------------------------------------------------------------------
+ * SLUG UNIQUENESS IS PER COUNTRY, NOT GLOBAL
+ * ---------------------------------------------------------------------
+ *
+ *   The City model's unique index is `{ countryId, slug }`. Two
+ *   cities in DIFFERENT countries may legitimately share a slug
+ *   ("springfield" in the US and in some future country that also
+ *   has one). The conflict probe is therefore scoped by countryId.
+ *
+ *   On UPDATE, the probe only runs when the slug is actually
+ *   changing, and only rejects a match against a DIFFERENT row.
+ *   Same pattern as `COUNTRY_SLUG_CONFLICT`.
+ *
+ * ---------------------------------------------------------------------
+ * THE ERROR CLASS
+ * ---------------------------------------------------------------------
+ *
+ *   `AdminCityError extends Error` carrying a machine-readable
+ *   `code` union. The controller inspects `code` (not the message)
+ *   to choose the HTTP status. Mirrors `AdminCountryError` exactly.
+ *
+ *   Codes this slice introduces and their intended HTTP mapping:
+ *
+ *     CITY_NOT_FOUND                 -> 404
+ *     CITY_COUNTRY_IMMUTABLE         -> 400
+ *     CITY_SLUG_CONFLICT             -> 409
+ *     PARENT_COUNTRY_NOT_FOUND       -> 404
+ *     PARENT_COUNTRY_NOT_ACTIVE      -> 400
+ *
+ *   ---------------------------------------------------------------------
+ *   WHY "PARENT_COUNTRY_*" AND NOT "COUNTRY_*"
+ *   ---------------------------------------------------------------------
+ *
+ *     `AdminCountryError` already owns the `COUNTRY_NOT_FOUND` name.
+ *     If this service emitted a code with the same spelling, the
+ *     errorHandler would have to disambiguate by error class rather
+ *     than by code -- a fragile coupling. Prefixing with PARENT_
+ *     makes the code self-documenting ("the parent country of the
+ *     city being created") and keeps the two services' code unions
+ *     disjoint.
+ *
+ * ---------------------------------------------------------------------
+ * WIRE SHAPE MAPPING
+ * ---------------------------------------------------------------------
+ *
+ *   The repository returns lean rows with `_id` (ObjectId),
+ *   `countryId` (ObjectId), `createdAt` / `updatedAt` (Date), and
+ *   the GeoJSON `center: { type, coordinates }` subdoc. The mapper
+ *   converts:
+ *
+ *     ObjectId          -> string   (via `.toString()`)
+ *     Date              -> ISO str  (via `.toISOString()`)
+ *     { type, coords }  -> bare tuple `[lng, lat]`
+ *
+ *   The GeoJSON-to-tuple conversion is the one non-obvious step:
+ *   the public `City` type in shared-types declares `center` as a
+ *   bare `GeoPoint` tuple (`readonly [number, number]`), NOT as a
+ *   GeoJSON object. The admin view is `City & { ... }`, so it
+ *   inherits the tuple shape and the mapper unwraps the subdoc.
+ *
+ *   Never the other way. Handlers downstream of this file never see
+ *   a Mongoose type or a GeoJSON subdoc.
+ *
+ * ---------------------------------------------------------------------
+ * WHY CREATE AND UPDATE RE-FETCH AFTER WRITING
+ * ---------------------------------------------------------------------
+ *
+ *   `City.create(...)` returns a hydrated doc WITHOUT the parent
+ *   denormalization. `City.findByIdAndUpdate(...).lean()` returns a
+ *   raw lean doc without it either. Both paths therefore issue one
+ *   follow-up `findAdminCityById(_id)` call to retrieve the
+ *   enriched `AdminCityRow`, whose `countryName` / `countryCode`
+ *   come from a joined Country read.
+ *
+ *   The alternative -- inline-construct the `AdminCityRow` in the
+ *   service from the raw doc plus parent fields we happen to have
+ *   in hand -- saves one query on a rare write path but couples the
+ *   service to the repository's internal denormalization logic.
+ *   Re-fetching keeps the boundary clean. The write path is not hot
+ *   (an admin creates a city once), so the extra read is free in
+ *   practice.
+ *
+ * ---------------------------------------------------------------------
+ * WHAT THIS FILE DOES NOT DO
+ * ---------------------------------------------------------------------
+ *
+ *   - NO Zod schema validation. The routes layer enforces shape,
+ *     format, and length contracts BEFORE the controller invokes
+ *     this service. A malformed body never reaches this file.
+ *
+ *   - NO URL parsing. The controller reads `req.params.id` and
+ *     passes the string to this file.
+ *
+ *   - NO notification or cache invalidation. The Web Server Actions
+ *     handle `revalidateTag('geo', 'default')`.
+ *
+ *   - NO cascade to provider profiles on `isActive` change. The
+ *     cascade is a read-layer concern.
+ *
+ *   - NO transaction / locking around the create path. See
+ *     "ACCEPTED TOCTOU RACE" at the bottom of `createCity`.
+ */
+
+import type {
+  AdminCityView,
+  CreateCityInput,
+  UpdateCityInput,
+} from '@businessplus/shared-types';
+
+import { City } from '../../shared/models/City.model';
+
+import {
+  countAdminCities,
+  findAdminCityById,
+  findCityByCountryAndSlug,
+  findCountryParentById,
+  listAdminCities,
+  type AdminCityFilter,
+  type AdminCityRow,
+} from './admin-city.repository';
+
+// -----------------------------------------------------------------------
+// Error class and codes
+// -----------------------------------------------------------------------
+
+/**
+ * The complete set of error codes this service can emit. Mapped to
+ * HTTP status codes by the controller's `errorHandler`. See "THE
+ * ERROR CLASS" in the file header.
+ */
+export type AdminCityErrorCode =
+  | 'CITY_NOT_FOUND'
+  | 'CITY_COUNTRY_IMMUTABLE'
+  | 'CITY_SLUG_CONFLICT'
+  | 'PARENT_COUNTRY_NOT_FOUND'
+  | 'PARENT_COUNTRY_NOT_ACTIVE';
+
+/**
+ * Service-layer error. Carries a machine-readable `code` alongside
+ * a human-readable `message`. The controller inspects `code` (not
+ * the message) to choose the HTTP status.
+ */
+export class AdminCityError extends Error {
+  public readonly code: AdminCityErrorCode;
+
+  constructor(code: AdminCityErrorCode, message: string) {
+    super(message);
+    this.name = 'AdminCityError';
+    this.code = code;
+  }
+}
+
+// -----------------------------------------------------------------------
+// Wire-shape mapper
+// -----------------------------------------------------------------------
+
+/**
+ * Map a repository row to the AdminCityView wire shape.
+ *
+ * Three conversions:
+ *   - `_id.toString()`          -> `id`
+ *   - `countryId.toString()`    -> `countryId`
+ *   - `createdAt.toISOString()` -> `createdAt`
+ *   - `updatedAt.toISOString()` -> `updatedAt`
+ *
+ * Plus the GeoJSON-to-tuple unwrap on `center`. See "WIRE SHAPE
+ * MAPPING" in the file header.
+ */
+function toAdminCityView(row: AdminCityRow): AdminCityView {
+  return {
+    id: row._id.toString(),
+    countryId: row.countryId.toString(),
+    countryName: row.countryName,
+    countryCode: row.countryCode,
+    name: row.name,
+    slug: row.slug,
+    center: row.center.coordinates,
+    serviceRadiusKm: row.serviceRadiusKm,
+    timezone: row.timezone,
+    isActive: row.isActive,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+// -----------------------------------------------------------------------
+// Read operations
+// -----------------------------------------------------------------------
+
+/**
+ * Paginated list read. Returns the wire-shape items and the total
+ * count in one call.
+ */
+export async function listCities(
+  filter: AdminCityFilter,
+  page: number,
+  pageSize: number,
+): Promise<{ items: readonly AdminCityView[]; total: number }> {
+  const result = await listAdminCities(filter, page, pageSize);
+  const items = result.items.map(toAdminCityView);
+  return { items, total: result.total };
+}
+
+/**
+ * Standalone count. Exposed for future admin-console summaries (e.g.
+ * a "4 active markets" badge on the dashboard).
+ */
+export async function countCities(
+  filter: AdminCityFilter,
+): Promise<number> {
+  return countAdminCities(filter);
+}
+
+/**
+ * Single-city read. Throws CITY_NOT_FOUND (not returns null) so the
+ * controller's error path is uniform across read and write
+ * operations -- the "found" check is a business rule, not an HTTP
+ * concern. Same pattern as `getCountryById`.
+ */
+export async function getCityById(id: string): Promise<AdminCityView> {
+  const row = await findAdminCityById(id);
+  if (row === null) {
+    throw new AdminCityError(
+      'CITY_NOT_FOUND',
+      `No city found with id '${id}'.`,
+    );
+  }
+  return toAdminCityView(row);
+}
+
+// -----------------------------------------------------------------------
+// Write operations
+// -----------------------------------------------------------------------
+
+/**
+ * Create a new city.
+ *
+ * GUARDS (in order):
+ *   1. PARENT_COUNTRY_NOT_FOUND   -- the parent id does not resolve
+ *   2. PARENT_COUNTRY_NOT_ACTIVE  -- the parent exists but is inactive
+ *   3. CITY_SLUG_CONFLICT         -- a city in the same country
+ *                                    already owns the slug
+ *
+ * On success, re-fetches the created row with denormalized parent
+ * fields and returns the wire view. See "WHY CREATE AND UPDATE
+ * RE-FETCH AFTER WRITING" in the file header.
+ *
+ * ---------------------------------------------------------------------
+ * ACCEPTED TOCTOU RACE (same class as COUNTRY_CODE_CONFLICT)
+ * ---------------------------------------------------------------------
+ *
+ *   The slug probe and the subsequent `City.create` are two
+ *   round-trips. Between them, another admin could create a city
+ *   with the same `(countryId, slug)` pair. The consequences are
+ *   bounded: Mongo's `country_slug_unique` index rejects the second
+ *   insert with a duplicate-key error. Ugly but not corrupt.
+ *
+ *   Accepted for v1 -- same posture as the country slice's
+ *   `COUNTRY_CODE_CONFLICT` and the user slice's `LAST_ADMIN`.
+ */
+export async function createCity(
+  input: CreateCityInput,
+): Promise<AdminCityView> {
+  const normalizedSlug = input.slug.toLowerCase();
+
+  // Guard 1: parent exists.
+  const parent = await findCountryParentById(input.countryId);
+  if (parent === null) {
+    throw new AdminCityError(
+      'PARENT_COUNTRY_NOT_FOUND',
+      `No country found with id '${input.countryId}'.`,
+    );
+  }
+
+  // Guard 2: parent is active.
+  if (!parent.isActive) {
+    throw new AdminCityError(
+      'PARENT_COUNTRY_NOT_ACTIVE',
+      `Country '${parent.code}' (${parent.name}) is inactive. ` +
+        `Activate it before creating cities under it.`,
+    );
+  }
+
+  // Guard 3: slug uniqueness within the parent country.
+  const slugOwner = await findCityByCountryAndSlug(
+    input.countryId,
+    normalizedSlug,
+  );
+  if (slugOwner !== null) {
+    throw new AdminCityError(
+      'CITY_SLUG_CONFLICT',
+      `A city with slug '${normalizedSlug}' already exists in this country.`,
+    );
+  }
+
+  // Build the GeoJSON subdoc from the bare tuple. See "WIRE SHAPE
+  // MAPPING" in the file header for why the input is a tuple and
+  // the storage form is an object.
+  const created = await City.create({
+    countryId: input.countryId,
+    name: input.name,
+    slug: normalizedSlug,
+    center: {
+      type: 'Point',
+      coordinates: [input.center[0], input.center[1]],
+    },
+    serviceRadiusKm: input.serviceRadiusKm,
+    timezone: input.timezone,
+    // isActive not set -- schema default `true`
+  });
+
+  // Re-fetch with denormalized parent context. See "WHY CREATE AND
+  // UPDATE RE-FETCH AFTER WRITING" in the file header.
+  const enriched = await findAdminCityById(created._id.toString());
+  if (enriched === null) {
+    // Unreachable in practice -- we just created the document. If
+    // it ever fires, the DB is misbehaving in a way that should
+    // surface loudly rather than silently return a partial view.
+    throw new AdminCityError(
+      'CITY_NOT_FOUND',
+      `City '${created._id.toString()}' disappeared between create and read-back.`,
+    );
+  }
+
+  return toAdminCityView(enriched);
+}
+
+/**
+ * Update a city.
+ *
+ * GUARDS (in order):
+ *   1. CITY_NOT_FOUND           -- id does not resolve
+ *   2. CITY_COUNTRY_IMMUTABLE   -- body carries a DIFFERING countryId
+ *   3. CITY_SLUG_CONFLICT       -- body carries a DIFFERING slug that
+ *                                  another city in the SAME country
+ *                                  already owns
+ *
+ * ---------------------------------------------------------------------
+ * WHY THE countryId GUARD FIRES ON "DIFFERING" ONLY
+ * ---------------------------------------------------------------------
+ *
+ *   Same rationale as `COUNTRY_CODE_IMMUTABLE` in the country
+ *   service: the wire shape keeps `countryId?` as optional on
+ *   `UpdateCityInput`, so the service sees the client's INTENT
+ *   (a rename-to-self versus a real re-parent attempt) and can
+ *   reject the latter with a specific message. If the schema
+ *   silently stripped the field instead, a client that mistakenly
+ *   tried to re-parent would see a 200 with no visible change --
+ *   worse than a loud 400.
+ *
+ * ---------------------------------------------------------------------
+ * FIELD-BY-FIELD APPLICATION
+ * ---------------------------------------------------------------------
+ *
+ *   Only the fields present in the body are written. An empty body
+ *   `{}` produces a no-op that re-reads the current row and returns
+ *   it WITHOUT a write -- skipping the write avoids a pointless
+ *   `updatedAt` bump when nothing changed.
+ *
+ * `runValidators: true` is set so the schema's field-level
+ * validators (slug regex, name length, serviceRadiusKm bounds) fire
+ * on the updated values.
+ */
+export async function updateCity(
+  id: string,
+  input: UpdateCityInput,
+): Promise<AdminCityView> {
+  const existing = await findAdminCityById(id);
+  if (existing === null) {
+    throw new AdminCityError(
+      'CITY_NOT_FOUND',
+      `No city found with id '${id}'.`,
+    );
+  }
+
+  // Guard 2: countryId immutability. A matching value is a no-op; a
+  // DIFFERING value is a hard error.
+  if (input.countryId !== undefined) {
+    if (input.countryId !== existing.countryId.toString()) {
+      throw new AdminCityError(
+        'CITY_COUNTRY_IMMUTABLE',
+        `City's parent country cannot be changed after creation. ` +
+          `Current countryId is '${existing.countryId.toString()}'; ` +
+          `received '${input.countryId}'.`,
+      );
+    }
+  }
+
+  // Build the $set payload field by field. Only fields present on
+  // the body are written.
+  const $set: Record<string, unknown> = {};
+
+  if (input.name !== undefined) {
+    $set.name = input.name;
+  }
+
+  if (input.center !== undefined) {
+    // Same tuple-to-GeoJSON conversion as the create path.
+    $set.center = {
+      type: 'Point',
+      coordinates: [input.center[0], input.center[1]],
+    };
+  }
+
+  if (input.serviceRadiusKm !== undefined) {
+    $set.serviceRadiusKm = input.serviceRadiusKm;
+  }
+
+  if (input.timezone !== undefined) {
+    $set.timezone = input.timezone;
+  }
+
+  if (input.isActive !== undefined) {
+    $set.isActive = input.isActive;
+  }
+
+  if (input.slug !== undefined) {
+    const normalizedSlug = input.slug.toLowerCase();
+
+    if (normalizedSlug !== existing.slug) {
+      // Guard 3: slug uniqueness within the SAME country. Only
+      // probe when the slug is actually changing. The parent
+      // country cannot have changed (Guard 2), so the probe can
+      // safely reuse `existing.countryId`.
+      const slugOwner = await findCityByCountryAndSlug(
+        existing.countryId.toString(),
+        normalizedSlug,
+      );
+      if (slugOwner !== null && slugOwner._id.toString() !== id) {
+        throw new AdminCityError(
+          'CITY_SLUG_CONFLICT',
+          `A city with slug '${normalizedSlug}' already exists in this country.`,
+        );
+      }
+      $set.slug = normalizedSlug;
+    }
+    // slug === existing.slug: fall through, no write for this field.
+  }
+
+  // No-op short-circuit: if nothing actually changed, return the
+  // current row without a write. Same pattern as `updateCountry`.
+  if (Object.keys($set).length === 0) {
+    return toAdminCityView(existing);
+  }
+
+  const updated = await City.findByIdAndUpdate(
+    id,
+    { $set },
+    { new: true, runValidators: true },
+  )
+    .lean()
+    .exec();
+
+  if (updated === null) {
+    throw new AdminCityError(
+      'CITY_NOT_FOUND',
+      `City '${id}' disappeared between read and update.`,
+    );
+  }
+
+  // Re-fetch with denormalized parent context. The parent is
+  // guaranteed unchanged (countryId is immutable), but re-fetching
+  // is the same one-line read as on the create path and keeps the
+  // boundary clean -- see "WHY CREATE AND UPDATE RE-FETCH AFTER
+  // WRITING" in the file header.
+  const enriched = await findAdminCityById(id);
+  if (enriched === null) {
+    throw new AdminCityError(
+      'CITY_NOT_FOUND',
+      `City '${id}' disappeared between update and read-back.`,
+    );
+  }
+
+  return toAdminCityView(enriched);
+}

@@ -70,6 +70,45 @@
  *   `key={`${provider.id}:${provider.verificationStatus}`}`.
  *
  * ---------------------------------------------------------------------
+ * CROSS-LINK TO THE CITY LIST (SHIPPED THIS SLICE)
+ * ---------------------------------------------------------------------
+ *
+ *   The header now renders a "View cities in this country" link
+ *   pointing at `/admin/cities?countryId=<id>`. The city list page
+ *   detects the `?countryId=` param and renders a scope banner
+ *   above the filter tabs ("Showing cities in Germany (DE)."),
+ *   with a "Show all cities" escape hatch.
+ *
+ *   The link is a FORWARD navigation to a related resource, not a
+ *   back link -- so it renders at the BOTTOM of the header, uses
+ *   the forward arrow (after the text), and takes the blue
+ *   register the filter tabs use. The back link at the top of the
+ *   header stays grey and reads as "go up"; this link reads as
+ *   "go deeper into this country's data".
+ *
+ *   WHY A QUERY PARAM, NOT A NESTED ROUTE
+ *
+ *     `/admin/cities?countryId=X` was chosen over
+ *     `/admin/countries/X/cities`:
+ *
+ *       1. The city list page already exists at `/admin/cities`
+ *          (shipped this slice) and already accepts
+ *          `?countryId=`. The link is a one-line addition, no new
+ *          route file, no new layout.
+ *
+ *       2. The city list is the SAME page regardless of scope.
+ *          The country-scope banner is a filter, not a different
+ *          page. A nested route would duplicate the list markup.
+ *
+ *       3. The escape hatch is trivial -- "Show all cities" drops
+ *          the query param and lands on the unfiltered list.
+ *
+ *     If a genuine "country workspace" surface ever lands (charts,
+ *     aggregate metrics, city-creation shortcuts scoped to one
+ *     country), a nested route starts to earn its keep. Today it
+ *     is a filter, not a workspace.
+ *
+ * ---------------------------------------------------------------------
  * WHY NO REDIRECT-ON-SUCCESS LOGIC HERE
  * ---------------------------------------------------------------------
  *
@@ -95,8 +134,6 @@
  *   - No Server Action calls. All mutations go through the form.
  *   - No delete affordance. Deactivation (`isActive: false`) is
  *     the terminal operation -- see the shared-types file header.
- *   - No cross-link to Cities. The City CRUD slice is separate and
- *     will eventually add a "View cities in this country" link.
  */
 
 import Link from 'next/link';
@@ -149,6 +186,14 @@ export default async function CountryDetailRoute({
             <span className={styles.slug}>/{country.slug}</span>
           </div>
         </div>
+
+        <Link
+          href={`/admin/cities?countryId=${country.id}`}
+          className={styles.crossLink}
+        >
+          View cities in this country{' '}
+          <span aria-hidden="true">&rarr;</span>
+        </Link>
       </header>
 
       <CountryForm

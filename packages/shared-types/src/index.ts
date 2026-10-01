@@ -56,6 +56,37 @@
  *   its own -- requires confirming the existing union shape in
  *   `provider.ts` and is owed as a follow-up. It is NOT done here.
  *
+ * NO COLLISION FOR `./admin-city`
+ *
+ *   `./admin-city` exports exactly three names -- `AdminCityView`,
+ *   `CreateCityInput`, `UpdateCityInput`. None of them collide with
+ *   any other module in this barrel:
+ *
+ *     - `AdminCityView`  -- distinct from `AdminCountryView`,
+ *                           `AdminProviderView`, `AdminUserView`.
+ *                           The `City` / `Country` distinction is in
+ *                           the name itself, so a future contributor
+ *                           reading the export list sees at a glance
+ *                           which entity each view describes.
+ *
+ *     - `CreateCityInput` -- distinct from `CreateCountryInput`. Same
+ *                            naming discipline as the country slice.
+ *
+ *     - `UpdateCityInput` -- distinct from `UpdateCountryInput`. Same.
+ *
+ *   `./geo` DOES export a public `City` type, but that name is not
+ *   re-exported here under an alias -- it lives on its own and the
+ *   admin view is the intersection `City & { ... }`. The two names
+ *   (`City`, `AdminCityView`) are distinct symbols in distinct
+ *   modules, so no barrel-level collision arises.
+ *
+ *   Therefore `./admin-city` ships as a plain `export *`, matching
+ *   the discipline of every module that has no collision. If a
+ *   future module introduces a name that collides -- say a
+ *   hypothetical `CityView` in `./geo` -- this line gets the same
+ *   selective-export treatment as `./admin-provider`, and the
+ *   collision resolution goes in a new header note here.
+ *
  * NO COLLISION FOR `./admin-country`
  *
  *   `./admin-country` exports exactly four names -- `AdminCountryView`,
@@ -70,6 +101,47 @@
  *   same selective-export treatment as `./admin-provider`, and the
  *   collision resolution goes in a new header note here.
  *
+ * NO COLLISION FOR `./city-catalog`
+ *
+ *   `./city-catalog` exports exactly three names --
+ *   `CityCatalogEntry`, `CityCatalogSearchParams`,
+ *   `CityCatalogSearchResult`. None of them collide with any other
+ *   module in this barrel:
+ *
+ *     - `CityCatalogEntry`        -- distinct from the public `City`
+ *                                    (in `./geo`) and from
+ *                                    `AdminCityView` (in
+ *                                    `./admin-city`). The "Catalog"
+ *                                    infix makes the entity type
+ *                                    self-describing: a CANDIDATE
+ *                                    place sourced from GeoNames,
+ *                                    not an adopted market.
+ *
+ *     - `CityCatalogSearchParams` -- distinct from every other
+ *                                    `*Params` type in the barrel.
+ *                                    There is no other
+ *                                    `CityCatalogSearchParams`.
+ *
+ *     - `CityCatalogSearchResult` -- distinct from every other
+ *                                    `*Result` type. Its
+ *                                    autocomplete-specific shape
+ *                                    (no pagination cursor, has
+ *                                    `total`) is unique to this
+ *                                    module.
+ *
+ *   Therefore `./city-catalog` ships as a plain `export *`, matching
+ *   the discipline of every module that has no collision.
+ *
+ * ALPHABETICAL NOTE FOR `./admin-city`
+ *
+ *   `./admin-city` sorts BEFORE `./admin-country` ("admin-city" <
+ *   "admin-country" -- compare character by character after the
+ *   shared "admin-c" prefix: 'i' (105) < 'o' (111)). It also sorts
+ *   before every other `./admin-*` entry and before `./api` for the
+ *   same reason both `./admin-*` entries do ('d' (100) < 'p' (112)
+ *   after the shared leading 'a'). The line is placed FIRST to keep
+ *   the alphabetical discipline this header promises.
+ *
  * ALPHABETICAL NOTE FOR `./admin-country`
  *
  *   `./admin-country` sorts BEFORE `./admin-provider` ("admin-country"
@@ -77,8 +149,8 @@
  *   shared "admin-" prefix: 'c' (99) < 'p' (112)). It also sorts
  *   before `./api` for the same reason both `./admin-*` entries do
  *   ('d' (100) < 'p' (112) after the shared leading 'a'). The line
- *   is placed first to keep the alphabetical discipline this header
- *   promises.
+ *   is placed after `./admin-city` and before `./admin-provider` to
+ *   keep the alphabetical discipline this header promises.
  *
  * ALPHABETICAL NOTE FOR `./admin-provider`
  *
@@ -96,6 +168,22 @@
  *   'a'). The line is placed after `./admin-provider` and before
  *   `./api` to keep the alphabetical discipline this header promises.
  *
+ * ALPHABETICAL NOTE FOR `./city-catalog`
+ *
+ *   `./city-catalog` sorts AFTER `./catalog` and BEFORE `./currency`.
+ *
+ *     "cart" vs "catalog" -- shared "ca" prefix, then position 3
+ *     differs: 'r' (114) < 't' (116) -> "cart" < "catalog".
+ *
+ *     "catalog" vs "city-catalog" -- position 2 differs: 'a' (97)
+ *     < 'i' (105) -> "catalog" < "city-catalog".
+ *
+ *     "city-catalog" vs "currency" -- position 2 differs: 'i' (105)
+ *     < 'u' (117) -> "city-catalog" < "currency".
+ *
+ *   The line is placed after `./catalog` and before `./currency` to
+ *   keep the alphabetical discipline this header promises.
+ *
  * ALPHABETICAL NOTE FOR `./pricing`
  *
  *   `./pricing` sorts between `./platform-config` and `./provider`
@@ -112,6 +200,7 @@
  *   keep the alphabetical discipline the file header promises.
  */
 
+export * from './admin-city';
 export * from './admin-country';
 
 // Selective re-export -- see "COLLISION RESOLUTION FOR
@@ -132,6 +221,7 @@ export * from './api';
 export * from './auth';
 export * from './cart';
 export * from './catalog';
+export * from './city-catalog';
 export * from './currency';
 export * from './events';
 export * from './geo';

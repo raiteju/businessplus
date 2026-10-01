@@ -3,9 +3,9 @@
  *
  * Companion module for
  * app/(marketing)/admin/countries/[id]/page.tsx. Small -- the page
- * renders only a header (back link, name, code + slug line) around
- * the shared CountryForm. All form-field styling lives in
- * CountryForm.module.css.
+ * renders only a header (back link, name, code + slug line, and a
+ * cross-link to the city list) around the shared CountryForm. All
+ * form-field styling lives in CountryForm.module.css.
  *
  * Palette matches the rest of the admin console.
  *
@@ -17,11 +17,37 @@
  *   form has no identity yet -- the header explains what the page
  *   is for.
  *
- *   The "edit" page has a title + identity-meta line (code + slug),
- *   because the country already exists and the header should show
- *   WHICH country this is. The code is the same monospace pill the
- *   list page uses; the slug is the same muted text. Same vocabulary
- *   across surfaces.
+ *   The "edit" page has a title + identity-meta line (code + slug)
+ *   + a forward cross-link to the city list, because the country
+ *   already exists and the header should show WHICH country this
+ *   is and what related data hangs off it. The code is the same
+ *   monospace pill the list page uses; the slug is the same muted
+ *   text. Same vocabulary across surfaces.
+ *
+ * -----------------------------------------------------------------------
+ * .crossLink -- NEW (City CRUD slice)
+ * -----------------------------------------------------------------------
+ *
+ *   The "View cities in this country" link that navigates to
+ *   /admin/cities?countryId=<id>. Deliberately distinct from
+ *   .backLink (top of header):
+ *
+ *     - Color register: blue (matches the filter tabs and focus
+ *       ring), not the grey of .backLink. Blue reads as "forward,
+ *       into related data"; grey reads as "up, out of this page".
+ *
+ *     - Arrow position: after the text (&rarr;), not before. Same
+ *       convention every browser back/forward affordance uses.
+ *
+ *     - Placement: bottom of the header, after the identity
+ *       cluster, above the border. Reads as "here is what hangs
+ *       off this country".
+ *
+ *   Extracting a shared link class between .backLink and .crossLink
+ *   was considered and rejected -- they differ in color, hover
+ *   state, and arrow side, and the shared part (font-size, gap,
+ *   align-self) is four lines. Duplication wins until a THIRD
+ *   variant of the same shape appears.
  */
 
 /* ----------------------------------------------------------------------- */
@@ -124,4 +150,36 @@
   line-height: 1.3;
   color: #9ca3af;
   word-break: break-all;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Forward cross-link to the city list                                      */
+/*                                                                          */
+/* See the file header ".crossLink -- NEW" section for the design           */
+/* rationale (blue register, arrow after text, bottom of header).           */
+/* ----------------------------------------------------------------------- */
+
+.crossLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #1d4ed8;
+  text-decoration: none;
+  transition: color 120ms ease;
+}
+
+.crossLink:hover {
+  color: #1e40af;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.crossLink:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+  border-radius: 3px;
 }

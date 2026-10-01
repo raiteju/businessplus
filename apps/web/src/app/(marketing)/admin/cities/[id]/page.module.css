@@ -1,0 +1,141 @@
+/*
+ * @businessplus/web -- /admin/cities/[id] edit page styles
+ *
+ * Companion module for
+ * app/(marketing)/admin/cities/[id]/page.tsx. Small -- the page
+ * renders only a header (back link, name, parent-code + slug +
+ * parent-name line) around the shared CityForm. All form-field
+ * styling lives in CityForm.module.css.
+ *
+ * Palette matches the rest of the admin console.
+ *
+ * -----------------------------------------------------------------------
+ * HEADER STRUCTURE -- SAME AS /admin/countries/[id], PLUS ONE LINE
+ * -----------------------------------------------------------------------
+ *
+ *   Same identity cluster as the country edit page: back link,
+ *   title (the entity's name), then a meta line. The single
+ *   addition is the trailing "in CountryName" span, rendered
+ *   because a city's identity includes its parent -- the parent
+ *   is IMMUTABLE and does not appear as a form field, so the
+ *   header is the only place the operator sees which country
+ *   this city belongs to.
+ */
+
+/* ----------------------------------------------------------------------- */
+/* Wrapper                                                                  */
+/* ----------------------------------------------------------------------- */
+
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 24px 0;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Header                                                                   */
+/* ----------------------------------------------------------------------- */
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  font-size: 13px;
+  font-weight: 500;
+  color: #6b7280;
+  text-decoration: none;
+  transition: color 120ms ease;
+}
+
+.backLink:hover {
+  color: #111827;
+}
+
+.backLink:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Identity cluster (name + parent code + slug + parent name)             */
+/* ----------------------------------------------------------------------- */
+
+.identity {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: #111827;
+  word-break: break-word;
+}
+
+.identityMeta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/*
+ * Parent country ISO code pill. Monospace, small, bordered --
+ * matches the .rowCode treatment on the list page and the
+ * .codeBadge treatment on the country edit page exactly.
+ */
+.codeBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: #4b5563;
+  background: #f3f4f6;
+  border: 1px solid #e5e7eb;
+}
+
+/*
+ * URL slug. Muted text, not a pill -- matches the sibling edit page.
+ */
+.slug {
+  font-size: 13px;
+  line-height: 1.3;
+  color: #9ca3af;
+  word-break: break-all;
+}
+
+/*
+ * "in CountryName" line. Muted prose that sits after the slug on
+ * the same identity-meta row. Distinct from .slug so the eye
+ * separates the city's own identifier from its parent context.
+ *
+ * Rendered here -- and only here -- because the parent country is
+ * IMMUTABLE and does not appear as a form field below. The header
+ * is the operator's sole visual confirmation of which country this
+ * city belongs to.
+ */
+.parentCountry {
+  font-size: 13px;
+  line-height: 1.3;
+  color: #6b7280;
+}

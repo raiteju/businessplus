@@ -1,0 +1,41 @@
+# apps/api/data/.gitignore
+#
+# Self-ignoring data directory.
+#
+# The `data/` directory holds reference-data artifacts downloaded
+# from external sources (currently: the GeoNames cities15000 dump).
+# None of them belong in git -- they are re-downloadable, they are
+# large (5-35 MB depending on the dump), and they change on their
+# own release cadence (roughly yearly), which would produce
+# meaningless 5 MB diffs on every GeoNames update.
+#
+# WHY A LOCAL .gitignore AND NOT A ROOT-LEVEL RULE
+#
+#   The root .gitignore should not need to know that this
+#   directory exists. Any future artifact we add here --
+#   cities5000.txt, admin1CodesASCII.txt, alternateNames.txt --
+#   is ignored automatically by the `*` rule below, without
+#   editing a file at the repo root. The directory is
+#   self-contained.
+#
+# WHY README.md IS FORCE-INCLUDED
+#
+#   The README documents how a new developer populates this
+#   directory. It MUST be committed, or the first clone has no
+#   way to know the directory is not empty by accident. The
+#   `!README.md` rule below overrides the blanket `*` for this
+#   one file.
+#
+# WHY .gitkeep IS NOT USED
+#
+#   A `.gitkeep` file is the conventional placeholder for "this
+#   otherwise-empty directory should exist in git." But this
+#   directory is NOT empty in git -- it contains this .gitignore
+#   and the README. `.gitkeep` would be dead weight.
+
+# Ignore every artifact in this directory.
+*
+
+# ...except the two files that ARE source:
+!.gitignore
+!README.md

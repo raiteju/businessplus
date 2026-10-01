@@ -69,6 +69,8 @@
  *   /api/v1/cart/*          -> cartRouter              (Phase 5)
  *   /api/v1/quote-requests/* -> quoteRequestRouter     (Phase 5-6)
  *   /api/v1/provider/*      -> providerRouter          (Phase 8.1 profile; 8.2 leads; 9 quotations)
+ *   /api/v1/admin/cities/*  -> adminCityRouter         (Phase 13 admin city management)
+ *   /api/v1/admin/city-catalog/* -> adminCityCatalogRouter (Phase 13 admin catalog search)
  *   /api/v1/admin/countries/* -> adminCountryRouter    (Phase 13 admin country management)
  *   /api/v1/admin/matching/* -> matchingAdminRouter    (Phase 8.3 rerun)
  *   /api/v1/admin/pages/*   -> adminPageRouter         (Content CMS admin CRUD)
@@ -94,7 +96,11 @@
  *   third mount under `/admin`, shipped in v29. Admin provider
  *   verification (`/admin/providers`) is the fourth, shipped in v30.
  *   Admin country management (`/admin/countries`) is the fifth,
- *   shipped in the current session.
+ *   shipped in v30. Admin city management (`/admin/cities`) is the
+ *   sixth, shipped in the City CRUD slice. Admin city-CATALOG search
+ *   (`/admin/city-catalog`) is the seventh, shipped in the same
+ *   slice as a companion READ-ONLY reference surface -- the data
+ *   source the city picker draws its candidates from.
  *
  *   Phase 13 will continue to grow the admin surface substantially
  *   (catalog, moderation queue, platform-config). Each will be its
@@ -220,8 +226,97 @@
  *   writing to City documents. See `admin-country.ts` "COUNTRY vs
  *   CITY -- SOFT CASCADE ON isActive" for why.
  *
- *   The sibling City CRUD slice ships separately (it depends on
- *   this one for the parent picker).
+ *   The sibling City CRUD slice shipped in the City CRUD session --
+ *   see ADMIN CITY MANAGEMENT below.
+ *
+ * ADMIN CITY MANAGEMENT
+ *
+ *   `adminCityRouter` at `/admin/cities` -- ADMIN city management
+ *   surface. Four endpoints (list, detail, create, update). Every
+ *   route is behind `authenticate + authorize('admin')`.
+ *
+ *   NO DELETE ENDPOINT. Deactivating a city
+ *   (`PATCH { isActive: false }`) is the terminal operation, same
+ *   posture as the country slice. A hard delete orphans every
+ *   provider profile whose `cityId` points at the city and removes
+ *   a market from every public surface without leaving a
+ *   recoverable record. See the shared-types file `admin-city.ts`
+ *   "NO DELETE ENDPOINT" for the full argument.
+ *
+ *   NO PICKER, NO ENABLE. Unlike the country slice, this router
+ *   has no enable-picker and no unified enable action. Cities are
+ *   NOT drawn from a canonical world list -- the operator types
+ *   each city by hand. See `admin-city.controller.ts` "NO PICKER,
+ *   NO ENABLE" for the reasoning.
+ *
+ *   The service layer enforces an ordered guard set beyond the
+ *   route gate:
+ *
+ *     - cannot act on a missing city (`CITY_NOT_FOUND`)
+ *     - cannot re-parent a city to a different country after
+ *       creation (`CITY_COUNTRY_IMMUTABLE`)
+ *     - cannot use a slug another city in the SAME country already
+ *       owns (`CITY_SLUG_CONFLICT`)
+ *     - cannot create a city under a missing parent country
+ *       (`PARENT_COUNTRY_NOT_FOUND`, create-only)
+ *     - cannot create a city under an INACTIVE parent country
+ *       (`PARENT_COUNTRY_NOT_ACTIVE`, create-only)
+ *
+ *   The `PARENT_COUNTRY_*` prefix (not `COUNTRY_*`) keeps this
+ *   service's error-code union disjoint from `AdminCountryError`'s,
+ *   so `errorHandler` can map by code alone. See the service
+ *   header's "WHY PARENT_COUNTRY_* AND NOT COUNTRY_*" note.
+ *
+ *   Slug uniqueness is PER COUNTRY, not global -- see the City
+ *   model header. Two cities in DIFFERENT countries may legitimately
+ *   share a slug.
+ *
+ * ADMIN CITY CATALOG (REFERENCE DATA)
+ *
+ *   `adminCityCatalogRouter` at `/admin/city-catalog` -- ADMIN
+ *   city-catalog SEARCH surface. ONE endpoint:
+ *
+ *     GET /api/v1/admin/city-catalog?countryCode=NP&q=kat&limit=20
+ *
+ *   Behind `authenticate + authorize('admin')`.
+ *
+ *   This is a READ-ONLY surface over the `city_catalog` collection
+ *   -- the ~34,000-place GeoNames reference list seeded by
+ *   `seed-city-catalog.ts`. The catalog is the CANDIDATE POOL an
+ *   operator searches when adopting a new market; it is NOT a list
+ *   of markets the platform operates in.
+ *
+ *   The split between this router and `adminCityRouter` mirrors the
+ *   data-model split between `city_catalog` (reference, read-only,
+ *   large) and `cities` (operational, admin-writable, small):
+ *
+ *     - `adminCityRouter` writes to `cities` (adopted markets).
+ *     - `adminCityCatalogRouter` searches `city_catalog` (candidate
+ *       places), and never writes anything.
+ *
+ *   NO WRITE ENDPOINTS. Adopting a catalog row is a CREATE on
+ *   `/admin/cities` (with `catalogRef` set to the catalog row's
+ *   id) -- not a mutation of the catalog row itself. See
+ *   `admin-city-catalog.repository.ts` "WHY THIS REPOSITORY HAS NO
+ *   WRITE METHODS" and `admin-city-catalog.controller.ts` "WHY THIS
+ *   IS THE SMALLEST CONTROLLER IN THE ADMIN CONSOLE" for the same
+ *   reasoning at the other two layers.
+ *
+ *   WHY `/admin/city-catalog` AND NOT `/admin/cities/catalog`: the
+ *   catalog is conceptually a DISTINCT RESOURCE from adopted cities
+ *   (different collection, different mutability, different lifecycle).
+ *   Mounting it as a sibling of `/admin/cities` -- matching how
+ *   `/admin/matching`, `/admin/pages`, and `/admin/providers` are
+ *   each their own sub-prefix -- keeps the resource boundaries
+ *   visible in the URL structure. Nesting it under
+ *   `/admin/cities/catalog` would imply a sub-resource relationship
+ *   that does not exist.
+ *
+ *   WHY THE CATALOG IS ADMIN-ONLY: exposing the full ~34k-row
+ *   reference list to public callers would leak the platform's
+ *   expansion roadmap (every country and city we COULD operate in)
+ *   with no benefit -- the public geo picker reads from
+ *   `GET /geo/cities`, which returns ADOPTED markets only.
  *
  * PROVIDER ROUTER SCOPE
  *
@@ -340,6 +435,8 @@ import { optionalAuthenticate } from '../shared/middleware/authenticate';
 import { createGeoContextMiddleware } from '../shared/middleware/geoContext';
 
 import { addressRouter } from '../modules/address/address.routes';
+import { adminCityRouter } from '../modules/admin/admin-city.routes';
+import { adminCityCatalogRouter } from '../modules/admin/admin-city-catalog.routes';
 import { adminCountryRouter } from '../modules/admin/admin-country.routes';
 import { adminPageRouter } from '../modules/admin/admin-page.routes';
 import { adminProviderRouter } from '../modules/admin/admin-provider.routes';
@@ -421,10 +518,18 @@ routes.use('/provider', providerRouter);
 // change role).
 // Admin country management surface (list, detail, create, update).
 //   -- no delete; deactivation is the terminal operation.
+// Admin city management surface (list, detail, create, update).
+//   -- no delete; deactivation is the terminal operation.
+//   -- no picker, no enable; cities are typed by hand.
+// Admin city-catalog SEARCH surface (one GET endpoint).
+//   -- read-only reference data; no write endpoints.
+//   -- the data source the city picker draws candidates from.
 // Phase 13 will add /admin/catalog, /admin/moderation,
 // /admin/platform-config, etc. as sibling mounts under `/admin`.
 // Each admin concern mounts at its own sub-prefix -- additions are
 // strictly additive, no relocation of existing routers.
+routes.use('/admin/cities', adminCityRouter);
+routes.use('/admin/city-catalog', adminCityCatalogRouter);
 routes.use('/admin/countries', adminCountryRouter);
 routes.use('/admin/matching', matchingAdminRouter);
 routes.use('/admin/pages', adminPageRouter);

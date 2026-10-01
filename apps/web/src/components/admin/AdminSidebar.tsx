@@ -23,13 +23,18 @@
  *     Users          -> /admin/users
  *     Providers      -> /admin/providers
  *     Countries      -> /admin/countries
+ *     Cities         -> /admin/cities
  *
  *   Soon (href: undefined; disabled chip):
- *     Media, Cities, Pricing, Moderation, Platform config
+ *     Media, Pricing, Moderation, Platform config
  *
  *   The `href: undefined` convention IS the "soon" signal. Adding a
  *   live route means changing one line of the NAV_SECTIONS array --
  *   the NavRow component branches on href and needs no changes.
+ *
+ *   Cities shipped live in the City CRUD slice. It previously sat
+ *   with the "Soon" group and was flipped in one line -- the
+ *   convention working exactly as documented.
  *
  * ---------------------------------------------------------------------
  * WHY A CLIENT COMPONENT
@@ -61,8 +66,8 @@
  *   several revisions and documented as tracked debt. The v28
  *   correction "Every internal link is `<Link>`" was true for the
  *   pages list and the users list but not for this file. As of the
- *   File-A fix in this session, the claim is universally true
- *   across the admin console.
+ *   File-A fix in v30, the claim is universally true across the
+ *   admin console.
  *
  *   The `<a>` element remains the correct choice for EXTERNAL URLs,
  *   `target="_blank"`, `download`, `mailto:`, and `tel:`. None of
@@ -77,8 +82,8 @@
  *   sidebar. The shell also uses it to change the grid track that
  *   holds the sidebar. If the sidebar owned the state, the shell
  *   would have to read it from a child -- a React anti-pattern
- *   (lift state to the lowest common ancestor, do not push it
- *   down and then read it back up).
+ *   (lift state to the lowest common common ancestor, do not push
+ *   it down and then read it back up).
  *
  *   AdminShell owns `collapsed`; the sidebar is a pure consumer.
  *   Same reasoning as the provider header's `openDropdown` state:
@@ -152,10 +157,10 @@
  * WHY THE "SOON" CHIP ALSO HIDES WHEN COLLAPSED
  * ---------------------------------------------------------------------
  *
- *   The "Soon" chip next to Media, Cities, etc. is a horizontal
- *   affordance -- it sits to the right of the label. In a 64px
- *   rail there is no room. The chip hides, and the icon's greyed
- *   color alone signals "this is a placeholder".
+ *   The "Soon" chip next to Media, Pricing, Moderation, etc. is a
+ *   horizontal affordance -- it sits to the right of the label. In
+ *   a 64px rail there is no room. The chip hides, and the icon's
+ *   greyed color alone signals "this is a placeholder".
  *
  *   The `title` attribute on the disabled item reads
  *   "<Label> (coming soon)", so a hover reveals both the label and
@@ -250,7 +255,7 @@ const NAV_SECTIONS: readonly NavSection[] = [
       },
       {
         label: 'Cities',
-        href: undefined,
+        href: '/admin/cities',
         icon: <CityIcon />,
       },
     ],

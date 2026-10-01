@@ -1,0 +1,262 @@
+/*
+ * @businessplus/web -- CityForm styles
+ *
+ * Companion module for components/admin/CityForm.tsx. Every class
+ * referenced in the TSX is defined here; nothing else is exported.
+ *
+ * Palette matches the rest of the admin console
+ * (CountryForm.module.css, PageForm.module.css, the admin list
+ * modules): near-black text, gray-300 input borders, white surface,
+ * blue focus rings, red error surface. Literal hex values, per the
+ * palette note in PageForm.module.css.
+ *
+ * -----------------------------------------------------------------------
+ * STRUCTURE -- SAME AS CountryForm, PLUS ONE NEW ROW LAYOUT
+ * -----------------------------------------------------------------------
+ *
+ *   Every class except the two listed under "NEW CLASSES" is
+ *   byte-identical to its equivalent in CountryForm.module.css.
+ *   The single structural addition is the two-column layout for
+ *   the coordinate pair (`.fieldRow` + `.fieldSubgroup` +
+ *   `.fieldSubLabel`).
+ *
+ * -----------------------------------------------------------------------
+ * NEW CLASSES vs CountryForm
+ * -----------------------------------------------------------------------
+ *
+ *   .fieldRow      -- two-column grid. Used exactly once, for the
+ *                     longitude / latitude pair. Collapses to a
+ *                     single column below 480px so the two
+ *                     coordinate inputs do not become unusably
+ *                     narrow on a phone.
+ *
+ *   .fieldSubgroup -- the wrapper for one cell of .fieldRow. Holds
+ *                     a sub-label and an input. Distinct from
+ *                     .fieldGroup so the outer grid cannot
+ *                     accidentally nest a group inside a cell and
+ *                     inherit the wrong gap.
+ *
+ *   .fieldSubLabel -- the smaller label above each cell's input.
+ *                     Reads as a subordinate to the outer field
+ *                     label ("Center coordinates"), one visual
+ *                     step down in weight and colour.
+ */
+
+/* ----------------------------------------------------------------------- */
+/* Form                                                                     */
+/* ----------------------------------------------------------------------- */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 640px;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Error banner                                                             */
+/* ----------------------------------------------------------------------- */
+
+.banner {
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #991b1b;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Field group                                                              */
+/* ----------------------------------------------------------------------- */
+
+.fieldGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fieldLabel {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #111827;
+}
+
+.fieldHint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Two-column row (longitude / latitude)                                    */
+/* ----------------------------------------------------------------------- */
+
+.fieldRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+@media (max-width: 480px) {
+  .fieldRow {
+    grid-template-columns: 1fr;
+  }
+}
+
+.fieldSubgroup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fieldSubLabel {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #4b5563;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Inputs                                                                   */
+/* ----------------------------------------------------------------------- */
+
+.input {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.3;
+  color: #111827;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  outline: none;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+  box-sizing: border-box;
+}
+
+.input::placeholder {
+  color: #9ca3af;
+}
+
+.input:hover:not(:disabled) {
+  border-color: #9ca3af;
+}
+
+.input:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+.input:disabled {
+  color: #6b7280;
+  background: #f9fafb;
+  border-color: #e5e7eb;
+  cursor: not-allowed;
+}
+
+/*
+ * Monospace variant. Applied to identifier-shaped fields -- slug,
+ * both coordinates, radius, timezone -- and to the read-only
+ * country display. Same treatment as CountryForm's .inputMono.
+ */
+.inputMono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  letter-spacing: 0.01em;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Checkbox (isActive -- edit mode only)                                    */
+/* ----------------------------------------------------------------------- */
+
+.checkboxLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.checkbox {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: #2563eb;
+}
+
+.checkbox:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.checkboxText {
+  font-size: 14px;
+  line-height: 1.3;
+  color: #111827;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Actions                                                                  */
+/* ----------------------------------------------------------------------- */
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 16px;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: #111827;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.button:hover:not(:disabled) {
+  background: #f9fafb;
+  border-color: #9ca3af;
+}
+
+.button:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.buttonPrimary {
+  color: #ffffff;
+  background: #111827;
+  border-color: #111827;
+}
+
+.buttonPrimary:hover:not(:disabled) {
+  background: #1f2937;
+  border-color: #1f2937;
+}
