@@ -1,0 +1,448 @@
+/*
+ * @businessplus/web -- /admin/countries list styles
+ *
+ * Companion module for app/(marketing)/admin/countries/page.tsx.
+ * Every class referenced in the TSX is defined here; nothing else
+ * is exported.
+ *
+ * Palette matches the rest of the admin console (PageForm.module.css,
+ * admin/pages/page.module.css, admin/users/page.module.css,
+ * admin/providers/page.module.css): near-black text, gray-200
+ * borders, white surface, blue focus rings. Literal hex values, per
+ * the palette note in PageForm.module.css.
+ *
+ * -----------------------------------------------------------------------
+ * STRUCTURE -- SAME AS /admin/pages
+ * -----------------------------------------------------------------------
+ *
+ *   Countries has ONE filter axis (isActive). The layout therefore
+ *   mirrors /admin/pages (also one axis: status) rather than
+ *   /admin/users or /admin/providers (two axes each). The
+ *   `.filters` row is a single `<nav>` with a trailing `.filterLabel`
+ *   dropped -- the three tabs (All / Active / Inactive) are
+ *   self-explanatory, so no leading label is needed. This matches
+ *   /admin/pages exactly.
+ *
+ * -----------------------------------------------------------------------
+ * NEW CLASSES vs /admin/pages
+ * -----------------------------------------------------------------------
+ *
+ *   Three additions specific to Country:
+ *
+ *     .rowName   -- the primary link (page title on /admin/pages
+ *                   uses .rowTitle; the sibling naming pattern
+ *                   for a name-based primary link lives on
+ *                   /admin/users and /admin/providers, both of
+ *                   which use .rowName. Countries borrows that
+ *                   name for consistency.)
+ *
+ *     .rowCode   -- small monospace pill for the ISO alpha-2 code.
+ *                   Deliberately distinct from the slug: the code
+ *                   is the immutable identifier operators cite in
+ *                   support tickets ("the AE row is broken"); the
+ *                   slug is the URL-safe string.
+ *
+ *     .statusBadge / .statusBadgeActive / .statusBadgeInactive
+ *                -- green / grey pair. Two-state, like
+ *                   /admin/pages' published/draft pair.
+ *
+ *   All other classes are byte-identical to the equivalents in
+ *   /admin/pages/page.module.css. Duplicated rather than extracted,
+ *   per the codebase's CSS Module scoping convention -- extract
+ *   when a FOURTH list needs the same rules.
+ */
+
+/* ----------------------------------------------------------------------- */
+/* Container                                                                */
+/* ----------------------------------------------------------------------- */
+
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  /*
+   * No max-width. The list fills the admin main content pane. Same
+   * reasoning as the sibling list modules.
+   */
+  padding: 24px 0;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Header                                                                   */
+/* ----------------------------------------------------------------------- */
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: #111827;
+}
+
+.subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+/* ----------------------------------------------------------------------- */
+/* "New country" button in the header                                       */
+/* ----------------------------------------------------------------------- */
+
+.newButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 14px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: #ffffff;
+  background: #111827;
+  border: 1px solid #111827;
+  text-decoration: none;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.newButton:hover {
+  background: #1f2937;
+  border-color: #1f2937;
+}
+
+.newButton:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Filter tab row                                                           */
+/* ----------------------------------------------------------------------- */
+
+.filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.filterTab {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: #4b5563;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  text-decoration: none;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.filterTab:hover {
+  background: #f9fafb;
+  border-color: #d1d5db;
+  color: #111827;
+}
+
+.filterTab:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.filterTabActive {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+}
+
+.filterTabActive:hover {
+  background: #dbeafe;
+  border-color: #93c5fd;
+  color: #1d4ed8;
+}
+
+/* ----------------------------------------------------------------------- */
+/* List                                                                     */
+/* ----------------------------------------------------------------------- */
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #f3f4f6;
+}
+
+.row:last-child {
+  border-bottom: none;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Row -- identity cluster (name + code + slug)                            */
+/* ----------------------------------------------------------------------- */
+
+.rowMain {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+/*
+ * Primary link: the country name. Same visual treatment as
+ * .rowName on /admin/users and /admin/providers.
+ */
+.rowName {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #111827;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowName:hover {
+  color: #2563eb;
+  text-decoration: underline;
+}
+
+.rowName:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/*
+ * ISO alpha-2 code pill. Monospace, small, bordered -- reads as an
+ * identifier, not as text. Distinct from .rowSlug (which is
+ * muted prose) because operators cite the code in tickets while
+ * the slug is a URL artifact.
+ */
+.rowCode {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #4b5563;
+  background: #f3f4f6;
+  border: 1px solid #e5e7eb;
+  flex-shrink: 0;
+}
+
+/*
+ * URL slug. Muted text, not a pill -- it is metadata about the
+ * resource, not an identifier in itself.
+ */
+.rowSlug {
+  font-size: 12px;
+  line-height: 1.3;
+  color: #9ca3af;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Row -- meta cluster (status badge + timestamp)                          */
+/* ----------------------------------------------------------------------- */
+
+.rowMeta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.rowTime {
+  font-size: 12px;
+  color: #6b7280;
+  white-space: nowrap;
+  min-width: 64px;
+  text-align: right;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Status badges                                                            */
+/*                                                                          */
+/* Two-state pair: Active (green) / Inactive (grey).                        */
+/*                                                                          */
+/* Grey rather than red for Inactive is deliberate -- an inactive           */
+/* country is a NORMAL state (a retired market), not an error or            */
+/* a negative signal. Red would imply a problem to fix; grey says           */
+/* "this is intentionally off".                                             */
+/* ----------------------------------------------------------------------- */
+
+.statusBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  border: 1px solid transparent;
+}
+
+.statusBadgeActive {
+  background: #dcfce7;
+  color: #166534;
+  border-color: #bbf7d0;
+}
+
+.statusBadgeInactive {
+  background: #f3f4f6;
+  color: #6b7280;
+  border-color: #e5e7eb;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Empty state                                                              */
+/* ----------------------------------------------------------------------- */
+
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 48px 24px;
+  border: 1px dashed #e5e7eb;
+  border-radius: 8px;
+  background: #fafafa;
+}
+
+.emptyText {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #6b7280;
+  text-align: center;
+}
+
+/*
+ * CTA link shown in the empty state when there is no filter
+ * active. Same visual treatment as the header's .newButton, but
+ * inline-sized to fit within the empty card.
+ */
+.emptyCta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 14px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: #ffffff;
+  background: #111827;
+  border: 1px solid #111827;
+  text-decoration: none;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.emptyCta:hover {
+  background: #1f2937;
+  border-color: #1f2937;
+}
+
+.emptyCta:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Pagination                                                               */
+/* ----------------------------------------------------------------------- */
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding-top: 8px;
+}
+
+.paginationButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: #111827;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  text-decoration: none;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.paginationButton:hover {
+  background: #f9fafb;
+  border-color: #9ca3af;
+}
+
+.paginationButton:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.paginationDisabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  background: #f9fafb;
+  border-color: #e5e7eb;
+}
+
+.paginationDisabled:hover {
+  background: #f9fafb;
+  border-color: #e5e7eb;
+}
+
+.paginationInfo {
+  font-size: 13px;
+  color: #6b7280;
+  padding: 0 4px;
+}
