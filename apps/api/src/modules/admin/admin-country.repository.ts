@@ -39,8 +39,8 @@
  *   Undefined means "no filter" -- the caller passes `{}` to get
  *   every row. A `{ isActive: true }` filter hits the `is_active`
  *   index; `{ isActive: false }` also hits it. No filter at all
- *   is a collection scan, which is fine at three rows and remains
- *   fine at a few dozen -- the collection size is bounded by the
+ *   is a collection scan, which is fine at ~110 rows and remains
+ *   fine at a few hundred -- the collection size is bounded by the
  *   number of countries on Earth, not by user activity.
  *
  * ---------------------------------------------------------------------
@@ -77,6 +77,53 @@
  *   id comparison; the repository stays dumb.
  *
  * ---------------------------------------------------------------------
+ * SORT ORDER -- isActive DESC, name ASC
+ * ---------------------------------------------------------------------
+ *
+ *   `listAdminCountries` sorts by `{ isActive: -1, name: 1 }`. The
+ *   intent is to surface the markets an operator is actively running
+ *   (the three launch markets today; any future expansion market the
+ *   moment it's activated) at the top of the list, then fall into
+ *   alphabetical order for the long tail of ~100 pre-seeded-but-
+ *   inactive entries.
+ *
+ *   This matches the pattern every mature admin tool uses for a
+ *   "settings" collection with a meaningful state axis:
+ *
+ *     - Stripe Dashboard:  Enabled countries first, alphabetical below
+ *     - Shopify Markets:   Active markets first, alphabetical below
+ *     - AWS Console:       Recently-used / active first, then alpha
+ *     - Google Cloud:      Same
+ *     - Cloudflare Zones:  Same
+ *
+ *   The sort is DYNAMIC -- it reflects the current `isActive` value,
+ *   not a hardcoded list of codes. Activating Germany moves Germany
+ *   into the top group on the next page load. Deactivating NP drops
+ *   NP into the alphabetical block. No code change is ever needed.
+ *
+ *   WHY NOT GEO-SORT (distance from operator): a consumer picker
+ *   pattern, not an admin tool pattern. Operators think in states
+ *   ("what's live?") and names ("where is Germany?"), never in
+ *   distances from themselves. See the "SEARCH" note below for the
+ *   complementary sort mechanism.
+ *
+ * ---------------------------------------------------------------------
+ * SEARCH -- COMING NEXT
+ * ---------------------------------------------------------------------
+ *
+ *   A search axis is planned for the next slice. When it lands,
+ *   `AdminCountryFilter` gains an optional `search?: string` field
+ *   and `buildAdminCountryFilter` expands it to a case-insensitive
+ *   regex across `name` and `code`. The list page then renders a
+ *   search input whose value round-trips through the URL, matching
+ *   the existing filter-tab pattern.
+ *
+ *   The repository interface is DESIGNED to absorb this -- the
+ *   filter object is already the single point of query construction,
+ *   so the search expansion slots in without touching the public
+ *   function signatures.
+ *
+ * ---------------------------------------------------------------------
  * WHAT THIS FILE DOES NOT DO
  * ---------------------------------------------------------------------
  *
@@ -111,6 +158,9 @@ import {
  * The admin list filter. One optional axis: `isActive`. Undefined
  * means "no filter on this axis" -- the caller passes `{}` for the
  * "All" tab.
+ *
+ * A `search?: string` field is planned for the next slice -- see
+ * "SEARCH -- COMING NEXT" in the file header.
  */
 export interface AdminCountryFilter {
   readonly isActive?: boolean;
@@ -157,6 +207,9 @@ export interface AdminCountryListResult {
  *
  * Not exported -- callers pass `AdminCountryFilter` to the public
  * functions and this translation stays an implementation detail.
+ *
+ * When the `search` axis lands (next slice), this is the single
+ * function that changes.
  */
 function buildAdminCountryFilter(
   filter: AdminCountryFilter,
@@ -176,7 +229,7 @@ function buildAdminCountryFilter(
  * Total rows matching the filter. Hits the `is_active` index when a
  * filter is set; collection-scans only when the filter is empty,
  * which is bounded by the number of countries on the platform (a
- * few dozen at most, ever).
+ * few hundred at most, ever).
  */
 export async function countAdminCountries(
   filter: AdminCountryFilter,
@@ -189,8 +242,8 @@ export async function countAdminCountries(
 // -----------------------------------------------------------------------
 
 /**
- * Paginated list read. Newest-created first, matching the ordering
- * every other admin list uses.
+ * Paginated list read. Sorted by `{ isActive: -1, name: 1 }` -- see
+ * "SORT ORDER" in the file header for the rationale.
  *
  * Returns `items` and the pre-slice `total` in one call. The two
  * queries run in `Promise.all` so wall-clock latency is the slower
@@ -312,4 +365,77 @@ export async function findCountryBySlug(
     .exec();
 
   return row ?? null;
+}
+
+// -----------------------------------------------------------------------
+// Codes-only read (used by the admin enable-picker)
+// -----------------------------------------------------------------------
+
+/**
+ * Return the `code` field of EVERY country currently in the
+ * collection, in no particular order.
+ *
+ * ---------------------------------------------------------------------
+ * WHY THIS EXISTS
+ * ---------------------------------------------------------------------
+ *
+ *   The admin enable-picker (a form on `/admin/countries/new`) shows
+ *   the operator the full world country list with already-enabled
+ *   countries filtered out. To filter client-side, the picker needs
+ *   the set of codes already in the DB.
+ *
+ *   The alternative -- fetching every country via `listAdminCountries`
+ *   and extracting codes -- does not work at current scale: the list
+ *   endpoint caps `pageSize` at 100, and we already have 108 rows in
+ *   the collection. Paginating through multiple calls to accumulate
+ *   codes would be both fragile (page-size coupling) and wasteful
+ *   (hydrating 108 full rows to throw away every field except one).
+ *
+ *   `distinct('code')` is the right primitive: a single server-side
+ *   projection of one indexed field. The payload is a few kilobytes
+ *   even at the theoretical maximum (~250 countries). At 108 rows
+ *   today, it is under a kilobyte.
+ *
+ * ---------------------------------------------------------------------
+ * WHY NO PAGINATION
+ * ---------------------------------------------------------------------
+ *
+ *   The result is deliberately unpaginated. The consumer is a Set
+ *   membership test in the client, not a browsable list. The
+ *   collection is bounded by the number of countries on Earth --
+ *   it will never grow past a few hundred rows, and shipping all
+ *   codes in one call is cheaper than any pagination contract.
+ *
+ *   If the collection ever grew past ~1000 rows (it will not --
+ *   ISO 3166-1 has 249 codes and that number moves by single digits
+ *   per decade), revisit. Until then, the paginated complexity
+ *   would be pure YAGNI.
+ *
+ * ---------------------------------------------------------------------
+ * COVERING-INDEX BEHAVIOR
+ * ---------------------------------------------------------------------
+ *
+ *   The `code_unique` index on the Country model covers this query
+ *   entirely -- Mongo reads the index only, never touches the
+ *   documents. The query planner picks the index automatically
+ *   because `distinct` on an indexed field is a canonical case.
+ *
+ *   No `.lean()` call is needed. `distinct` bypasses Mongoose
+ *   hydration entirely; the result is a plain array of primitives.
+ *
+ * ---------------------------------------------------------------------
+ * RETURN TYPE
+ * ---------------------------------------------------------------------
+ *
+ *   `Promise<readonly string[]>` -- matches the codebase's
+ *   preference for readonly collections in public API surfaces.
+ *   The cast inside the function is defensive: Mongoose's `distinct`
+ *   return type is generically typed, and the schema declares
+ *   `code: string` -- but the explicit cast ensures the caller sees
+ *   exactly the shape it expects regardless of Mongoose version
+ *   differences in the return-type inference.
+ */
+export async function listAllCountryCodes(): Promise<readonly string[]> {
+  const codes = await Country.distinct('code').exec();
+  return codes as string[];
 }
