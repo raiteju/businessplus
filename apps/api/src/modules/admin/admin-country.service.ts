@@ -10,20 +10,18 @@
  * WHAT LIVES HERE
  * ---------------------------------------------------------------------
  *
- *   Six read functions:
+ *   Read functions:
  *
  *     listCountries(filter, page, pageSize)
  *     countCountries(filter)
  *     getCountryById(id)
- *     listCountryCodes()          -- DEPRECATED, kept for compatibility
- *     listPickerCatalog()         -- the enable-picker's data source
- *     (see also the two internal composition helpers below)
+ *     listPickerCatalog()      -- the enable-picker's data source
  *
- *   Three write functions:
+ *   Write functions:
  *
  *     createCountry(input)
  *     updateCountry(id, input)
- *     enableCountry(code)         -- the unified "turn this on" action
+ *     enableCountry(code)      -- the unified "turn this on" action
  *
  *   NO DELETE. See the shared-types file header "NO DELETE ENDPOINT"
  *   for why. Deactivating via `updateCountry(id, { isActive: false })`
@@ -46,17 +44,10 @@
  *
  *   The client does not know or care which case applies. The server
  *   resolves it by calling `findCountryByCode(code)` once and
- *   branching on the result. The two cases share one endpoint, one
- *   Server Action, one button.
- *
- *   WHY NOT TWO ENDPOINTS (POST /create and PATCH /activate)? Because
- *   the operator's mental model is one operation: "turn this country
- *   on." Making them choose between two API calls based on a DB
- *   detail they cannot see is the wrong split. The distinction is
- *   an implementation detail of the server.
+ *   branching on the result.
  *
  * ---------------------------------------------------------------------
- * THE FIVE GUARDS (in order of evaluation)
+ * THE SIX GUARDS (in order of evaluation)
  * ---------------------------------------------------------------------
  *
  *   CREATE path:
@@ -66,36 +57,50 @@
  *
  *   UPDATE path:
  *
- *     1. COUNTRY_NOT_FOUND      (404)
- *     2. COUNTRY_CODE_IMMUTABLE (400)
- *     3. COUNTRY_SLUG_CONFLICT  (409)
+ *     1. COUNTRY_NOT_FOUND             (404)
+ *     2. COUNTRY_CODE_IMMUTABLE        (400)
+ *     3. COUNTRY_CURRENCY_IMMUTABLE    (400)
+ *     4. COUNTRY_SLUG_CONFLICT         (409)
  *
  *   ENABLE path:
  *
- *     1. COUNTRY_NOT_IN_ISO_LIST    (400)
- *        The submitted code is not in `ISO_COUNTRIES`. Defensive --
- *        the picker only shows codes from that list, so a code
- *        arriving here that is NOT in the list indicates a bug
- *        (a hand-crafted request, a stale client, etc).
+ *     1. COUNTRY_NOT_IN_ISO_LIST       (400)
+ *     2. COUNTRY_CURRENCY_UNSUPPORTED  (400)
+ *     3. COUNTRY_ALREADY_ACTIVE        (400)
  *
- *     2. COUNTRY_CURRENCY_UNSUPPORTED (400)
- *        The country's currency is not in the `CurrencyCode` union.
- *        The picker renders these entries DISABLED, but the server
- *        re-validates because clients cannot be trusted to honor
- *        UI state. This is what prevents an operator from enabling
- *        a market the platform cannot actually price.
+ *   The order matters. In `updateCountry`, the code guard fires
+ *   before the currency guard because code is the primary identifier
+ *   -- a "you cannot change this AND that" situation should surface
+ *   the fundamental problem first. The currency guard fires before
+ *   the slug probe for the same reason.
  *
- *     3. COUNTRY_ALREADY_ACTIVE     (400)
- *        The country is already active in the DB. The picker does
- *        not show active countries, so this is a defensive check --
- *        same class as the provider slice's `ALREADY_VERIFIED`.
+ * ---------------------------------------------------------------------
+ * WHY `code` AND `currency` ARE BOTH IMMUTABLE
+ * ---------------------------------------------------------------------
  *
- *   The order matters. `COUNTRY_NOT_IN_ISO_LIST` fires before the
- *   currency check because without an ISO entry we have no currency
- *   to check. `COUNTRY_CURRENCY_UNSUPPORTED` fires before the DB
- *   lookup because it is a hard invariant -- an unsupported-currency
- *   country must NEVER be enabled, even if it somehow ended up in
- *   the DB.
+ *   -- CODE (ISO 3166-1 alpha-2) --
+ *
+ *   The code is the lookup key for `?countryCode=AE` and every
+ *   cached or bookmarked reference to this country. Changing it
+ *   silently breaks every reference.
+ *
+ *   -- CURRENCY (ISO 4217) --
+ *
+ *   A country's currency is a FACT, not a policy decision. Aland
+ *   Islands uses EUR. Japan uses JPY. There is no business scenario
+ *   in which an operator should override the ISO reference.
+ *
+ *   The reason is not aesthetic. Changing a country's currency
+ *   retroactively would break every existing order, quotation,
+ *   subscription, and credit-ledger entry -- each of which carries
+ *   its own currency snapshot for pricing integrity. A currency
+ *   change is a migration, not a form edit.
+ *
+ *   Both fields are guarded in the service (not just the UI)
+ *   because a client that bypasses the console -- a script, a
+ *   Postman request, a future integration -- must not be able to
+ *   perform a change that the UI prevents. The service is the
+ *   authoritative gate.
  *
  * ---------------------------------------------------------------------
  * THE ERROR CLASS
@@ -105,10 +110,11 @@
  *   `code` union. The controller inspects `code` (not the message)
  *   to choose the HTTP status.
  *
- *   Codes this slice introduces:
+ *   Codes this slice introduces and their intended HTTP mapping:
  *
  *     COUNTRY_NOT_FOUND              -> 404
  *     COUNTRY_CODE_IMMUTABLE         -> 400
+ *     COUNTRY_CURRENCY_IMMUTABLE     -> 400
  *     COUNTRY_CODE_CONFLICT          -> 409
  *     COUNTRY_SLUG_CONFLICT          -> 409
  *     COUNTRY_NOT_IN_ISO_LIST        -> 400   (enable only)
@@ -139,20 +145,16 @@
  *   - NO schema validation. The routes layer's Zod schemas enforce
  *     shape, format, and length contracts BEFORE the controller
  *     invokes this service. A malformed body never reaches this
- *     file. The service assumes well-typed input and does not
- *     defensively re-validate.
+ *     file.
  *
  *   - NO URL parsing. The controller reads `req.params.id` and
- *     passes the string to this file. The service does not know
- *     about HTTP.
+ *     passes the string to this file.
  *
- *   - NO notification or cache invalidation. Adding or enabling a
- *     country does not send an email; the Web Server Actions
- *     handle the `revalidateTag('geo', 'default')` call.
+ *   - NO notification or cache invalidation. The Web Server Actions
+ *     handle `revalidateTag('geo', 'default')`.
  *
  *   - NO cascade to City documents on `isActive` change. The
- *     cascade is a READ-layer concern -- see the shared-types
- *     header "COUNTRY vs CITY -- SOFT CASCADE ON isActive".
+ *     cascade is a READ-layer concern.
  *
  *   - NO transaction / locking around the enable action. See
  *     "ACCEPTED TOCTOU RACE" at the bottom of `enableCountry`.
@@ -215,12 +217,12 @@ const ISO_COUNTRIES_BY_CODE: ReadonlyMap<
 /**
  * The complete set of error codes this service can emit. Mapped to
  * HTTP status codes by the controller's `errorHandler`. See "THE
- * ERROR CLASS" in the file header for the mapping and the tracked
- * dependency on `errorHandler`.
+ * ERROR CLASS" in the file header.
  */
 export type AdminCountryErrorCode =
   | 'COUNTRY_NOT_FOUND'
   | 'COUNTRY_CODE_IMMUTABLE'
+  | 'COUNTRY_CURRENCY_IMMUTABLE'
   | 'COUNTRY_CODE_CONFLICT'
   | 'COUNTRY_SLUG_CONFLICT'
   | 'COUNTRY_NOT_IN_ISO_LIST'
@@ -389,19 +391,7 @@ export async function getCountryById(
  *   page (which sorts active-first to prioritize the operator's
  *   live markets), the picker is a lookup tool -- the operator
  *   types "germ" and expects "Germany" to appear near the top of
- *   the filtered results. Active-first sorting would be confusing
- *   in a list that by definition contains no active entries.
- *
- *   The sort is done in-process (`.sort()` on the composed array)
- *   rather than via a Mongo collation because the source data is
- *   already in memory (`ISO_COUNTRIES` is a static array) -- a
- *   database round-trip to sort 246 rows would be slower and
- *   pointless.
- *
- *   Collation edge case: "Aland Islands" (from "Åland") and other
- *   diacritic names sort by their ASCII form, not their native
- *   character. That's acceptable -- the ISO list already stores
- *   ASCII-normalized names, so the sort matches the display.
+ *   the filtered results.
  */
 export async function listPickerCatalog(): Promise<
   readonly AdminCountryPickerEntry[]
@@ -440,11 +430,6 @@ export async function listPickerCatalog(): Promise<
  *
  * On success, uses `Country.create(...)` (not `insertOne`) so the
  * schema's `default` and `required` validators fire.
- *
- * The `code` and `slug` arguments are normalized (uppercased /
- * lowercased respectively) before probing. The routes layer's Zod
- * schemas require the correct case, so this normalization is
- * defensive.
  */
 export async function createCountry(
   input: CreateCountryInput,
@@ -492,13 +477,42 @@ export async function createCountry(
  * Update a country.
  *
  * GUARDS (in order):
- *   1. COUNTRY_NOT_FOUND      -- id does not resolve (or is malformed)
- *   2. COUNTRY_CODE_IMMUTABLE -- body carries a DIFFERING `code`
- *   3. COUNTRY_SLUG_CONFLICT  -- body carries a DIFFERING `slug` that
- *                                another row already owns
+ *   1. COUNTRY_NOT_FOUND            -- id does not resolve
+ *   2. COUNTRY_CODE_IMMUTABLE       -- body carries a DIFFERING code
+ *   3. COUNTRY_CURRENCY_IMMUTABLE   -- body carries a DIFFERING
+ *                                      currency
+ *   4. COUNTRY_SLUG_CONFLICT        -- body carries a DIFFERING slug
+ *                                      that another row already owns
  *
- * An empty body `{}` produces a no-op that re-reads the current row
- * and returns it WITHOUT a write.
+ * ---------------------------------------------------------------------
+ * WHY THE CODE AND CURRENCY GUARDS FIRE ON "DIFFERING" ONLY
+ * ---------------------------------------------------------------------
+ *
+ *   Both guards are no-ops when the submitted value equals the
+ *   stored value. That allows a caller to send the current value as
+ *   a "no-op rename-to-self" -- useful for clients that always send
+ *   a full payload rather than a partial one.
+ *
+ *   A DIFFERING value is the error condition. The service sees the
+ *   client's INTENT (which the wire shape preserves by keeping
+ *   `code?` and `currency?` as optional on `UpdateCountryInput`) and
+ *   rejects it with a specific message. If the schema silently
+ *   stripped these fields instead, a client that mistakenly tried
+ *   to rename would see a 200 with no visible change -- worse than
+ *   a loud 400.
+ *
+ * ---------------------------------------------------------------------
+ * FIELD-BY-FIELD APPLICATION
+ * ---------------------------------------------------------------------
+ *
+ *   Only the fields present in the body are written. An empty body
+ *   `{}` produces a no-op that re-reads the current row and returns
+ *   it WITHOUT a write -- skipping the write avoids a pointless
+ *   `updatedAt` bump when nothing changed.
+ *
+ * `runValidators: true` is set so the schema's field-level
+ * validators (`slug` regex, `name` length) fire on the updated
+ * values.
  */
 export async function updateCountry(
   id: string,
@@ -512,6 +526,8 @@ export async function updateCountry(
     );
   }
 
+  // Guard 2: code immutability. A matching code is a no-op; a
+  // DIFFERING code is a hard error.
   if (input.code !== undefined) {
     const normalizedCode = input.code.toUpperCase();
     if (normalizedCode !== existing.code) {
@@ -523,14 +539,28 @@ export async function updateCountry(
     }
   }
 
+  // Guard 3: currency immutability. Same pattern as the code guard.
+  // See "WHY `code` AND `currency` ARE BOTH IMMUTABLE" in the file
+  // header for the reasoning -- the short version is that currency
+  // is defined by the ISO reference, not by an operator, and
+  // changing it retroactively would break every existing order,
+  // quotation, and subscription tied to the market.
+  if (input.currency !== undefined) {
+    if (input.currency !== existing.currency) {
+      throw new AdminCountryError(
+        'COUNTRY_CURRENCY_IMMUTABLE',
+        `Country currency cannot be changed after creation. ` +
+          `Current currency is '${existing.currency}'; received '${input.currency}'.`,
+      );
+    }
+  }
+
+  // Build the $set payload field by field. Only fields present on
+  // the body are written.
   const $set: Record<string, unknown> = {};
 
   if (input.name !== undefined) {
     $set.name = input.name;
-  }
-
-  if (input.currency !== undefined) {
-    $set.currency = input.currency;
   }
 
   if (input.isActive !== undefined) {
@@ -541,6 +571,8 @@ export async function updateCountry(
     const normalizedSlug = input.slug.toLowerCase();
 
     if (normalizedSlug !== existing.slug) {
+      // Guard 4: slug uniqueness. Only probe when the slug is
+      // actually changing.
       const slugOwner = await findCountryBySlug(normalizedSlug);
       if (
         slugOwner !== null &&
@@ -553,8 +585,13 @@ export async function updateCountry(
       }
       $set.slug = normalizedSlug;
     }
+    // slug === existing.slug: fall through, no write for this field.
   }
 
+  // No-op short-circuit: if nothing actually changed, return the
+  // current row without a write. This avoids a pointless
+  // `updatedAt` bump on an empty PATCH and keeps the read path
+  // idempotent.
   if (Object.keys($set).length === 0) {
     return toAdminCountryView(existing);
   }
@@ -595,9 +632,6 @@ export async function updateCountry(
  *   CASE B -- country in the DB as inactive:
  *     Activates it (`isActive: true`).
  *
- * The picker does not distinguish the two cases; the operator just
- * clicks "Enable" on an entry.
- *
  * GUARDS (in order):
  *   1. COUNTRY_NOT_IN_ISO_LIST     -- the code is not in the reference
  *   2. COUNTRY_CURRENCY_UNSUPPORTED -- currency not in the union
@@ -605,15 +639,6 @@ export async function updateCountry(
  *
  * On success, returns the enabled AdminCountryView (regardless of
  * which case was hit).
- *
- * ---------------------------------------------------------------------
- * WHY `code` IS NORMALIZED BUT NOT VALIDATED FOR SHAPE
- * ---------------------------------------------------------------------
- *
- *   The controller's Zod schema enforces the `^[A-Z]{2}$` shape
- *   before this function is called. The service uppercases the code
- *   defensively so a direct caller (a future internal job, a test)
- *   cannot bypass the reference lookup by sending lowercase.
  *
  * ---------------------------------------------------------------------
  * ACCEPTED TOCTOU RACE (same class as admin-user's LAST_ADMIN)
@@ -624,37 +649,21 @@ export async function updateCountry(
  *   same country. The consequences are bounded:
  *
  *     - Case A + concurrent Case A:
- *         Both see "not in DB" and both call `Country.create(...)`.
  *         Mongo's `code_unique` index rejects the second insert with
- *         a duplicate-key error. That error propagates and produces
- *         a 500. Ugly, but not corrupt -- the DB ends in a valid
- *         state with exactly one row.
+ *         a duplicate-key error. Ugly, but not corrupt.
  *
- *     - Case A + concurrent Case B (different code): independent,
- *         no conflict.
+ *     - Case B + concurrent Case B (same code):
+ *         Idempotent no-op.
  *
- *     - Case B + concurrent Case B (same code, both see inactive):
- *         Both call `updateOne({ isActive: true })`. The second is
- *         an idempotent no-op. The DB ends in the correct state.
- *
- *   The window is small (two round-trips) and the admin console is
- *   single-actor in practice. Accepted for v1 -- the same posture
- *   as the user slice's last-admin guard.
- *
- *   A future hardening (if the race becomes a real problem) is a
- *   `findOneAndUpdate(..., { upsert: true })` with a conditional
- *   `$setOnInsert` / `$set` split that handles both cases in a
- *   single round-trip. Not done today -- the current two-step
- *   shape is more readable and the failure mode is a loud 500, not
- *   silent corruption.
+ *   Accepted for v1 -- same posture as the user slice's last-admin
+ *   guard.
  */
 export async function enableCountry(
   code: string,
 ): Promise<AdminCountryView> {
   const normalizedCode = code.toUpperCase();
 
-  // Guard 1: reference-data check. A code not in the ISO list is a
-  // client bug (the picker only shows codes from that list).
+  // Guard 1: reference-data check.
   const isoCountry = ISO_COUNTRIES_BY_CODE.get(normalizedCode);
   if (isoCountry === undefined) {
     throw new AdminCountryError(
@@ -663,8 +672,7 @@ export async function enableCountry(
     );
   }
 
-  // Guard 2: currency support. An unsupported-currency country must
-  // never be enabled -- it cannot be priced by the platform.
+  // Guard 2: currency support.
   if (!SUPPORTED_CURRENCIES.has(isoCountry.currency)) {
     throw new AdminCountryError(
       'COUNTRY_CURRENCY_UNSUPPORTED',
@@ -679,11 +687,6 @@ export async function enableCountry(
 
   if (existing === null) {
     // Case A: not in DB -- create it active.
-    //
-    // The cast from `isoCountry.currency` (raw string) to
-    // `CurrencyCode` is safe: we just verified the string is in the
-    // supported set. TypeScript cannot infer that from a
-    // Set<string>.has() check, so the cast is required.
     const created = await Country.create({
       code: isoCountry.code,
       name: isoCountry.name,
@@ -703,9 +706,7 @@ export async function enableCountry(
     });
   }
 
-  // Guard 3: already-active check. The picker does not show active
-  // countries, so this is defensive -- but a loud error is better
-  // than a silent no-op for a state-transition endpoint.
+  // Guard 3: already-active check.
   if (existing.isActive) {
     throw new AdminCountryError(
       'COUNTRY_ALREADY_ACTIVE',
@@ -723,8 +724,6 @@ export async function enableCountry(
     .exec();
 
   if (updated === null) {
-    // Defensive: we just read this row a moment ago. A null return
-    // here means it was deleted between read and update.
     throw new AdminCountryError(
       'COUNTRY_NOT_FOUND',
       `Country '${normalizedCode}' disappeared between read and update.`,
