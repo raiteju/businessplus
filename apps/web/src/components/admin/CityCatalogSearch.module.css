@@ -1,0 +1,252 @@
+/*
+ * @businessplus/web -- CityCatalogSearch styles
+ *
+ * Companion module for components/admin/CityCatalogSearch.tsx.
+ * Every class referenced in the TSX is defined here; nothing else
+ * is exported.
+ *
+ * Palette matches the rest of the admin console
+ * (CityForm.module.css, CountryForm.module.css, PageForm.module.css,
+ * the admin list modules): near-black text, gray-300 input borders,
+ * white surface, blue focus rings, red error surface. Literal hex
+ * values, per the palette note in PageForm.module.css.
+ *
+ * -----------------------------------------------------------------------
+ * STRUCTURE
+ * -----------------------------------------------------------------------
+ *
+ *   A searchable widget laid out as:
+ *
+ *     [Label]
+ *     [Input]                                   <- the typeahead input
+ *     [Hint]
+ *     [Error banner]                            <- only when error
+ *     [Result list]  OR  [Empty-state text]     <- mutually exclusive
+ *
+ *   The `.srOnly` region is never visible -- it carries the
+ *   screen-reader status message. Standard "visually hidden" CSS
+ *   (clip, absolute positioning, 1px size) that keeps the element
+ *   in the accessibility tree while removing it from the visual
+ *   layout.
+ *
+ * -----------------------------------------------------------------------
+ * CLASSES
+ * -----------------------------------------------------------------------
+ *
+ *   .container      -- outer wrapper, vertical stack
+ *   .label          -- the "Search the catalog" label
+ *   .input          -- the typeahead input (matches CityForm's .input)
+ *   .hint           -- muted hint below the input
+ *   .srOnly         -- visually-hidden status region
+ *   .error          -- red error banner (matches CityForm's .banner)
+ *   .empty          -- muted centered text for empty/loading states
+ *   .results        -- the <ul> of result rows
+ *   .resultsDimmed  -- applied to .results while a new search is in
+ *                      flight; fades the list without unmounting it,
+ *                      so the operator does not see the results
+ *                      disappear and re-appear on every keystroke
+ *   .resultItem     -- <li> reset
+ *   .entry          -- one result <button> (full-width, flex row)
+ *   .entryName      -- primary text (city name)
+ *   .entryMeta      -- secondary text (region . population)
+ */
+
+/* ----------------------------------------------------------------------- */
+/* Container                                                                */
+/* ----------------------------------------------------------------------- */
+
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fafafa;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Label + input                                                            */
+/* ----------------------------------------------------------------------- */
+
+.label {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #111827;
+}
+
+.input {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.3;
+  color: #111827;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  outline: none;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+  box-sizing: border-box;
+}
+
+.input::placeholder {
+  color: #9ca3af;
+}
+
+.input:hover:not(:disabled) {
+  border-color: #9ca3af;
+}
+
+.input:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+.input:disabled {
+  color: #6b7280;
+  background: #f9fafb;
+  border-color: #e5e7eb;
+  cursor: not-allowed;
+}
+
+.hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Screen-reader-only status region                                         */
+/* ----------------------------------------------------------------------- */
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Error banner                                                             */
+/* ----------------------------------------------------------------------- */
+
+.error {
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #991b1b;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Empty state                                                              */
+/* ----------------------------------------------------------------------- */
+
+.empty {
+  margin: 0;
+  padding: 12px 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #6b7280;
+  text-align: center;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Result list                                                              */
+/* ----------------------------------------------------------------------- */
+
+.results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  background: #ffffff;
+  max-height: 320px;
+  overflow-y: auto;
+  transition: opacity 120ms ease;
+}
+
+/*
+ * Fade the list while a new search is in flight. The list is NOT
+ * unmounted -- unmounting would collapse the widget's height on
+ * every keystroke, causing visible layout jitter. A slight opacity
+ * change communicates "updating" without the jitter.
+ */
+.resultsDimmed {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.resultItem {
+  /* li reset -- the entry button carries all the visual weight */
+}
+
+.resultItem:not(:last-child) {
+  border-bottom: 1px solid #f3f4f6;
+}
+
+/* ----------------------------------------------------------------------- */
+/* One result row                                                           */
+/* ----------------------------------------------------------------------- */
+
+.entry {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.3;
+  text-align: left;
+  color: #111827;
+  background: #ffffff;
+  border: none;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.entry:hover:not(:disabled) {
+  background: #f9fafb;
+}
+
+.entry:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: -2px;
+}
+
+.entry:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.entryName {
+  font-weight: 500;
+  color: #111827;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+}
+
+.entryMeta {
+  font-size: 12px;
+  color: #6b7280;
+  white-space: nowrap;
+  flex-shrink: 0;
+}

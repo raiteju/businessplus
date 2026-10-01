@@ -11,35 +11,31 @@
  * palette note in PageForm.module.css.
  *
  * -----------------------------------------------------------------------
- * STRUCTURE -- SAME AS CountryForm, PLUS ONE NEW ROW LAYOUT
+ * STRUCTURE -- SAME AS CountryForm, PLUS TWO NEW CLASSES THIS REVISION
  * -----------------------------------------------------------------------
  *
- *   Every class except the two listed under "NEW CLASSES" is
- *   byte-identical to its equivalent in CountryForm.module.css.
- *   The single structural addition is the two-column layout for
- *   the coordinate pair (`.fieldRow` + `.fieldSubgroup` +
- *   `.fieldSubLabel`).
+ *   Every class except the two listed under "NEW CLASSES (this
+ *   revision)" is byte-identical to its equivalent in
+ *   CountryForm.module.css. The single structural addition is the
+ *   two-column layout for the coordinate pair (`.fieldRow` +
+ *   `.fieldSubgroup` + `.fieldSubLabel`).
  *
  * -----------------------------------------------------------------------
- * NEW CLASSES vs CountryForm
+ * NEW CLASSES (this revision)
  * -----------------------------------------------------------------------
  *
- *   .fieldRow      -- two-column grid. Used exactly once, for the
- *                     longitude / latitude pair. Collapses to a
- *                     single column below 480px so the two
- *                     coordinate inputs do not become unusably
- *                     narrow on a phone.
+ *   .fieldError  -- inline validation message under a single field.
+ *                   Red text, no background, sits inside the
+ *                   fieldGroup's gap. Appears only after the field
+ *                   has been blurred AND is invalid.
  *
- *   .fieldSubgroup -- the wrapper for one cell of .fieldRow. Holds
- *                     a sub-label and an input. Distinct from
- *                     .fieldGroup so the outer grid cannot
- *                     accidentally nest a group inside a cell and
- *                     inherit the wrong gap.
- *
- *   .fieldSubLabel -- the smaller label above each cell's input.
- *                     Reads as a subordinate to the outer field
- *                     label ("Center coordinates"), one visual
- *                     step down in weight and colour.
+ *   .formSummary -- a single "the form is not yet submittable"
+ *                   line above the action buttons. Amber-toned
+ *                   surface -- deliberately distinct from the red
+ *                   .banner (which reports SERVER errors). Amber
+ *                   says "attention needed"; red says "the request
+ *                   failed". Two different problems, two different
+ *                   visual registers.
  */
 
 /* ----------------------------------------------------------------------- */
@@ -54,7 +50,7 @@
 }
 
 /* ----------------------------------------------------------------------- */
-/* Error banner                                                             */
+/* Error banner (server-side failures)                                      */
 /* ----------------------------------------------------------------------- */
 
 .banner {
@@ -65,6 +61,20 @@
   color: #991b1b;
   background: #fef2f2;
   border: 1px solid #fecaca;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Form summary (client-side validation summary)                            */
+/* ----------------------------------------------------------------------- */
+
+.formSummary {
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #92400e;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
 }
 
 /* ----------------------------------------------------------------------- */
@@ -89,6 +99,14 @@
   font-size: 12px;
   line-height: 1.5;
   color: #6b7280;
+}
+
+.fieldError {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #b91c1c;
+  font-weight: 500;
 }
 
 /* ----------------------------------------------------------------------- */

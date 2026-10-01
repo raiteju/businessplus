@@ -17,10 +17,11 @@
  *     { mode: 'edit';   city: AdminCityView }
  *
  *   Create needs the ACTIVE-countries list to populate the parent
- *   `<select>`. Edit does not: the parent country is IMMUTABLE and
- *   renders as read-only display sourced from the city's own
- *   denormalized `countryName` / `countryCode` fields -- no second
- *   fetch, no dropdown with a single disabled option.
+ *   `<select>` AND to feed the catalog search. Edit does not: the
+ *   parent country is IMMUTABLE and renders as read-only display
+ *   sourced from the city's own denormalized `countryName` /
+ *   `countryCode` fields -- no second fetch, no dropdown with a
+ *   single disabled option.
  *
  *   Same discriminated-union discipline the review-slice forms use.
  *   TypeScript narrows `props` on `props.mode`, so the `<select>`
@@ -29,7 +30,39 @@
  *   scattered through the render.
  *
  * ---------------------------------------------------------------------
- * WHY THE PARENT COUNTRY IS NOT EDITABLE IN EDIT MODE
+ * WHY THE CATALOG SEARCH LIVES INSIDE THE FORM (NOT THE PAGE)
+ * ---------------------------------------------------------------------
+ *
+ *   `CityCatalogSearch` (the debounced typeahead that searches the
+ *   GeoNames reference catalog) is a child of THIS component, not
+ *   of the page. Reason: the search is fundamentally an INPUT
+ *   METHOD for the form's fields -- the operator picks a catalog
+ *   entry, and the form fields populate.
+ *
+ *   Co-locating the search with the field state means `onSelect`
+ *   can call the existing `setName`, `setSlug`, `setLng`, `setLat`,
+ *   and `setTimezone` setters DIRECTLY. The alternative -- a
+ *   `prefill?: CityCatalogEntry` prop on the form, driven from the
+ *   page -- would require either a `key` remount (destroying and
+ *   recreating the form on every pick) or a `useEffect`-based
+ *   re-sync that fights React's "state initializers run once"
+ *   semantics.
+ *
+ * ---------------------------------------------------------------------
+ * WHY THE CATALOG SEARCH IS CREATE-MODE ONLY
+ * ---------------------------------------------------------------------
+ *
+ *   In EDIT mode, the parent country is IMMUTABLE -- the service
+ *   rejects a differing `countryId` with `CITY_COUNTRY_IMMUTABLE`.
+ *   Offering a "search a different country's catalog" affordance
+ *   would be a lie: the picked entry could not be applied, because
+ *   the entry belongs to a different country's candidate list.
+ *
+ *   So the search mounts ONLY when `props.mode === 'create'`. See
+ *   the mount site for the gate.
+ *
+ * ---------------------------------------------------------------------
+ * WHY countryId IS NOT EDITABLE IN EDIT MODE
  * ---------------------------------------------------------------------
  *
  *   `countryId` is IMMUTABLE after creation -- the service rejects
@@ -41,9 +74,7 @@
  *   The edit payload therefore OMITS `countryId` entirely. The
  *   service's immutability guard fires only on `input.countryId !==
  *   undefined`, so an update that never sends the field cannot trip
- *   it. This is the correct shape, not a workaround. See
- *   `admin-cities/[id]/page.tsx` "WHY THE PARENT COUNTRY IS NOT A
- *   FORM FIELD".
+ *   it. This is the correct shape, not a workaround.
  *
  * ---------------------------------------------------------------------
  * WHY CENTER IS TWO FIELDS, NOT ONE
@@ -62,10 +93,44 @@
  *   ordering explicitly. The form parses the two strings to numbers
  *   on submit and constructs the tuple.
  *
- *   The tuple order is enforced by the server's Zod schema
- *   (`admin-city.controller.ts` `geoPointSchema`) and by the
- *   model's coordinate-range validator. Client-side validation
- *   below mirrors both -- a UX guard, not a security boundary.
+ *   DECIMAL DEGREES ONLY. The inputs accept `87.34` and `26.98`
+ *   -- not DMS ("87 deg 20 min 0 sec"), not "87,34", not "87d20m".
+ *   A pasted DMS string from a mapping tool will render as `NaN`
+ *   when parsed and fail validation with a visible error. See
+ *   "WHY THE VALIDATION ERRORS ARE VISIBLE" below.
+ *
+ * ---------------------------------------------------------------------
+ * WHY THE VALIDATION ERRORS ARE VISIBLE (added this revision)
+ * ---------------------------------------------------------------------
+ *
+ *   Earlier revisions of this form disabled the submit button when
+ *   any field was invalid, but gave NO indication of WHICH field
+ *   was wrong or WHY. An operator who pasted DMS coordinates from a
+ *   map tool would see a permanently-greyed-out "Create city"
+ *   button with no clue what to fix -- the single worst UX failure
+ *   mode a disabled-button pattern can produce.
+ *
+ *   The fix has three parts:
+ *
+ *     1. PER-FIELD BLURRED TRACKING. A `blurred` state object
+ *        records whether the operator has left each field yet. An
+ *        error message appears under a field ONLY after it has been
+ *        blurred AND is invalid. This prevents the form from
+ *        showing red on a pristine create page where the operator
+ *        has not typed anything.
+ *
+ *     2. INLINE ERROR MESSAGES. Each invalid field renders a
+ *        `<p className={styles.fieldError}>` below it with a
+ *        specific message ("Longitude must be a decimal number
+ *        between -180 and 180.") -- not a generic "invalid input".
+ *
+ *     3. FORM SUMMARY. A single line above the action buttons tells
+ *        the operator the form is not yet submittable and points to
+ *        the fields above. The submit button also carries a `title`
+ *        attribute, so hovering explains why it is disabled.
+ *
+ *   The summary line only appears when at least one field has been
+ *   blurred -- a pristine form does not nag.
  *
  * ---------------------------------------------------------------------
  * WHY `serviceRadiusKm` IS A TEXT INPUT WITH `inputMode="numeric"`
@@ -126,9 +191,34 @@
  * ERROR HANDLING -- ONE BANNER, NO DIALOG
  * ---------------------------------------------------------------------
  *
- *   Every action failure surfaces in a single inline error banner
- *   above the fields. The banner is cleared at the start of every
- *   submit attempt.
+ *   Server-side failures (a slug conflict, a re-parent attempt, a
+ *   network error) surface in a single inline error banner above
+ *   the fields. The banner is cleared at the start of every submit
+ *   attempt.
+ *
+ *   The banner is DISTINCT from the per-field validation errors:
+ *
+ *     - The banner is a SERVER response ("the API rejected this").
+ *     - The per-field errors are CLIENT-side checks ("this field
+ *       cannot possibly be submitted").
+ *
+ *   Both can appear together -- they describe different layers of
+ *   the same form.
+ *
+ * ---------------------------------------------------------------------
+ * WHY STATE IS SEEDED FROM PROPS VIA useState, NOT useEffect
+ * ---------------------------------------------------------------------
+ *
+ *   The initial field values come from `props.city` in edit mode
+ *   (or empty in create mode), seeded via `useState` initializers.
+ *   React runs those ONCE on first mount -- not on prop changes.
+ *
+ *   After a successful edit, `router.refresh()` re-renders the
+ *   parent Server Component with a NEW `city` prop. The parent
+ *   page's `key={city.id:city.updatedAt}` forces a REMOUNT of this
+ *   component, which re-runs every initializer with the fresh data.
+ *
+ *   Same pattern as `CountryForm`.
  *
  * ---------------------------------------------------------------------
  * WHAT THIS FILE DOES NOT DO
@@ -136,15 +226,12 @@
  *
  *   - No optimistic update. Success calls `router.push()` (create)
  *     or `router.refresh()` (edit).
- *   - No cache invalidation. That lives in the Server Actions
- *     (`admin-cities.action.ts` calls `revalidateTag('geo')` and
- *     `revalidatePath`).
+ *   - No cache invalidation. That lives in the Server Actions.
  *   - No metadata. That lives on the page.
- *   - No slug auto-generation from name. Operators choose slugs
- *     deliberately; auto-generating one on every keystroke fights
- *     the operator who is about to change it. If a "Suggest slug"
- *     affordance is ever wanted, it is a button next to the field,
- *     not a silent on-change rewrite.
+ *   - No slug auto-generation ON EVERY KEYSTROKE. The slugify
+ *     helper runs ONCE when a catalog entry is picked -- not as the
+ *     operator types. Auto-rewriting a slug mid-edit would fight an
+ *     operator who is trying to customize it.
  */
 
 import { useRouter } from 'next/navigation';
@@ -153,9 +240,12 @@ import { useState } from 'react';
 import type {
   AdminCityView,
   AdminCountryView,
+  CityCatalogEntry,
 } from '@businessplus/shared-types';
 
 import { createCity, updateCity } from '../../lib/actions/admin-cities.action';
+
+import { CityCatalogSearch } from './CityCatalogSearch';
 
 import styles from './CityForm.module.css';
 
@@ -171,7 +261,7 @@ interface CityFormCreateProps {
    * The active countries that can be a parent. Fetched by the
    * parent Server Component (`cities/new/page.tsx`) with
    * `isActive: true`. Only active countries appear in the
-   * `<select>`.
+   * `<select>` AND in the catalog search's scope.
    */
   readonly countries: readonly AdminCountryView[];
 }
@@ -210,25 +300,35 @@ const LAT_MIN = -90;
 const LAT_MAX = 90;
 
 // -----------------------------------------------------------------------------
+// Blurred-field tracking shape
+// -----------------------------------------------------------------------------
+
+interface BlurredState {
+  name: boolean;
+  slug: boolean;
+  lng: boolean;
+  lat: boolean;
+  serviceRadiusKm: boolean;
+  timezone: boolean;
+}
+
+const INITIAL_BLURRED: BlurredState = {
+  name: false,
+  slug: false,
+  lng: false,
+  lat: false,
+  serviceRadiusKm: false,
+  timezone: false,
+};
+
+// -----------------------------------------------------------------------------
 // Component
 // -----------------------------------------------------------------------------
 
 export function CityForm(props: CityFormProps) {
   const router = useRouter();
 
-  // -- Field state. Seeded from the props. The parent page keys this
-  //    component on `${id}:${updatedAt}` in edit mode, so a
-  //    server-side change forces a remount with fresh seeds. --
-  //
-  //    NOTE: no `countryId` state in edit mode -- the field is
-  //    display-only and never written. Keeping it out of the form
-  //    state is the cleanest way to guarantee it never reaches the
-  //    payload. Same reasoning as `currency` on CountryForm.
-  //
-  //    Numeric fields are held as STRINGS (not numbers) so the
-  //    operator can type partial values ("-", "25.", "") without
-  //    React coercing them to NaN mid-keystroke. Parsing happens at
-  //    submit time and again for validation.
+  // -- Field state -------------------------------------------------------
   const [countryId, setCountryId] = useState<string>(
     props.mode === 'create' ? '' : props.city.countryId,
   );
@@ -258,94 +358,29 @@ export function CityForm(props: CityFormProps) {
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
-  // ---------------------------------------------------------------------------
-  // Handlers
-  // ---------------------------------------------------------------------------
+  // -- Blurred-field tracking (see "WHY THE VALIDATION ERRORS ARE
+  //    VISIBLE" in the file header) --
+  const [blurred, setBlurred] = useState<BlurredState>(INITIAL_BLURRED);
 
-  /**
-   * Submit the create or update.
-   *
-   * `countryId` is DELIBERATELY OMITTED from the edit payload. The
-   * service's `updateCity` treats `undefined` as "no change
-   * attempted" and skips the immutability check. See "WHY THE
-   * PARENT COUNTRY IS NOT EDITABLE IN EDIT MODE" in the file
-   * header.
-   *
-   * `isActive` is DELIBERATELY OMITTED from the create payload.
-   * New cities are created active (matching the model's default).
-   */
-  async function handleSubmit(
-    e: FormEvent<HTMLFormElement>,
-  ): Promise<void> {
-    e.preventDefault();
-    if (isSubmitting) {
-      return;
-    }
-
-    setError(null);
-
-    // Parse the numeric fields up front so both branches use the
-    // same values. Validation has already disabled the submit
-    // button on an invalid form, but re-parsing here keeps the
-    // payload construction self-contained -- if the validation
-    // thresholds ever drift, this is the one place that would
-    // disagree with them.
-    const parsedLng = Number(lng);
-    const parsedLat = Number(lat);
-    const parsedRadius = Number(serviceRadiusKm);
-
-    setIsSubmitting(true);
-
-    if (props.mode === 'create') {
-      const result = await createCity({
-        countryId,
-        name: name.trim(),
-        slug: slug.trim().toLowerCase(),
-        center: [parsedLng, parsedLat],
-        serviceRadiusKm: parsedRadius,
-        timezone: timezone.trim(),
-      });
-
-      setIsSubmitting(false);
-
-      if (!result.success) {
-        setError(result.error);
-        return;
-      }
-
-      // Navigate to the newly-created resource. The action already
-      // revalidated the geo cache and the root layout, so the
-      // detail page's fetch sees fresh data on first paint.
-      router.push(`/admin/cities/${result.city.id}`);
-      return;
-    }
-
-    const result = await updateCity(props.city.id, {
-      name: name.trim(),
-      slug: slug.trim().toLowerCase(),
-      center: [parsedLng, parsedLat],
-      serviceRadiusKm: parsedRadius,
-      timezone: timezone.trim(),
-      isActive,
-      // countryId intentionally omitted -- immutable
-    });
-
-    setIsSubmitting(false);
-
-    if (!result.success) {
-      setError(result.error);
-      return;
-    }
-
-    // The action revalidated; the refresh re-reads the row and
-    // re-renders the parent Server Component with fresh props. The
-    // parent's `key` on this component forces a remount, re-seeding
-    // every field from the new server state.
-    router.refresh();
+  function markBlurred(field: keyof BlurredState): void {
+    setBlurred((prev) =>
+      prev[field] ? prev : { ...prev, [field]: true },
+    );
   }
 
   // ---------------------------------------------------------------------------
-  // Derived -- validation state
+  // Derived -- country context for the catalog search
+  // ---------------------------------------------------------------------------
+
+  const selectedCountryCode: string =
+    props.mode === 'create'
+      ? (props.countries.find((c) => c.id === countryId)?.code ?? '')
+      : '';
+
+  // ---------------------------------------------------------------------------
+  // Derived -- validation
+  //
+  // Computed BEFORE handlers so the handlers can reference them.
   // ---------------------------------------------------------------------------
 
   const trimmedName = name.trim();
@@ -387,8 +422,6 @@ export function CityForm(props: CityFormProps) {
     parsedRadiusNum >= RADIUS_MIN &&
     parsedRadiusNum <= RADIUS_MAX;
 
-  // In edit mode the country is immutable and not a form input --
-  // it is always "valid". In create mode a selection is required.
   const isCountryValid =
     props.mode === 'edit' || countryId.length > 0;
 
@@ -401,11 +434,102 @@ export function CityForm(props: CityFormProps) {
     isRadiusValid &&
     isTimezoneValid;
 
+  // Whether to show the "form is not yet submittable" summary line.
+  // Only when at least one field has been blurred, so a pristine
+  // form does not nag.
+  const anyBlurred =
+    blurred.name ||
+    blurred.slug ||
+    blurred.lng ||
+    blurred.lat ||
+    blurred.serviceRadiusKm ||
+    blurred.timezone;
+
+  const showFormSummary = !isFormValid && anyBlurred && !isSubmitting;
+
+  // ---------------------------------------------------------------------------
+  // Handlers
+  // ---------------------------------------------------------------------------
+
+  function handleCatalogSelect(entry: CityCatalogEntry): void {
+    setName(entry.name);
+    setSlug(slugify(entry.name));
+    setLng(String(entry.center[0]));
+    setLat(String(entry.center[1]));
+    setTimezone(entry.timezone ?? '');
+  }
+
+  async function handleSubmit(
+    e: FormEvent<HTMLFormElement>,
+  ): Promise<void> {
+    e.preventDefault();
+    if (isSubmitting || !isFormValid) {
+      return;
+    }
+
+    setError(null);
+
+    const parsedLng = Number(lng);
+    const parsedLat = Number(lat);
+    const parsedRadius = Number(serviceRadiusKm);
+
+    setIsSubmitting(true);
+
+    if (props.mode === 'create') {
+      const result = await createCity({
+        countryId,
+        name: name.trim(),
+        slug: slug.trim().toLowerCase(),
+        center: [parsedLng, parsedLat],
+        serviceRadiusKm: parsedRadius,
+        timezone: timezone.trim(),
+      });
+
+      setIsSubmitting(false);
+
+      if (!result.success) {
+        setError(result.error);
+        return;
+      }
+
+      router.push(`/admin/cities/${result.city.id}`);
+      return;
+    }
+
+    const result = await updateCity(props.city.id, {
+      name: name.trim(),
+      slug: slug.trim().toLowerCase(),
+      center: [parsedLng, parsedLat],
+      serviceRadiusKm: parsedRadius,
+      timezone: timezone.trim(),
+      isActive,
+      // countryId intentionally omitted -- immutable
+    });
+
+    setIsSubmitting(false);
+
+    if (!result.success) {
+      setError(result.error);
+      return;
+    }
+
+    router.refresh();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Derived -- submit label + title
+  // ---------------------------------------------------------------------------
+
   const submitLabel = isSubmitting
     ? 'Saving...'
     : props.mode === 'create'
       ? 'Create city'
       : 'Save changes';
+
+  const submitTitle =
+    isFormValid
+      ? undefined
+      : 'Fix the highlighted fields above to enable this button.';
 
   // ---------------------------------------------------------------------------
   // Render
@@ -419,7 +543,7 @@ export function CityForm(props: CityFormProps) {
         </div>
       ) : null}
 
-      {/* -- Parent country -- create: <select>; edit: read-only -- */}
+      {/* -- Parent country -- */}
       {props.mode === 'create' ? (
         <div className={styles.fieldGroup}>
           <label htmlFor="city-country" className={styles.fieldLabel}>
@@ -465,6 +589,15 @@ export function CityForm(props: CityFormProps) {
         </div>
       )}
 
+      {/* -- Catalog search -- create mode only -- */}
+      {props.mode === 'create' ? (
+        <CityCatalogSearch
+          countryCode={selectedCountryCode}
+          onSelect={handleCatalogSelect}
+          disabled={isSubmitting}
+        />
+      ) : null}
+
       {/* -- Name -- */}
       <div className={styles.fieldGroup}>
         <label htmlFor="city-name" className={styles.fieldLabel}>
@@ -475,12 +608,19 @@ export function CityForm(props: CityFormProps) {
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
+          onBlur={() => markBlurred('name')}
           maxLength={NAME_MAX}
           placeholder="Dubai"
           className={styles.input}
           disabled={isSubmitting}
           autoComplete="off"
         />
+        {blurred.name && !isNameValid ? (
+          <p className={styles.fieldError}>
+            Name is required and must be {NAME_MAX} characters or
+            fewer.
+          </p>
+        ) : null}
       </div>
 
       {/* -- Slug -- */}
@@ -493,6 +633,7 @@ export function CityForm(props: CityFormProps) {
           type="text"
           value={slug}
           onChange={(e) => setSlug(e.target.value.toLowerCase())}
+          onBlur={() => markBlurred('slug')}
           maxLength={SLUG_MAX}
           placeholder="dubai"
           className={`${styles.input} ${styles.inputMono}`}
@@ -500,10 +641,17 @@ export function CityForm(props: CityFormProps) {
           autoComplete="off"
           spellCheck={false}
         />
-        <p className={styles.fieldHint}>
-          URL-safe identifier. Unique within the parent country.
-          Lowercase letters, numbers, and single hyphens.
-        </p>
+        {blurred.slug && !isSlugValid ? (
+          <p className={styles.fieldError}>
+            Slug must be {SLUG_MIN}-{SLUG_MAX} characters: lowercase
+            letters, numbers, and single hyphens.
+          </p>
+        ) : (
+          <p className={styles.fieldHint}>
+            URL-safe identifier. Unique within the parent country.
+            Lowercase letters, numbers, and single hyphens.
+          </p>
+        )}
       </div>
 
       {/* -- Center -- two inputs, side by side -- */}
@@ -523,12 +671,18 @@ export function CityForm(props: CityFormProps) {
               inputMode="decimal"
               value={lng}
               onChange={(e) => setLng(e.target.value)}
+              onBlur={() => markBlurred('lng')}
               placeholder="55.2708"
               className={`${styles.input} ${styles.inputMono}`}
               disabled={isSubmitting}
               autoComplete="off"
               spellCheck={false}
             />
+            {blurred.lng && !isLngValid ? (
+              <p className={styles.fieldError}>
+                Decimal degrees between {LNG_MIN} and {LNG_MAX}.
+              </p>
+            ) : null}
           </div>
           <div className={styles.fieldSubgroup}>
             <label
@@ -543,17 +697,24 @@ export function CityForm(props: CityFormProps) {
               inputMode="decimal"
               value={lat}
               onChange={(e) => setLat(e.target.value)}
+              onBlur={() => markBlurred('lat')}
               placeholder="25.2048"
               className={`${styles.input} ${styles.inputMono}`}
               disabled={isSubmitting}
               autoComplete="off"
               spellCheck={false}
             />
+            {blurred.lat && !isLatValid ? (
+              <p className={styles.fieldError}>
+                Decimal degrees between {LAT_MIN} and {LAT_MAX}.
+              </p>
+            ) : null}
           </div>
         </div>
         <p className={styles.fieldHint}>
-          GeoJSON Point order: [longitude, latitude]. Dubai is
-          55.2708, 25.2048 -- not the reverse.
+          Decimal degrees in GeoJSON order: [longitude, latitude].
+          Dubai is 55.2708, 25.2048 -- not the reverse. Do not use
+          DMS format (55 deg 16 min).
         </p>
       </div>
 
@@ -568,16 +729,23 @@ export function CityForm(props: CityFormProps) {
           inputMode="numeric"
           value={serviceRadiusKm}
           onChange={(e) => setServiceRadiusKm(e.target.value)}
+          onBlur={() => markBlurred('serviceRadiusKm')}
           placeholder="60"
           className={`${styles.input} ${styles.inputMono}`}
           disabled={isSubmitting}
           autoComplete="off"
           spellCheck={false}
         />
-        <p className={styles.fieldHint}>
-          Radius within which providers are considered local to this
-          city. Whole number from 1 to 500.
-        </p>
+        {blurred.serviceRadiusKm && !isRadiusValid ? (
+          <p className={styles.fieldError}>
+            Whole number between {RADIUS_MIN} and {RADIUS_MAX}.
+          </p>
+        ) : (
+          <p className={styles.fieldHint}>
+            Radius within which providers are considered local to
+            this city. Whole number from {RADIUS_MIN} to {RADIUS_MAX}.
+          </p>
+        )}
       </div>
 
       {/* -- Timezone -- */}
@@ -590,6 +758,7 @@ export function CityForm(props: CityFormProps) {
           type="text"
           value={timezone}
           onChange={(e) => setTimezone(e.target.value)}
+          onBlur={() => markBlurred('timezone')}
           maxLength={TIMEZONE_MAX}
           placeholder="Asia/Dubai"
           className={`${styles.input} ${styles.inputMono}`}
@@ -597,10 +766,16 @@ export function CityForm(props: CityFormProps) {
           autoComplete="off"
           spellCheck={false}
         />
-        <p className={styles.fieldHint}>
-          IANA timezone identifier, e.g. Asia/Dubai or
-          America/New_York.
-        </p>
+        {blurred.timezone && !isTimezoneValid ? (
+          <p className={styles.fieldError}>
+            Timezone is required.
+          </p>
+        ) : (
+          <p className={styles.fieldHint}>
+            IANA timezone identifier, e.g. Asia/Dubai or
+            America/New_York.
+          </p>
+        )}
       </div>
 
       {/* -- isActive toggle -- edit mode only -- */}
@@ -627,12 +802,21 @@ export function CityForm(props: CityFormProps) {
         </div>
       ) : null}
 
+      {/* -- Form summary -- */}
+      {showFormSummary ? (
+        <div className={styles.formSummary} role="status">
+          Fix the highlighted fields above to enable{' '}
+          {props.mode === 'create' ? 'Create city' : 'Save changes'}.
+        </div>
+      ) : null}
+
       {/* -- Actions -- */}
       <div className={styles.actions}>
         <button
           type="submit"
           className={`${styles.button} ${styles.buttonPrimary}`}
           disabled={isSubmitting || !isFormValid}
+          title={submitTitle}
         >
           {submitLabel}
         </button>
@@ -647,4 +831,25 @@ export function CityForm(props: CityFormProps) {
       </div>
     </form>
   );
+}
+
+// -----------------------------------------------------------------------------
+// Local helpers
+// -----------------------------------------------------------------------------
+
+/**
+ * Turn a display name into a URL-safe slug matching the codebase's
+ * slug rule: `/^[a-z0-9]+(?:-[a-z0-9]+)*$/`.
+ *
+ * Local to this file. The codebase rule is "extract when a second
+ * consumer appears" -- the slugify operation has exactly one
+ * consumer today (the catalog-select handler).
+ */
+function slugify(input: string): string {
+  return input
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
 }

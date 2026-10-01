@@ -66,21 +66,59 @@
  *   number of cities the platform operates in, not by user activity.
  *
  * ---------------------------------------------------------------------
- * SORT ORDER -- isActive DESC, name ASC
- * ---------------------------------------------------------------------
+ * SORT ORDER -- countryId ASC, isActive DESC, name ASC
  *
- *   Same choice as `admin-country.repository`. The intent is to
- *   surface active markets at the top of the list, then fall into
- *   alphabetical order for the tail. Dynamic -- activating Munich
- *   moves it into the top group on the next page load.
+ *   The intent is VISUAL CLUSTERING: cities in the same country sit
+ *   next to each other on the list, so the operator's eye can scan
+ *   "what does Germany have?" without jumping between interleaved
+ *   rows. Within a country, active cities sort before inactive
+ *   ones; within each status band, alphabetical by name.
  *
- *   The sort does NOT include the parent country's name, because
- *   `countryName` is denormalized AFTER the query runs. Sorting on
- *   a field that is not on the document would require a pipeline
- *   sort post-join, which is exactly the complexity this file
- *   deliberately avoids. If cross-country alphabetical grouping
- *   ever becomes a requirement, the operator filters by country
- *   first -- a `?countryId=` scope is already supported.
+ *   Why `countryId` and not `countryCode` (alphabetical by country):
+ *
+ *     `countryCode` is NOT a field on the City document. It is
+ *     denormalized AFTER the query runs -- the repository fetches
+ *     the page of cities, then does a second bounded query for the
+ *     parents' names and codes, then merges in JS. Sorting on a
+ *     field that does not exist on the document would silently
+ *     produce arbitrary order, which is exactly the state this
+ *     change is fixing.
+ *
+ *     `countryId` IS on the document. Sorting by it groups cities
+ *     correctly -- every city under Germany has the same
+ *     `countryId`, every city under Nepal has a different one --
+ *     but the COUNTRY-to-country order is by ObjectId, which is
+ *     effectively random. The operator sees all Nepal cities
+ *     together, all Germany cities together, etc., but "Germany"
+ *     may appear before "Nepal" on one page and after on the next,
+ *     because the group order is not derived from an alphabetical
+ *     property.
+ *
+ *   TRACKED FOLLOW-UP (deferred):
+ *
+ *     Fully alphabetical country ordering requires `countryCode` to
+ *     be a denormalized write-time field on the City document. That
+ *     is a real slice:
+ *
+ *       - Add `countryCode: string` to `City.model.ts`.
+ *       - Update `createCity` in `admin-city.service.ts` to set it
+ *         (the service already fetches the parent, so the value is
+ *         in hand at no extra cost).
+ *       - Backfill existing City rows via a one-shot script.
+ *       - Sort on `countryCode` here instead of `countryId`.
+ *
+ *     Four files, plus a backfill. Worth doing when the operator
+ *     count or the city count makes "which country is this group?"
+ *     a real navigation problem. Today, with 7 cities and 4
+ *     countries, the country column on each row is enough context
+ *     -- the grouping is the win, the alphabetical country order is
+ *     not yet worth the schema churn.
+ *
+ *   TRACKED DEBT (was already owed): the sort does NOT sort by
+ *   `countryName`, which is the alphabetical axis an operator
+ *   would naturally want. It also cannot -- see the countryCode
+ *   note above. Both fixes land together if and when the
+ *   denormalization slice ships.
  *
  * ---------------------------------------------------------------------
  * LEAN DOCS, NO HYDRATION
@@ -367,8 +405,10 @@ export async function countAdminCities(
 // -----------------------------------------------------------------------
 
 /**
- * Paginated list read. Sorted by `{ isActive: -1, name: 1 }` -- see
- * "SORT ORDER" in the file header.
+ * Paginated list read. Sorted by
+ * `{ countryId: 1, isActive: -1, name: 1 }` -- see "SORT ORDER" in
+ * the file header for the visual-clustering rationale and the
+ * countryCode follow-up.
  *
  * Two sequential queries:
  *
@@ -399,7 +439,7 @@ export async function listAdminCities(
 
   const [rawItems, total] = await Promise.all([
     City.find(query)
-      .sort({ isActive: -1, name: 1 })
+      .sort({ countryId: 1, isActive: -1, name: 1 })
       .skip(skip)
       .limit(safeSize)
       .lean<RawCityLean[]>()
