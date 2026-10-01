@@ -2,12 +2,13 @@
  * @businessplus/web -- admin countries fetcher
  *
  * Server-side read helpers for the admin console's Countries section.
- * Two functions:
+ * Three functions:
  *
- *   fetchAdminCountries(params)  -- GET /admin/countries (list, paginated)
- *   fetchAdminCountryById(id)    -- GET /admin/countries/:id (detail)
+ *   fetchAdminCountries(params)   -- GET /admin/countries (list, paginated)
+ *   fetchAdminCountryById(id)     -- GET /admin/countries/:id (detail)
+ *   fetchAdminCountryCodes()      -- GET /admin/countries/codes (picker)
  *
- * Both are thin wrappers over `authedApiFetch`. They add nothing
+ * All three are thin wrappers over `authedApiFetch`. They add nothing
  * structurally -- the auth token, envelope unwrap, timeout, and
  * error class all live in `api.ts`. What they add is:
  *
@@ -35,9 +36,9 @@
  *
  *   Same reasoning as `admin-users.ts` and `admin-providers.ts` --
  *   see those files' headers for the full argument. Each fetcher
- *   has exactly ONE consumer (the list page and the detail page
- *   respectively). Wrapping them in `React.cache` would add a
- *   layer that never hits.
+ *   has exactly ONE consumer (the list page, the detail page, the
+ *   enable-picker form respectively). Wrapping them in `React.cache`
+ *   would add a layer that never hits.
  *
  *   If a future page needs the same data twice on one render, the
  *   cache wrapper goes at the CONSUMER level.
@@ -55,7 +56,11 @@
  *       kind of "I just deactivated them, why does the row still
  *       say active?" bug that erodes trust in an admin tool.
  *
- *     - The detail view MUST reflect the current state of the row.
+ *     - The codes list changes when any admin enables a new
+ *       country. If the picker cached codes, a second operator
+ *       opening the picker in another tab could see a stale
+ *       "already enabled" filter and offer a country that is
+ *       actually already in the DB.
  *
  *   So we deliberately do NOT pass `next: { revalidate: ... }`.
  *   Same rule `admin-users.ts` and `admin-providers.ts` document
@@ -63,21 +68,10 @@
  *
  *   NOTE ON THE PUBLIC GEO CACHE: `lib/geo.ts` uses
  *   `cache: 'force-cache'` with `revalidate: 3600` for the PUBLIC
- *   geo reads (countries/cities for the picker). That is a
- *   DIFFERENT consumer with DIFFERENT freshness requirements --
- *   the public picker can tolerate an hour of staleness because
- *   markets change a few times a year, and it wants the caching
- *   for performance. The admin console cannot tolerate that
- *   staleness because an operator's whole job here is to make the
- *   change and immediately see it. Two files, two policies, no
- *   contradiction.
- *
- *   When the admin console eventually ships a Server Action that
- *   mutates a country (C-9), that action should call
- *   `revalidateTag('geo')` after a successful write -- the tag is
- *   already declared in `lib/geo.ts` awaiting exactly this call.
- *   That keeps the public picker fresh WITHOUT loosening the admin
- *   console's no-store policy.
+ *   geo reads. That is a DIFFERENT consumer with DIFFERENT
+ *   freshness requirements -- the public picker can tolerate an
+ *   hour of staleness. The admin console cannot. Two files, two
+ *   policies, no contradiction.
  *
  * ---------------------------------------------------------------------
  * THE WIRE SHAPE OF THE LIST RESPONSE
@@ -93,7 +87,7 @@
  *             createdAt, updatedAt },
  *           ...
  *         ],
- *         "total": 3,
+ *         "total": 108,
  *         "page": 1,
  *         "pageSize": 20
  *       },
@@ -105,33 +99,47 @@
  *     { countries, total, page, pageSize }
  *
  *   `page` and `pageSize` echo the EFFECTIVE values (after the
- *   server's clamping). The admin list UI renders its pagination
- *   footer from these values rather than re-clamping in the
- *   frontend.
- *
- *   `AdminCountriesListResult` is declared LOCAL to this file, not
- *   in `@businessplus/shared-types`. Reason: it is a shape that
- *   only the admin console consumes. Same rule `admin-users.ts`
- *   follows for its `AdminUsersListResult` and `admin-providers.ts`
- *   for its `AdminProvidersListResult`.
+ *   server's clamping).
  *
  * ---------------------------------------------------------------------
- * THE isActive FILTER IS A LITERAL BOOLEAN, NOT A STRING
+ * THE WIRE SHAPE OF THE CODES RESPONSE
+ * ---------------------------------------------------------------------
+ *
+ *   The `/codes` endpoint returns:
+ *
+ *     {
+ *       "success": true,
+ *       "data": { "codes": ["AE", "US", "NP", ...] },
+ *       "message": "Country codes fetched"
+ *     }
+ *
+ *   `authedApiFetch` unwraps `.data`, so this file sees
+ *   `{ codes: [...] }` -- which we return as `readonly string[]`
+ *   directly, without a wrapper, because the caller (the enable-
+ *   picker form) wants the array, not an object.
+ *
+ *   The fetch function does the unwrap. Returning the array
+ *   directly keeps the call site clean:
+ *
+ *     const enabled = await fetchAdminCountryCodes();
+ *     const alreadyEnabled = new Set(enabled);
+ *
+ *   vs. a wrapper-returning shape that forces every caller to write
+ *   `result.codes` -- a small friction that compounds.
+ *
+ * ---------------------------------------------------------------------
+ * WHY THE isActive FILTER IS A LITERAL BOOLEAN, NOT A STRING
  * ---------------------------------------------------------------------
  *
  *   `AdminCountriesListParams.isActive` is typed as `boolean |
  *   undefined`, not `string | undefined`. The fetcher serializes a
  *   `true` or `false` value to the query string as the literal
  *   strings `'true'` / `'false'`, matching the API's inline
- *   parser (`admin-country.controller.ts` accepts exactly those
- *   two spellings).
+ *   parser.
  *
  *   The API is DELIBERATELY strict here: `?isActive=1`, `?isActive=TRUE`,
  *   and `?isActive=yes` all fall through to "no filter" rather than
- *   being interpreted. The admin console's tabs produce exactly
- *   `'true'` and `'false'`, so a UI-generated URL always round-trips.
- *   A hand-typed URL with a different spelling simply shows the
- *   unfiltered list -- tolerant, but not loose.
+ *   being interpreted.
  */
 
 import { ApiError, authedApiFetch } from './api';
@@ -143,16 +151,7 @@ import type { AdminCountryView } from '@businessplus/shared-types';
 // -----------------------------------------------------------------------------
 
 /**
- * Parameters for `fetchAdminCountries`. Every field is optional;
- * calling with no arguments returns the first page of the default
- * page size with no active/inactive filter -- which is exactly what
- * the admin console's default view wants.
- *
- * All three params map 1:1 to the query string the API accepts
- * (`?page=`, `?pageSize=`, `?isActive=`). The API clamps `pageSize`
- * to a maximum of 100 and falls back to 20 when the value is
- * absent or unparsable; see `admin-country.controller.ts`'s
- * `listAdminCountries` for the exact rules.
+ * Parameters for `fetchAdminCountries`. Every field is optional.
  */
 export interface AdminCountriesListParams {
   /**
@@ -174,55 +173,45 @@ export interface AdminCountriesListParams {
    *
    * This is what the admin console's "All / Active / Inactive" tab
    * strip toggles. The serializer below produces the literal
-   * strings `'true'` / `'false'` on the wire -- see "THE isActive
-   * FILTER IS A LITERAL BOOLEAN" in the file header.
+   * strings `'true'` / `'false'` on the wire.
    */
   readonly isActive?: boolean;
 }
 
 /**
  * The unwrapped shape of a successful `GET /admin/countries`
- * response. See "THE WIRE SHAPE OF THE LIST RESPONSE" in the file
- * header.
+ * response.
  */
 export interface AdminCountriesListResult {
   readonly countries: readonly AdminCountryView[];
 
   /**
    * Total number of documents matching the FILTER, regardless of
-   * page size. The pagination footer uses
-   * `Math.ceil(total / pageSize)` to compute the page count.
+   * page size.
    */
   readonly total: number;
 
   /**
-   * The EFFECTIVE page number the server served. Echoed back so the
-   * UI never has to re-derive it from the requested value (which
-   * the server may have clamped).
+   * The EFFECTIVE page number the server served.
    */
   readonly page: number;
 
   /**
-   * The EFFECTIVE page size the server used. Echoed back for the
-   * same reason as `page`.
+   * The EFFECTIVE page size the server used.
    */
   readonly pageSize: number;
 }
 
 /**
- * Fetch a page of the admin countries list, filtered and sorted by
- * the server (newest-created first). Ownership is not a concept
- * here -- the admin sees every country. See the file header for the
- * caching and shape rationale.
+ * Fetch a page of the admin countries list, sorted by `isActive`
+ * (active first) then by `name` ascending.
  */
 export async function fetchAdminCountries(
   params: AdminCountriesListParams = {},
 ): Promise<AdminCountriesListResult> {
   // Build the query object conditionally so we never send
-  // `?isActive=undefined` or `?page=NaN`. `undefined` entries are
-  // dropped by `apiFetch`'s `buildUrl` helper, but being explicit
-  // here makes the wire call easy to read in the debugger. Same
-  // pattern as `fetchAdminUsers` and `fetchAdminProviders`.
+  // `?isActive=undefined` or `?page=NaN`. Same pattern as the
+  // sibling fetchers.
   const query: Record<string, string | number | undefined> = {};
 
   if (params.page !== undefined) {
@@ -233,8 +222,6 @@ export async function fetchAdminCountries(
   }
   if (params.isActive !== undefined) {
     // Serialize the boolean to the API's expected literal strings.
-    // See "THE isActive FILTER IS A LITERAL BOOLEAN" in the file
-    // header for why not `?isActive=1`.
     query['isActive'] = params.isActive ? 'true' : 'false';
   }
 
@@ -250,21 +237,8 @@ export async function fetchAdminCountries(
 /**
  * Fetch a single country by id. Returns `null` when the id does not
  * resolve to a document (the API responds 404 with code
- * `COUNTRY_NOT_FOUND`). Every other failure -- network, timeout,
- * 5xx, malformed response -- propagates as an `ApiError` for the
- * caller to handle.
- *
- * The returned `AdminCountryView` carries the audit pair
- * (`createdAt`, `updatedAt`) in addition to the six business fields
- * on the public `Country` type. See `admin-country.ts` in
- * shared-types for the field-level documentation.
- *
- * @param id - the Country's MongoDB `_id` as a 24-character hex
- *             string. A malformed id is not validated here -- the
- *             API's `adminCountryIdParamSchema` rejects it with a
- *             400, which propagates as an `ApiError`. Callers that
- *             want a friendly "this link is broken" UI should let
- *             that error bubble to Next.js's error boundary.
+ * `COUNTRY_NOT_FOUND`). Every other failure propagates as an
+ * `ApiError`.
  */
 export async function fetchAdminCountryById(
   id: string,
@@ -274,12 +248,41 @@ export async function fetchAdminCountryById(
       `/admin/countries/${id}`,
     );
   } catch (err) {
-    // 404 -> null. The caller (`admin/countries/[id]/page.tsx`)
-    // maps this to `notFound()`, which renders Next.js's 404 UI.
-    // See "404 -> null ON THE DETAIL FETCH" in the file header.
+    // 404 -> null. The caller maps this to `notFound()`.
     if (err instanceof ApiError && err.status === 404) {
       return null;
     }
     throw err;
   }
+}
+
+// -----------------------------------------------------------------------------
+// Codes-only (used by the admin enable-picker)
+// -----------------------------------------------------------------------------
+
+/**
+ * Fetch the `code` of every country currently in the collection.
+ *
+ * Used by the admin enable-picker to filter the canonical ISO list
+ * down to "countries not yet enabled". The list is unsorted -- the
+ * picker sorts by name client-side using the ISO reference data.
+ *
+ * Returns a bare `readonly string[]`, not a wrapper object. The
+ * fetch function unwraps the API's `{ codes: [...] }` envelope --
+ * see "THE WIRE SHAPE OF THE CODES RESPONSE" in the file header for
+ * why this returns the array directly rather than the wrapper.
+ *
+ * The array is small -- ~110 codes today, bounded by ~250 ever --
+ * and is intended to be used as `new Set(codes)` for O(1) membership
+ * tests. Callers that pass the array around without converting to a
+ * Set pay O(n) per lookup; at 110 entries this is fine but the
+ * obvious consumer (the picker) uses a Set.
+ */
+export async function fetchAdminCountryCodes(): Promise<
+  readonly string[]
+> {
+  const result = await authedApiFetch<{ codes: readonly string[] }>(
+    '/admin/countries/codes',
+  );
+  return result.codes;
 }
