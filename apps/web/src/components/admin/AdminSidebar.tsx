@@ -22,9 +22,10 @@
  *     Pages          -> /admin/pages
  *     Users          -> /admin/users
  *     Providers      -> /admin/providers
+ *     Countries      -> /admin/countries
  *
  *   Soon (href: undefined; disabled chip):
- *     Media, Countries, Cities, Pricing, Moderation, Platform config
+ *     Media, Cities, Pricing, Moderation, Platform config
  *
  *   The `href: undefined` convention IS the "soon" signal. Adding a
  *   live route means changing one line of the NAV_SECTIONS array --
@@ -57,10 +58,10 @@
  *   every single sidebar click.
  *
  *   This file previously used `<a>` -- a bug that was live for
- *   several revisions and documented as tracked debt in the v30
- *   handoff. The v28 correction "Every internal link is `<Link>`"
- *   was true for the pages list and the users list but not for
- *   this file. As of this revision, the claim is universally true
+ *   several revisions and documented as tracked debt. The v28
+ *   correction "Every internal link is `<Link>`" was true for the
+ *   pages list and the users list but not for this file. As of the
+ *   File-A fix in this session, the claim is universally true
  *   across the admin console.
  *
  *   The `<a>` element remains the correct choice for EXTERNAL URLs,
@@ -151,7 +152,7 @@
  * WHY THE "SOON" CHIP ALSO HIDES WHEN COLLAPSED
  * ---------------------------------------------------------------------
  *
- *   The "Soon" chip next to Media, Countries, etc. is a horizontal
+ *   The "Soon" chip next to Media, Cities, etc. is a horizontal
  *   affordance -- it sits to the right of the label. In a 64px
  *   rail there is no room. The chip hides, and the icon's greyed
  *   color alone signals "this is a placeholder".
@@ -244,7 +245,7 @@ const NAV_SECTIONS: readonly NavSection[] = [
       },
       {
         label: 'Countries',
-        href: undefined,
+        href: '/admin/countries',
         icon: <GlobeIcon />,
       },
       {
