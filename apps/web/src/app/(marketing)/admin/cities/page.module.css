@@ -5,62 +5,39 @@
  * Every class referenced in the TSX is defined here; nothing else
  * is exported.
  *
- * Palette matches the rest of the admin console (PageForm.module.css,
- * admin/pages/page.module.css, admin/users/page.module.css,
- * admin/providers/page.module.css, admin/countries/page.module.css):
- * near-black text, gray-200 borders, white surface, blue focus rings.
- * Literal hex values, per the palette note in PageForm.module.css.
+ * Palette matches the rest of the admin console. Literal hex values,
+ * per the palette note in PageForm.module.css.
  *
  * -----------------------------------------------------------------------
- * STRUCTURE -- SAME AS /admin/countries, PLUS A SCOPE BANNER
+ * STRUCTURE -- SAME AS /admin/countries, PLUS COUNTRY SECTION HEADERS
  * -----------------------------------------------------------------------
  *
  *   The base layout is identical to /admin/countries: container,
- *   header, filters row, list, empty state, pagination. The single
- *   structural addition is the `.filterBanner` strip that appears
- *   ABOVE the tab row when the list is scoped by `?countryId=` --
- *   set by the country detail page's "View cities" link.
+ *   header, filters row, list, empty state, pagination. Two
+ *   additions specific to this list:
+ *
+ *     .filterBanner*  -- the scope strip that appears above the tab
+ *                        row when the list is scoped by
+ *                        `?countryId=`.
+ *
+ *     .countryHeader* -- the country section header that groups
+ *                        consecutive rows sharing a parent country.
  *
  * -----------------------------------------------------------------------
- * CLASSES DUPLICATED FROM /admin/countries
+ * WHY .countryHeader IS AN <li>, NOT A SEPARATE WRAPPER
  * -----------------------------------------------------------------------
  *
- *   Every class except the four listed under "NEW CLASSES" is
- *   byte-identical to its equivalent in
- *   admin/countries/page.module.css. Duplicated rather than
- *   extracted, per the codebase's CSS Module scoping convention --
- *   extract when a THIRD list needs the same rules (at which point
- *   a shared `AdminList.module.css` starts to earn its keep).
+ *   The list is a single `<ul>`. Section headers sit inside that
+ *   same list as `<li>` elements, interleaved with the row `<li>`s.
+ *   This is what the W3C's own guidance recommends for a
+ *   grouped list -- the group boundary is still part of the list,
+ *   and screen readers announce "list, N items" without needing
+ *   nested lists or heading levels that would break focus order.
  *
- * -----------------------------------------------------------------------
- * NEW CLASSES vs /admin/countries
- * -----------------------------------------------------------------------
- *
- *   .filterBanner      -- the scope strip above the tabs. Light
- *                         blue-tinted surface, subtle border, sits
- *                         between the header and the filter row.
- *                         Reads as "the page has a scope applied",
- *                         distinct from the interactive tab row.
- *
- *   .filterBannerText  -- the banner's message span. Muted prose.
- *
- *   .filterBannerClear -- the "Show all cities" link. Underlined,
- *                         blue, no button chrome -- this is an escape
- *                         hatch, not a primary action, and it must
- *                         not compete visually with "New city" in
- *                         the header.
- *
- *   .rowDetail         -- the "radius km  ·  timezone" muted
- *                         metadata span in the row's identity
- *                         cluster. Distinct from .rowSlug because
- *                         it is operational data, not an identifier;
- *                         same grey register, slightly different
- *                         treatment so the eye separates the two.
- *
- *   .rowCode is REUSED from the country list, not redefined -- the
- *   visual is identical (monospace pill for an ISO alpha-2 code) and
- *   the semantics are identical (the parent's code is still "a
- *   country code pill"). If the two ever need to diverge, split then.
+ *   The header carries the country code pill (moved off individual
+ *   rows); the rows carry only the city-specific fields. See the
+ *   page header "SECTION HEADERS GROUP BY COUNTRY" for the full
+ *   reasoning.
  */
 
 /* ----------------------------------------------------------------------- */
@@ -102,10 +79,6 @@
   color: #6b7280;
 }
 
-/* ----------------------------------------------------------------------- */
-/* "New city" button in the header                                          */
-/* ----------------------------------------------------------------------- */
-
 .newButton {
   display: inline-flex;
   align-items: center;
@@ -136,10 +109,6 @@
 
 /* ----------------------------------------------------------------------- */
 /* Country scope banner                                                     */
-/*                                                                          */
-/* Shown when ?countryId= is set. Light blue-tinted surface -- the          */
-/* same blue family the active filter tab uses, so the visual reads         */
-/* as "a scope is applied" rather than as an alert.                         */
 /* ----------------------------------------------------------------------- */
 
 .filterBanner {
@@ -246,6 +215,59 @@
   overflow: hidden;
 }
 
+/* ----------------------------------------------------------------------- */
+/* Country section header                                                   */
+/*                                                                          */
+/* Rendered as an <li> above the first row of each country group. See       */
+/* the module header for why it is an <li> rather than a nested            */
+/* container.                                                               */
+/* ----------------------------------------------------------------------- */
+
+.countryHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  background: #f9fafb;
+  border-top: 1px solid #e5e7eb;
+  border-bottom: 1px solid #f3f4f6;
+}
+
+/*
+ * The first section header in the list has no top border -- the
+ * list container's own border already draws that line. Subsequent
+ * headers separate their group from the previous group.
+ */
+.countryHeader:first-child {
+  border-top: none;
+}
+
+.countryHeaderName {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #4b5563;
+}
+
+.countryHeaderCode {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: #6b7280;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Row                                                                      */
+/* ----------------------------------------------------------------------- */
+
 .row {
   display: flex;
   align-items: center;
@@ -260,7 +282,7 @@
 }
 
 /* ----------------------------------------------------------------------- */
-/* Row -- identity cluster (name + country code + slug + detail)           */
+/* Row -- identity cluster                                                  */
 /* ----------------------------------------------------------------------- */
 
 .rowMain {
@@ -271,10 +293,6 @@
   flex: 1 1 auto;
 }
 
-/*
- * Primary link: the city name. Same visual treatment as
- * .rowName on every sibling admin list.
- */
 .rowName {
   font-size: 14px;
   font-weight: 500;
@@ -297,31 +315,6 @@
   border-radius: 3px;
 }
 
-/*
- * Parent country code pill. Byte-identical to .rowCode in
- * admin/countries/page.module.css -- intentionally reused name,
- * same visual register, same semantic ("a country code as a
- * monospace identifier pill").
- */
-.rowCode {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 6px;
-  border-radius: 3px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: #4b5563;
-  background: #f3f4f6;
-  border: 1px solid #e5e7eb;
-  flex-shrink: 0;
-}
-
-/*
- * URL slug. Muted text, not a pill. Same treatment as the country
- * list's .rowSlug.
- */
 .rowSlug {
   font-size: 12px;
   line-height: 1.3;
@@ -333,14 +326,9 @@
 }
 
 /*
- * Operational metadata: "radius km  ·  timezone". Distinct from
+ * Operational metadata: "radius km . timezone". Distinct from
  * .rowSlug -- same grey register, but this is DATA the operator
- * verifies, not an identifier. Slightly lighter still, so the eye
- * separates identifier from metadata on a crowded row.
- *
- * Truncates before .rowSlug does when the viewport is narrow: the
- * row is flexed with .rowName first (truncates last), then
- * .rowSlug, then .rowDetail.
+ * verifies, not an identifier.
  */
 .rowDetail {
   font-size: 12px;
@@ -372,10 +360,6 @@
 
 /* ----------------------------------------------------------------------- */
 /* Status badges                                                            */
-/*                                                                          */
-/* Two-state pair: Active (green) / Inactive (grey). Same rationale         */
-/* as the country list -- grey for Inactive because a retired city          */
-/* is a NORMAL state, not an error.                                         */
 /* ----------------------------------------------------------------------- */
 
 .statusBadge {
@@ -426,10 +410,6 @@
   text-align: center;
 }
 
-/*
- * CTA link shown in the empty state when no filter is active.
- * Same visual treatment as the header's .newButton.
- */
 .emptyCta {
   display: inline-flex;
   align-items: center;

@@ -21,88 +21,106 @@
  *   which appear here.
  *
  * ---------------------------------------------------------------------
+ * SECTION HEADERS GROUP BY COUNTRY
+ * ---------------------------------------------------------------------
+ *
+ *   The list renders a small section header above each run of
+ *   consecutive rows that share a parent country:
+ *
+ *     [ UNITED ARAB EMIRATES  AE ]
+ *     Abu Dhabi     /abu-dhabi    90 km . Asia/Dubai    ACTIVE
+ *     Dubai         /dubai        60 km . Asia/Dubai    ACTIVE
+ *     Sharjah       /sharjah      60 km . Asia/Dubai    ACTIVE
+ *     [ UNITED STATES  US ]
+ *     New York City /nyc          50 km . America/New_York ACTIVE
+ *     ...
+ *
+ *   The grouping works because the API sorts by
+ *   `{ countryId: 1, isActive: -1, name: 1 }` -- see
+ *   `admin-city.repository.ts` "SORT ORDER" for the full rationale.
+ *   Without that sort, the header would fire on every row.
+ *
+ *   The country code pill has been REMOVED from individual rows. The
+ *   header carries the country context for its group; repeating the
+ *   code on every row would double the visual weight the header
+ *   exists to reduce.
+ *
+ *   ---------------------------------------------------------------------
+ *   WHY NOT AN ACCORDION (considered, declined)
+ *   ---------------------------------------------------------------------
+ *
+ *     Collapsible country groups were considered when the section
+ *     headers shipped. Declined. Reasons:
+ *
+ *       1. This page is a Server Component with ZERO client JS.
+ *          An accordion requires client state -- either a
+ *          Client-Component subtree or URL-encoded expansion
+ *          state. Both add real complexity.
+ *
+ *       2. Pagination fixes the row budget at 20 per page.
+ *          Collapsing a group does NOT reveal more rows -- the
+ *          other pages still hold them. So the "hide noise"
+ *          benefit is purely visual, not a data-density win.
+ *
+ *       3. The correct scaling fix is a country-filter dropdown
+ *          (Option B). That solves the same workflow -- "focus on
+ *          Germany" -- using the URL, keeping the page server-
+ *          rendered, and composing with the existing
+ *          `?countryId=` scope. Build that when the country count
+ *          reaches ~10. Until then, nothing.
+ *
+ *   ---------------------------------------------------------------------
+ *   PAGINATION LIMITATION (documented, accepted)
+ *   ---------------------------------------------------------------------
+ *
+ *     Pagination is 20 rows per page. A country whose city count
+ *     EXCEEDS 20 will split across pages: page 1 ends mid-country,
+ *     page 2 begins with a REPEATED header for the same country.
+ *     The repeated header is accurate but does not indicate
+ *     continuation. Deferred until the limitation actually bites;
+ *     the fix at that point is the country-filter dropdown, not a
+ *     "continued" indicator.
+ *
+ * ---------------------------------------------------------------------
  * TWO FILTER INPUTS, ONE TAB ROW
  * ---------------------------------------------------------------------
  *
  *   The list has two scope dimensions, but only ONE is a tab row:
  *
  *     ?isActive=true|false   -- the TAB axis (All / Active / Inactive).
- *                               Same shape as the country list.
  *
  *     ?countryId=<ObjectId>  -- a CROSS-LINK SCOPE, set by the
  *                               country detail page's "View cities in
- *                               this country" link (see
- *                               `admin/countries/[id]/page.tsx`). It
- *                               is NOT a tab -- the operator arrives
- *                               with it already set and leaves with
- *                               it already clear. It renders as a
- *                               `.filterBanner` above the tab row,
- *                               with an explicit "Show all cities"
- *                               link to clear it.
- *
- *   Two axes on one row would force the operator to reason about a
- *   cross-product of tab states (Active-in-Germany vs. All-in-Germany
- *   vs. Active-in-All). A banner + tab row keeps each dimension
- *   independently readable: the banner scopes the WHOLE page; the
- *   tabs filter WITHIN that scope.
+ *                               this country" link. It is NOT a tab --
+ *                               renders as a `.filterBanner` above
+ *                               the tab row with an explicit "Show
+ *                               all cities" link to clear it.
  *
  * ---------------------------------------------------------------------
- * WHY THE PRIMARY LINK IS THE CITY NAME, AND WHAT ELSE IS SHOWN
+ * WHY THE PRIMARY LINK IS THE CITY NAME
  * ---------------------------------------------------------------------
  *
  *   The name is what a human reads first. Same pattern as every
  *   sibling admin list.
  *
- *   The row carries FOUR identity elements, in order:
+ *   The row carries THREE identity elements, in order:
  *
  *     [Name]  -- the primary link to /admin/cities/[id]
- *     [CC]    -- the parent country's ISO alpha-2 code, as a small
- *                monospace pill. Denormalized by the API (see
- *                `AdminCityView`). This is the SAME visual register
- *                the country list uses for the country's own code
- *                pill -- the class is shared (`.rowCode`).
  *     /slug   -- muted prose. URL-safe identifier.
- *     [radius · timezone]  -- muted operational metadata, on its
- *                own span (`.rowDetail`). The operator cares about
- *                these values when verifying a market is scoped
- *                correctly; they are the two fields most likely to
- *                need a correction after creation.
+ *     [radius . timezone]  -- muted operational metadata.
  *
- *   Everything past the name collapses via ellipsis on narrow
- *   viewports. The name is `flex: 1 1 auto` and truncates LAST.
+ *   The country CODE is NOT on the row -- it lives on the section
+ *   header above the group.
  *
  * ---------------------------------------------------------------------
  * WHY THE HEADER BUTTON IS "New city" (NOT "Enable a city")
  * ---------------------------------------------------------------------
  *
  *   The country list's header says "Enable a country" because the
- *   destination page presents the canonical ISO list and lets the
- *   operator turn a specific entry on -- see
- *   `admin/countries/new/page.tsx` "THE ENABLE VOCABULARY".
- *
- *   Cities have NO canonical world list. The operator types the
- *   name, slug, coordinates, radius, and timezone by hand. The
- *   verb is therefore "New", not "Enable". The destination page
- *   (`/admin/cities/new`) is a FORM, not a picker.
- *
- *   Same distinction in the empty-state CTA label.
- *
- * ---------------------------------------------------------------------
- * THE DEACTIVATION COPY -- WHAT OPERATORS NEED TO KNOW
- * ---------------------------------------------------------------------
- *
- *   The row-level `isActive` state hides the city from the PUBLIC
- *   geo picker. It does NOT modify the parent country. Setting a
- *   city to inactive:
- *
- *     - Hides it from the public picker (`lib/geo.ts`).
- *     - Leaves every other city under the same country untouched.
- *     - Does NOT modify any City document's relationship to its
- *       parent.
- *
- *   The confirmation copy for deactivation lives in the edit form
- *   (`CityForm.tsx`), not in this list. The list just renders the
- *   badge.
+ *   destination page presents the canonical ISO list. Cities have no
+ *   canonical world list; the operator types each city by hand OR
+ *   picks from the reference catalog on the create form. The verb is
+ *   therefore "New", not "Enable".
  *
  * ---------------------------------------------------------------------
  * SERVER-COMPONENT-ONLY, NO CLIENT BUNDLE
@@ -110,16 +128,12 @@
  *
  *   This file has no `'use client'` directive and no client-side
  *   state. Every interaction is a navigation. The only interactive
- *   affordances on the row are `<Link>` elements, which render as
- *   plain anchors and ship no JavaScript of their own.
- *
- *   The edit view (`cities/[id]/page.tsx`) is also a Server
- *   Component; its interactive form lives in a Client Component
- *   that this file does not import.
+ *   affordances on the row are `<Link>` elements.
  */
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Fragment } from 'react';
 
 import { fetchAdminCities } from '../../../../lib/admin-cities';
 import {
@@ -142,18 +156,8 @@ export const metadata: Metadata = {
 // Constants
 // -----------------------------------------------------------------------------
 
-/**
- * Page size for the admin list. Matches the API's default.
- */
 const PAGE_SIZE = 20;
 
-/**
- * The isActive filter values the URL parser accepts. `undefined`
- * (the absence of an `?isActive=` param) is the "All" tab and is
- * not listed here.
- *
- * The wire spellings are the literal strings `'true'` / `'false'`.
- */
 const FILTERABLE_IS_ACTIVE = ['true', 'false'] as const;
 
 type FilterableIsActive = (typeof FILTERABLE_IS_ACTIVE)[number];
@@ -162,12 +166,6 @@ type FilterableIsActive = (typeof FILTERABLE_IS_ACTIVE)[number];
 // Props
 // -----------------------------------------------------------------------------
 
-/**
- * Next.js 15+ types `searchParams` as a Promise. Every value is
- * `string | string[] | undefined` because a URL can repeat a key.
- * We only ever read the first value if the array form appears --
- * see `readParam` below.
- */
 interface AdminCitiesListPageProps {
   readonly searchParams: Promise<
     Readonly<Record<string, string | readonly string[] | undefined>>
@@ -187,9 +185,6 @@ export default async function AdminCitiesListPage({
   const isActiveFilter = parseIsActive(readParam(params, 'isActive'));
   const countryIdFilter = readParam(params, 'countryId');
 
-  // Fetch from the API. The list endpoint echoes back the EFFECTIVE
-  // page and pageSize (after clamping), which we use for the
-  // pagination footer rather than re-deriving here.
   const result = await fetchAdminCities({
     page: requestedPage,
     pageSize: PAGE_SIZE,
@@ -204,11 +199,6 @@ export default async function AdminCitiesListPage({
   const hasPrev = result.page > 1;
   const hasNext = result.page < totalPages;
 
-  // Resolve the display label for the country-scope banner. When the
-  // filter is set AND the list is non-empty, every row shares the
-  // same parent country -- grab the label from the first row. When
-  // the list is empty, we cannot resolve a name without an extra
-  // fetch, so the banner falls back to a generic message.
   const firstCity = result.cities[0];
   const countryFilterLabel =
     countryIdFilter !== undefined && firstCity !== undefined
@@ -231,7 +221,6 @@ export default async function AdminCitiesListPage({
         </Link>
       </header>
 
-      {/* -- Country scope banner (set by the country detail page) -- */}
       {countryIdFilter !== undefined && (
         <div className={styles.filterBanner}>
           <span className={styles.filterBannerText}>
@@ -248,7 +237,6 @@ export default async function AdminCitiesListPage({
         </div>
       )}
 
-      {/* -- Filter tabs -- */}
       <nav
         className={styles.filters}
         aria-label="Filter by active state"
@@ -270,7 +258,6 @@ export default async function AdminCitiesListPage({
         />
       </nav>
 
-      {/* -- List -- */}
       {result.cities.length === 0 ? (
         <EmptyState
           isActive={isActiveFilter}
@@ -278,42 +265,63 @@ export default async function AdminCitiesListPage({
         />
       ) : (
         <ul className={styles.list}>
-          {result.cities.map((city) => (
-            <li key={city.id} className={styles.row}>
-              <div className={styles.rowMain}>
-                <Link
-                  href={`/admin/cities/${city.id}`}
-                  className={styles.rowName}
-                >
-                  {city.name}
-                </Link>
-                <span className={styles.rowCode}>
-                  {city.countryCode}
-                </span>
-                <span className={styles.rowSlug}>/{city.slug}</span>
-                <span className={styles.rowDetail}>
-                  {city.serviceRadiusKm} km
-                  {' \u00B7 '}
-                  {city.timezone}
-                </span>
-              </div>
+          {result.cities.map((city, index) => {
+            // A section header appears on the FIRST row of the page,
+            // and whenever the country changes between consecutive
+            // rows.
+            //
+            // `!prevCity` handles both the `null` sentinel (index 0)
+            // and the `undefined` that `noUncheckedIndexedAccess`
+            // produces on `cities[index - 1]`.
+            const prevCity = index > 0 ? result.cities[index - 1] : null;
+            const showCountryHeader =
+              !prevCity || prevCity.countryId !== city.countryId;
 
-              <div className={styles.rowMeta}>
-                <StatusBadge isActive={city.isActive} />
-                <time
-                  className={styles.rowTime}
-                  dateTime={city.updatedAt}
-                  title={`Updated ${formatDateTime(city.updatedAt)}`}
-                >
-                  {formatRelativeTime(city.updatedAt)}
-                </time>
-              </div>
-            </li>
-          ))}
+            return (
+              <Fragment key={city.id}>
+                {showCountryHeader ? (
+                  <li className={styles.countryHeader}>
+                    <span className={styles.countryHeaderName}>
+                      {city.countryName}
+                    </span>
+                    <span className={styles.countryHeaderCode}>
+                      {city.countryCode}
+                    </span>
+                  </li>
+                ) : null}
+                <li className={styles.row}>
+                  <div className={styles.rowMain}>
+                    <Link
+                      href={`/admin/cities/${city.id}`}
+                      className={styles.rowName}
+                    >
+                      {city.name}
+                    </Link>
+                    <span className={styles.rowSlug}>/{city.slug}</span>
+                    <span className={styles.rowDetail}>
+                      {city.serviceRadiusKm} km
+                      {' \u00B7 '}
+                      {city.timezone}
+                    </span>
+                  </div>
+
+                  <div className={styles.rowMeta}>
+                    <StatusBadge isActive={city.isActive} />
+                    <time
+                      className={styles.rowTime}
+                      dateTime={city.updatedAt}
+                      title={`Updated ${formatDateTime(city.updatedAt)}`}
+                    >
+                      {formatRelativeTime(city.updatedAt)}
+                    </time>
+                  </div>
+                </li>
+              </Fragment>
+            );
+          })}
         </ul>
       )}
 
-      {/* -- Pagination -- */}
       {totalPages > 1 && (
         <nav className={styles.pagination} aria-label="Pagination">
           {hasPrev ? (
@@ -389,13 +397,6 @@ function FilterTab({
   );
 }
 
-/**
- * The active/inactive status badge.
- *
- * Two states, one colour pair. Green = live market (customers can
- * select it in the geo picker); grey = retired market (hidden from
- * every public surface, no other city documents modified).
- */
 function StatusBadge({ isActive }: { readonly isActive: boolean }) {
   return (
     <span
@@ -415,11 +416,6 @@ function EmptyState({
   readonly isActive: boolean | undefined;
   readonly hasCountryFilter: boolean;
 }) {
-  // Message precedence:
-  //   1. Both filters set  -> "No active/inactive cities in this country."
-  //   2. Only country set  -> "No cities in this country yet."
-  //   3. Only isActive set -> "No active/inactive cities."
-  //   4. No filters        -> "No cities yet. Create the first one to get started."
   let message: string;
   if (isActive === true && hasCountryFilter) {
     message = 'No active cities in this country.';
@@ -435,11 +431,6 @@ function EmptyState({
     message = 'No cities yet. Create the first one to get started.';
   }
 
-  // The CTA is only shown when there is no filter at all. A scoped
-  // view (country, isActive, or both) already has a clear next
-  // action (clear the filter), and offering "New city" under a
-  // filter would silently drop the scope when the create form
-  // opens.
   const showCta = isActive === undefined && !hasCountryFilter;
 
   return (
@@ -455,13 +446,9 @@ function EmptyState({
 }
 
 // -----------------------------------------------------------------------------
-// Helpers -- URL parsing and building
+// Helpers
 // -----------------------------------------------------------------------------
 
-/**
- * Read a single value from a search-param bag. When the value is an
- * array (a repeated query key), take the first element.
- */
 function readParam(
   params: Readonly<Record<string, string | readonly string[] | undefined>>,
   key: string,
@@ -476,10 +463,6 @@ function readParam(
   return raw[0];
 }
 
-/**
- * Parse the `?page=` value. Returns 1 for any unparsable or sub-1
- * value.
- */
 function parsePageNumber(raw: string | undefined): number {
   if (raw === undefined) {
     return 1;
@@ -491,13 +474,6 @@ function parsePageNumber(raw: string | undefined): number {
   return Math.floor(parsed);
 }
 
-/**
- * Parse the `?isActive=` value. Anything other than the literal
- * strings `'true'` / `'false'` is treated as "no filter".
- *
- * The result is a `boolean | undefined`, not a string. `undefined`
- * means "no filter"; `true`/`false` are the two filtered states.
- */
 function parseIsActive(raw: string | undefined): boolean | undefined {
   if (raw === undefined) {
     return undefined;
@@ -511,17 +487,6 @@ function parseIsActive(raw: string | undefined): boolean | undefined {
   return matched === 'true';
 }
 
-/**
- * Build the href for a filter tab. Clicking a tab always resets to
- * page 1. Preserves the current countryId scope if one is set --
- * switching tabs must NOT silently broaden the list past the
- * country the operator arrived from.
- *
- * `undefined` isActive with no countryId produces
- * `/admin/cities` (no query string) -- an empty query string is
- * equivalent to "no filter", and it keeps the URL as short as
- * possible for the common default view.
- */
 function buildFilterHref(
   isActive: boolean | undefined,
   countryId: string | undefined,
@@ -537,10 +502,6 @@ function buildFilterHref(
   return qs.length > 0 ? `/admin/cities?${qs}` : '/admin/cities';
 }
 
-/**
- * Build the href for a pagination button. Preserves the current
- * isActive filter AND the current countryId scope.
- */
 function buildPageHref(
   page: number,
   isActive: boolean | undefined,
@@ -560,10 +521,6 @@ function buildPageHref(
   return qs.length > 0 ? `/admin/cities?${qs}` : '/admin/cities';
 }
 
-/**
- * Build the href for the "Show all cities" link in the country-scope
- * banner. Drops countryId, preserves isActive.
- */
 function buildClearCountryHref(
   isActive: boolean | undefined,
 ): string {
