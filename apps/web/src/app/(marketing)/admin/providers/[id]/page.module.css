@@ -1,0 +1,422 @@
+/*
+ * @businessplus/web -- /admin/providers/[id] detail styles
+ *
+ * Companion module for app/(marketing)/admin/providers/[id]/page.tsx.
+ * Covers the route-level chrome: back link, identity header,
+ * account + verification info grids, the rejection callout, and
+ * the badges used in the header.
+ *
+ * The actions panel (Verify / Reject) has its own module
+ * (components/admin/ProviderActionsPanel.module.css). This file
+ * does NOT style anything inside it.
+ *
+ * Palette matches the rest of the admin console (PageForm.module.css,
+ * admin/providers/page.module.css, admin/users/[id]/page.module.css,
+ * AdminShell.module.css): near-black text, gray-200 borders, white
+ * surface. Literal hex values, per the palette note in
+ * PageForm.module.css.
+ *
+ * -----------------------------------------------------------------------
+ * .name AND .email ARE STYLE-SWAPPED RELATIVE TO /admin/users/[id]
+ * -----------------------------------------------------------------------
+ *
+ *   On the users detail page, `.email` is the h1 (primary) and
+ *   `.name` is the subtitle. On the providers detail page, the
+ *   roles are INVERTED: `.name` is the h1 and `.email` is the
+ *   subtitle.
+ *
+ *   Same swap as the providers list module (see that file's header
+ *   for the full rationale). The class names are kept identical to
+ *   the users module so a reader who has seen one can navigate the
+ *   other -- only the visual treatment differs.
+ *
+ * -----------------------------------------------------------------------
+ * BADGE DUPLICATION NOTE
+ * -----------------------------------------------------------------------
+ *
+ *   .verificationBadge* and .statusBadge* are visually the same
+ *   family as the ones in admin/providers/page.module.css. CSS
+ *   Modules scope per file, so there is no cross-file collision --
+ *   the build hashes both copies to distinct class names.
+ *   Duplicating six short rules across a list module and a detail
+ *   module is cheaper than extracting a shared "admin badges"
+ *   module for a two-consumer case. Extract when a third surface
+ *   needs the same badge vocabulary; the extraction is mechanical.
+ *
+ * -----------------------------------------------------------------------
+ * THE REJECTION CALLOUT IS THE PAGE'S MOST IMPORTANT SIGNAL
+ * -----------------------------------------------------------------------
+ *
+ *   When a provider is rejected, the reason is rendered as a
+ *   full-width callout ABOVE the Account section -- not as a row
+ *   inside the Verification grid. Reason: a rejected provider
+ *   cannot remediate without knowing why; the reason is the single
+ *   most actionable piece of information on the page. Burying it
+ *   in a definition-list row between "Verified at" and "Verified
+ *   by" would let an operator scanning the page miss it.
+ *
+ *   The red-tinted background matches the "rejected" semantic used
+ *   on the badge, so the callout and the badge visually rhyme.
+ */
+
+/* ----------------------------------------------------------------------- */
+/* Wrapper                                                                  */
+/* ----------------------------------------------------------------------- */
+
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 24px 0;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Header                                                                   */
+/* ----------------------------------------------------------------------- */
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  font-size: 13px;
+  font-weight: 500;
+  color: #6b7280;
+  text-decoration: none;
+  transition: color 120ms ease;
+}
+
+.backLink:hover {
+  color: #111827;
+}
+
+.backLink:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Identity cluster (avatar + name + email + badges)                        */
+/* ----------------------------------------------------------------------- */
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.identityText {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+/*
+ * .name is the PRIMARY TITLE on this page (h1). Style-swapped from
+ * /admin/users/[id] where .email was the h1. See the file header.
+ */
+.name {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: #111827;
+  word-break: break-word;
+}
+
+/*
+ * .email is the SUBTITLE on this page. Style-swapped from
+ * /admin/users/[id] where .name was the subtitle.
+ */
+.email {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: #6b7280;
+  word-break: break-word;
+}
+
+.badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Large avatar                                                             */
+/* ----------------------------------------------------------------------- */
+
+.avatarLarge {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid #e5e7eb;
+  background: #f3f4f6;
+  flex-shrink: 0;
+}
+
+.avatarLargeFallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #f3f4f6;
+  border: 1px solid #e5e7eb;
+  color: #4b5563;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Rejection callout                                                        */
+/*                                                                          */
+/* Rendered ONLY when verificationStatus === 'rejected'. See the file       */
+/* header for why it lives above the info grids rather than inside one.     */
+/* ----------------------------------------------------------------------- */
+
+.rejectionCallout {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 20px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+}
+
+.rejectionTitle {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #991b1b;
+}
+
+.rejectionText {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #7f1d1d;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Section                                                                  */
+/* ----------------------------------------------------------------------- */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6b7280;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Info grid -- two-column definition list                                  */
+/* ----------------------------------------------------------------------- */
+
+/*
+ * Two columns of label/value pairs, wrapping to one column on narrow
+ * viewports. Using `grid-template-columns: 1fr 1fr` with a gap
+ * produces a stable, aligned grid; the row-level `.infoRow` is a
+ * plain flex pair so the label and value align within their column.
+ */
+.infoGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px 32px;
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .infoGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.infoRow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.infoLabel {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #6b7280;
+}
+
+.infoValue {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: #111827;
+  word-break: break-word;
+}
+
+.infoValueMono {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #111827;
+  word-break: break-all;
+}
+
+/*
+ * An info-row value that is a link (currently only the "User ID"
+ * row, which cross-links to /admin/users/[userId]). Inherits the
+ * mono treatment when placed on an .infoValueMono <dd>.
+ */
+.infoLink {
+  color: #2563eb;
+  text-decoration: none;
+  transition: color 120ms ease;
+}
+
+.infoLink:hover {
+  color: #1d4ed8;
+  text-decoration: underline;
+}
+
+.infoLink:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Verification badges                                                      */
+/*                                                                          */
+/* Green = verified (positive terminal state)                               */
+/* Amber = pending  (awaiting review -- the operator's primary triage)      */
+/* Red   = rejected (negative terminal state)                               */
+/* ----------------------------------------------------------------------- */
+
+.verificationBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  border: 1px solid transparent;
+}
+
+.verificationBadgeVerified {
+  background: #dcfce7;
+  color: #166534;
+  border-color: #bbf7d0;
+}
+
+.verificationBadgePending {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #fde68a;
+}
+
+.verificationBadgeRejected {
+  background: #fef2f2;
+  color: #991b1b;
+  border-color: #fecaca;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Availability badges                                                      */
+/*                                                                          */
+/* Green = active    (receiving leads)                                      */
+/* Amber = paused    (provider self-service hold)                           */
+/* Red   = suspended (admin-commanded block)                                */
+/* ----------------------------------------------------------------------- */
+
+.statusBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  border: 1px solid transparent;
+}
+
+.statusBadgeActive {
+  background: #dcfce7;
+  color: #166534;
+  border-color: #bbf7d0;
+}
+
+.statusBadgePaused {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #fde68a;
+}
+
+.statusBadgeSuspended {
+  background: #fef2f2;
+  color: #991b1b;
+  border-color: #fecaca;
+}
+
+/* ----------------------------------------------------------------------- */
+/* City badge                                                               */
+/*                                                                          */
+/* Neutral treatment -- the city is context, not a filter or a state.       */
+/* Visually quieter than the verification and status badges so it does      */
+/* not compete with the operator's primary signals.                         */
+/* ----------------------------------------------------------------------- */
+
+.cityBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  background: #f3f4f6;
+  color: #4b5563;
+  border: 1px solid #e5e7eb;
+}

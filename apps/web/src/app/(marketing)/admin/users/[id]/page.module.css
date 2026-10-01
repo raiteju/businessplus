@@ -1,0 +1,333 @@
+/*
+ * @businessplus/web -- /admin/users/[id] detail styles
+ *
+ * Companion module for app/(marketing)/admin/users/[id]/page.tsx.
+ * Covers the route-level chrome: back link, identity header,
+ * account info grid, and the badges used in the header.
+ *
+ * The actions panel (Suspend / Reinstate / Change role) has its
+ * own module (components/admin/UserActionsPanel.module.css). This
+ * file does NOT style anything inside it.
+ *
+ * Palette matches the rest of the admin console (PageForm.module.css,
+ * admin/users/page.module.css, AdminShell.module.css): near-black
+ * text, gray-200 borders, white surface. Literal hex values, per
+ * the palette note in PageForm.module.css.
+ *
+ * -----------------------------------------------------------------------
+ * BADGE DUPLICATION NOTE
+ * -----------------------------------------------------------------------
+ *
+ *   .roleBadge* and .statusBadge* are visually identical to the
+ *   equivalents in admin/users/page.module.css. CSS Modules scope
+ *   per file, so there is no cross-file collision -- the build
+ *   hashes both copies to distinct class names. Duplicating four
+ *   short rules across a list module and a detail module is
+ *   cheaper than extracting a shared "admin badges" module for a
+ *   two-consumer case. Extract when a third surface needs the same
+ *   badge vocabulary; the extraction is mechanical.
+ */
+
+/* ----------------------------------------------------------------------- */
+/* Wrapper                                                                  */
+/* ----------------------------------------------------------------------- */
+
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 24px 0;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Header                                                                   */
+/* ----------------------------------------------------------------------- */
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  font-size: 13px;
+  font-weight: 500;
+  color: #6b7280;
+  text-decoration: none;
+  transition: color 120ms ease;
+}
+
+.backLink:hover {
+  color: #111827;
+}
+
+.backLink:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Identity cluster (avatar + email + name + badges)                        */
+/* ----------------------------------------------------------------------- */
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.identityText {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.email {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: #111827;
+  word-break: break-word;
+}
+
+.name {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: #6b7280;
+  word-break: break-word;
+}
+
+.badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Large avatar                                                             */
+/* ----------------------------------------------------------------------- */
+
+.avatarLarge {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid #e5e7eb;
+  background: #f3f4f6;
+  flex-shrink: 0;
+}
+
+.avatarLargeFallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #f3f4f6;
+  border: 1px solid #e5e7eb;
+  color: #4b5563;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Header badges -- verified / unverified treatment                         */
+/* ----------------------------------------------------------------------- */
+
+.verifiedBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  background: #f0fdf4;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+}
+
+.unverifiedBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Section (matches the .section treatment in PageForm.module.css)          */
+/* ----------------------------------------------------------------------- */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6b7280;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Info grid -- two-column definition list                                  */
+/* ----------------------------------------------------------------------- */
+
+/*
+ * Two columns of label/value pairs, wrapping to one column on
+ * narrow viewports. Using `grid-template-columns: 1fr 1fr` with
+ * a gap produces a stable, aligned grid; the row-level
+ * `.infoRow` is a plain flex pair so the label and value align
+ * within their column.
+ */
+.infoGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px 32px;
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .infoGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.infoRow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.infoLabel {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #6b7280;
+}
+
+.infoValue {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: #111827;
+  word-break: break-word;
+}
+
+.infoValueMono {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #111827;
+  word-break: break-all;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Role badges                                                              */
+/* ----------------------------------------------------------------------- */
+
+.roleBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  border: 1px solid transparent;
+}
+
+.roleBadgeAdmin {
+  background: #eef2ff;
+  color: #4338ca;
+  border-color: #c7d2fe;
+}
+
+.roleBadgeProvider {
+  background: #f0fdf4;
+  color: #166534;
+  border-color: #bbf7d0;
+}
+
+.roleBadgeCustomer {
+  background: #f3f4f6;
+  color: #4b5563;
+  border-color: #e5e7eb;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Status badges                                                            */
+/* ----------------------------------------------------------------------- */
+
+.statusBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  border: 1px solid transparent;
+}
+
+.statusBadgeActive {
+  background: #dcfce7;
+  color: #166534;
+  border-color: #bbf7d0;
+}
+
+.statusBadgeSuspended {
+  background: #fef2f2;
+  color: #991b1b;
+  border-color: #fecaca;
+}
+
+.statusBadgePending {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #fde68a;
+}
+
+.statusBadgeDeleted {
+  background: #f3f4f6;
+  color: #6b7280;
+  border-color: #e5e7eb;
+}

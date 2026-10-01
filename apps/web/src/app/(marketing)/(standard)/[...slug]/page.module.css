@@ -1,0 +1,416 @@
+/*
+ * @businessplus/web -- CMS page catch-all styles
+ *
+ * Companion stylesheet for `(standard)/[...slug]/page.tsx`. Every
+ * class referenced there is defined here. A missing class resolves
+ * to `undefined` and the browser silently falls back to UA defaults
+ * (handoff Lesson #188) -- the failure mode is a visual regression,
+ * not a build error.
+ *
+ * ---------------------------------------------------------------------
+ * TOKENS -- WITH FALLBACKS
+ * ---------------------------------------------------------------------
+ *
+ *   Same palette as `dashboard/page.module.css`, `cart/page.module.css`,
+ *   and the other marketing modules:
+ *
+ *      #0058f9  -- primary blue
+ *      #0046c7  -- primary blue hover
+ *      #0f172a  -- near-black text
+ *      #4b5563  -- muted body text
+ *      #6b7280  -- lighter muted
+ *      #d1d5db  -- default border grey
+ *      #e5e7eb  -- lighter border grey
+ *      #f3f4f6  -- surface grey
+ *      #f9fafb  -- lighter surface
+ *      #ffffff  -- card white
+ *
+ *   No new colors are introduced here. If a variant is needed, it
+ *   goes back into the shared palette decision, not into this file.
+ *
+ * ---------------------------------------------------------------------
+ * ARTICLE COLUMN -- 720px READING WIDTH CAP
+ * ---------------------------------------------------------------------
+ *
+ *   The whole article (title, subtitle, prose) lives in a 720px
+ *   column. That is the standard editorial reading cap -- roughly
+ *   75-80 characters per line at 16px. Long-form legal text on a
+ *   full-width container produces 130+ character lines, which
+ *   measurably slows comprehension and is a known a11y concern.
+ *
+ *   The dashboard uses `.container` (a global utility) without a
+ *   further cap because it renders a card grid, not prose. Long-form
+ *   pages need the cap; grids do not.
+ *
+ * ---------------------------------------------------------------------
+ * MARKDOWN BODY -- STYLED BY TAG, SCOPED UNDER .body
+ * ---------------------------------------------------------------------
+ *
+ *   `react-markdown` emits plain semantic HTML (`<h2>`, `<p>`, `<ul>`,
+ *   `<table>`, etc.) with NO class names. Every Markdown-emitted
+ *   element is styled via descendant selectors under `.body`. That
+ *   means:
+ *
+ *     - The renderer stays unmodified (no `components` prop, no
+ *       per-tag override).
+ *     - A future swap of the Markdown library reuses this CSS
+ *       unchanged, as long as it emits standard semantic HTML.
+ *
+ *   Every tag styled here is one react-markdown can emit with the
+ *   `remark-gfm` plugin set:
+ *
+ *     Inline: <a> <strong> <em> <code> <del>
+ *     Blocks: <h1>-<h6> <p> <ul> <ol> <li> <blockquote> <hr> <pre>
+ *     Tables: <table> <thead> <tbody> <tr> <th> <td>
+ *
+ *   ------------------------------------------------------------------
+ *   WHY DESCENDANT (NOT DIRECT-CHILD) SELECTORS
+ *   ------------------------------------------------------------------
+ *
+ *   react-markdown's output is a flat sequence of block elements, so
+ *   `.body > p` and `.body p` produce identical results TODAY. But
+ *   the renderer may wrap content in fragments or divs across
+ *   library versions, and future plugins (admonitions, custom
+ *   containers) insert wrapper elements between `.body` and the
+ *   semantic tag. Descendant selectors are stable under those
+ *   changes; direct-child selectors are not. Use descendant.
+ *
+ *   The one exception is the "first child" reset below, which is
+ *   intentionally NOT used -- the first heading inside the body
+ *   SHOULD have a top margin, because it separates visually from
+ *   the title/subtitle block above. No reset needed.
+ *
+ * ---------------------------------------------------------------------
+ * BLOCKQUOTE -- THE LEGAL TEMPLATE WARNING
+ * ---------------------------------------------------------------------
+ *
+ *   Every seeded legal page (`/legal/terms`, `/legal/privacy`,
+ *   `/legal/posting-policy`) starts with a blockquote:
+ *
+ *     > **TEMPLATE -- review by legal counsel before publishing.**
+ *
+ *   The blockquote styling here makes that warning visually
+ *   prominent: a 4px blue left border, a subtle surface background,
+ *   and an inset padding box. Without it, the warning would render
+ *   as an ordinary paragraph and an operator might miss it.
+ *
+ *   NO AMBER / WARNING COLOR IS INTRODUCED. The blue-bordered box
+ *   plus bold text is distinct enough at a glance, and introducing a
+ *   warning palette for a single consumer would bloat the token set
+ *   with a color nothing else uses. If a warning system is later
+ *   needed platform-wide, it is a shared decision, not this file's.
+ *
+ * ---------------------------------------------------------------------
+ * TABLES -- NO `display: block` FOOTGUN
+ * ---------------------------------------------------------------------
+ *
+ *   The common "make a table scroll on mobile" hack is:
+ *
+ *     table { display: block; overflow-x: auto; }
+ *
+ *   It is a footgun. `display: block` on a table switches its
+ *   internal layout model from table to block, so cells become
+ *   block-level boxes and `border-collapse` stops applying -- the
+ *   table visually falls apart. The hack "works" only because the
+ *   damage is subtle on simple 2-column tables.
+ *
+ *   The correct fix is a wrapper `<div>` with `overflow-x: auto`
+ *   around the table. react-markdown does not emit one, so adding it
+ *   requires a custom `components.table` renderer in the page file.
+ *
+ *   NOT DONE HERE. Every seeded table (`/contact` has one, 2 columns;
+ *   `/help` and `/faq` have none) fits comfortably on a 320px phone
+ *   in the 720px column. The cost of adding a custom renderer now
+ *   outweighs the benefit for zero affected tables.
+ *
+ *   When a wide table is authored, add the renderer at that point --
+ *   a 5-line change in the page component, not a CSS fix.
+ *
+ *   Today's rules are the safe subset: `width: 100%`,
+ *   `border-collapse: collapse`, cell padding, header row
+ *   background.
+ */
+
+/* ---------------------------------------------------------------------
+ * Article shell
+ * --------------------------------------------------------------------- */
+
+.page {
+  max-width: 720px;
+  margin: 24px 0 48px;
+}
+
+.header {
+  margin: 0 0 32px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.title {
+  margin: 0 0 8px;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #0f172a;
+}
+
+.subtitle {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: #4b5563;
+}
+
+@media (max-width: 640px) {
+  .title {
+    font-size: 26px;
+  }
+
+  .subtitle {
+    font-size: 15px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Markdown body
+ * --------------------------------------------------------------------- */
+
+.body {
+  font-size: 16px;
+  line-height: 1.7;
+  color: #0f172a;
+}
+
+/* Headings ------------------------------------------------------------ */
+
+.body h1,
+.body h2,
+.body h3,
+.body h4,
+.body h5,
+.body h6 {
+  margin: 32px 0 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #0f172a;
+}
+
+.body h1 {
+  font-size: 28px;
+}
+
+.body h2 {
+  font-size: 22px;
+}
+
+.body h3 {
+  font-size: 18px;
+}
+
+.body h4,
+.body h5,
+.body h6 {
+  font-size: 16px;
+}
+
+/* Paragraphs ---------------------------------------------------------- */
+
+.body p {
+  margin: 0 0 16px;
+}
+
+/* Lists --------------------------------------------------------------- */
+
+.body ul,
+.body ol {
+  margin: 0 0 16px;
+  padding-left: 24px;
+}
+
+.body li {
+  margin: 0 0 6px;
+}
+
+.body li > p {
+  margin: 0 0 8px;
+}
+
+/* Nested lists sit tight against their parent item instead of
+   inheriting the 16px bottom margin from the outer list. */
+.body li > ul,
+.body li > ol {
+  margin-top: 6px;
+  margin-bottom: 0;
+}
+
+/* Emphasis ------------------------------------------------------------ */
+
+.body strong {
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.body em {
+  font-style: italic;
+}
+
+.body del {
+  color: #6b7280;
+}
+
+/* Links --------------------------------------------------------------- */
+
+.body a {
+  color: #0058f9;
+  text-decoration: underline;
+  text-decoration-color: rgba(0, 88, 249, 0.35);
+  text-underline-offset: 2px;
+  transition: text-decoration-color 120ms ease;
+}
+
+.body a:hover {
+  text-decoration-color: #0058f9;
+}
+
+.body a:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* Inline code --------------------------------------------------------- */
+
+.body code {
+  padding: 2px 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+  color: #0f172a;
+  background-color: #f3f4f6;
+  border: 1px solid #e5e7eb;
+  border-radius: 4px;
+}
+
+/* Code blocks --------------------------------------------------------- */
+
+.body pre {
+  margin: 0 0 20px;
+  padding: 16px;
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #0f172a;
+  background-color: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+
+/* Inline code inside a code block must NOT carry the inline padding,
+   border, or background -- otherwise the two rules stack and produce
+   a bordered box inside a bordered box. */
+.body pre code {
+  padding: 0;
+  border: none;
+  background: transparent;
+  border-radius: 0;
+  font-size: inherit;
+}
+
+/* Blockquote -- the legal template warning banner --------------------- */
+
+.body blockquote {
+  margin: 20px 0;
+  padding: 14px 18px;
+  color: #4b5563;
+  background-color: #f9fafb;
+  border-left: 4px solid #0058f9;
+  border-radius: 0 6px 6px 0;
+}
+
+.body blockquote p {
+  margin: 0 0 8px;
+}
+
+.body blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+/* Horizontal rule ----------------------------------------------------- */
+
+.body hr {
+  margin: 32px 0;
+  border: none;
+  border-top: 1px solid #e5e7eb;
+}
+
+/* Tables -- GFM extension. See the file header "TABLES" for why there
+   is no `display: block` / `overflow-x` on these rules. */
+
+.body table {
+  margin: 0 0 20px;
+  width: 100%;
+  max-width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+
+.body thead {
+  background-color: #f9fafb;
+}
+
+.body th,
+.body td {
+  padding: 10px 14px;
+  text-align: left;
+  vertical-align: top;
+  border: 1px solid #e5e7eb;
+}
+
+.body th {
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.body tr {
+  background-color: #ffffff;
+}
+
+/* ---------------------------------------------------------------------
+ * Responsive -- mobile tuning
+ * --------------------------------------------------------------------- */
+
+@media (max-width: 640px) {
+  .body {
+    font-size: 15px;
+    line-height: 1.65;
+  }
+
+  .body h1 {
+    font-size: 24px;
+  }
+
+  .body h2 {
+    font-size: 20px;
+  }
+
+  .body h3 {
+    font-size: 17px;
+  }
+
+  .body th,
+  .body td {
+    padding: 8px 10px;
+    font-size: 14px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Accessibility -- reduced motion
+ * --------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .body a {
+    transition: none;
+  }
+}

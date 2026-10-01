@@ -1,0 +1,513 @@
+/*
+ * @businessplus/web -- /admin/providers list styles
+ *
+ * Companion module for app/(marketing)/admin/providers/page.tsx.
+ * Every class referenced in the TSX is defined here; nothing else is
+ * exported.
+ *
+ * Palette matches the rest of the admin console (PageForm.module.css,
+ * admin/pages/page.module.css, admin/users/page.module.css,
+ * AdminShell.module.css): near-black text, gray-200 borders, white
+ * surface, blue focus rings. Literal hex values, per the palette
+ * note in PageForm.module.css.
+ *
+ * -----------------------------------------------------------------------
+ * TWO FILTER ROWS, NOT ONE
+ * -----------------------------------------------------------------------
+ *
+ *   Same pattern as /admin/users. The page has two independent filter
+ *   axes (verificationStatus, status), each rendered as its own
+ *   `<nav className={styles.filters}>` strip. The `.filters` rule is
+ *   shared by both -- a flex container with an inline `.filterLabel`
+ *   ("Verification" / "Availability") leading the tabs, and a small
+ *   vertical margin so the two rows stack cleanly without an extra
+ *   wrapper.
+ *
+ * -----------------------------------------------------------------------
+ * .rowName AND .rowEmail ARE STYLE-SWAPPED RELATIVE TO /admin/users
+ * -----------------------------------------------------------------------
+ *
+ *   On the users list, `.rowEmail` is the primary link (bold black,
+ *   hover blue) and `.rowName` is the secondary text (gray). On the
+ *   providers list, the roles are INVERTED: `.rowName` is the primary
+ *   link and `.rowEmail` is the secondary text.
+ *
+ *   The class names are kept identical to the users module so that a
+ *   reader who has seen one can navigate the other -- only the visual
+ *   treatment differs. See the providers list page header ("WHY THE
+ *   PRIMARY LINK IS THE PROVIDER NAME") for the entity-level
+ *   rationale.
+ *
+ * -----------------------------------------------------------------------
+ * VERIFICATION AND STATUS BADGES SHARE A PALETTE
+ * -----------------------------------------------------------------------
+ *
+ *   Both badge families use the same three-color semantic:
+ *
+ *     green = positive / terminal-good   (verified, active)
+ *     amber = neutral / in-progress      (pending, paused)
+ *     red   = negative / blocked         (rejected, suspended)
+ *
+ *   A provider in `pending + paused` state will therefore show TWO
+ *   amber badges adjacent on the row. This is intentional: both
+ *   signals genuinely mean "in a holding state," and the badge
+ *   labels ("Pending" vs "Paused") disambiguate for the operator.
+ *
+ *   If in practice this reads as visually mushy, a follow-up can
+ *   differentiate the verification badge by weight (heavier border,
+ *   slightly bolder font) or by a distinct palette. Do NOT pre-
+ *   emptively do that -- the current treatment is the simpler one
+ *   and matches the users list.
+ */
+
+/* ----------------------------------------------------------------------- */
+/* Container                                                                */
+/* ----------------------------------------------------------------------- */
+
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  /*
+   * No max-width. The list fills the admin main content pane. Same
+   * reasoning as the users and pages list modules.
+   */
+  padding: 24px 0;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Header                                                                   */
+/* ----------------------------------------------------------------------- */
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: #111827;
+}
+
+.subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Filter tab rows                                                          */
+/* ----------------------------------------------------------------------- */
+
+.filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.filterLabel {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6b7280;
+  /* Small right margin separates the label from the first tab
+     without making the gap larger than the tab-to-tab gap. */
+  margin-right: 6px;
+}
+
+.filterTab {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: #4b5563;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  text-decoration: none;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.filterTab:hover {
+  background: #f9fafb;
+  border-color: #d1d5db;
+  color: #111827;
+}
+
+.filterTab:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.filterTabActive {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+}
+
+.filterTabActive:hover {
+  background: #dbeafe;
+  border-color: #93c5fd;
+  color: #1d4ed8;
+}
+
+/* ----------------------------------------------------------------------- */
+/* List                                                                     */
+/* ----------------------------------------------------------------------- */
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #f3f4f6;
+  /*
+   * The row is not itself a link -- the provider name inside
+   * `.rowIdentity` is. The row is a horizontal flex with two
+   * children: an identity cluster on the left and a meta cluster
+   * (city + badges + rating + timestamp) on the right.
+   */
+}
+
+.row:last-child {
+  border-bottom: none;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Row -- identity cluster (avatar + name + email)                          */
+/* ----------------------------------------------------------------------- */
+
+.rowMain {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.rowIdentity {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/*
+ * .rowName is the PRIMARY LINK on this page (inverted from /admin/users,
+ * where .rowEmail was primary). See the file header.
+ */
+.rowName {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #111827;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowName:hover {
+  color: #2563eb;
+  text-decoration: underline;
+}
+
+.rowName:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/*
+ * .rowEmail is SECONDARY TEXT on this page (inverted from /admin/users).
+ */
+.rowEmail {
+  font-size: 13px;
+  line-height: 1.3;
+  color: #6b7280;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Avatar                                                                   */
+/* ----------------------------------------------------------------------- */
+
+.avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid #e5e7eb;
+  background: #f3f4f6;
+  flex-shrink: 0;
+}
+
+.avatarFallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #f3f4f6;
+  border: 1px solid #e5e7eb;
+  color: #4b5563;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Row -- meta cluster (city + verification + status + rating + timestamp) */
+/* ----------------------------------------------------------------------- */
+
+.rowMeta {
+  display: flex;
+  align-items: center;
+  /*
+   * Slightly wider gap than the users list (which used 8px). This
+   * meta cluster carries two more elements than the users one (city,
+   * rating); the extra air keeps the pills from crowding.
+   */
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+/*
+ * City name. Plain text, not a badge -- it is context, not a filter.
+ * Dimmed so it does not compete with the verification badge
+ * (the operator's primary signal) for attention.
+ */
+.rowCity {
+  font-size: 12px;
+  line-height: 1.3;
+  color: #6b7280;
+  white-space: nowrap;
+}
+
+.rowTime {
+  font-size: 12px;
+  color: #6b7280;
+  white-space: nowrap;
+  /* Fixed minimum width so the meta cluster aligns across rows even
+     when relative-time strings vary in length ("just now" vs "12m
+     ago"). */
+  min-width: 64px;
+  text-align: right;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Verification badges                                                      */
+/*                                                                          */
+/* Green = verified (positive terminal state)                               */
+/* Amber = pending  (awaiting review -- the operator's primary triage)      */
+/* Red   = rejected (negative terminal state)                               */
+/* ----------------------------------------------------------------------- */
+
+.verificationBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  border: 1px solid transparent;
+}
+
+.verificationBadgeVerified {
+  background: #dcfce7;
+  color: #166534;
+  border-color: #bbf7d0;
+}
+
+.verificationBadgePending {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #fde68a;
+}
+
+.verificationBadgeRejected {
+  background: #fef2f2;
+  color: #991b1b;
+  border-color: #fecaca;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Availability badges                                                      */
+/*                                                                          */
+/* Green = active    (receiving leads)                                      */
+/* Amber = paused    (provider self-service hold)                           */
+/* Red   = suspended (admin-commanded block)                                */
+/* ----------------------------------------------------------------------- */
+
+.statusBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  border: 1px solid transparent;
+}
+
+.statusBadgeActive {
+  background: #dcfce7;
+  color: #166534;
+  border-color: #bbf7d0;
+}
+
+.statusBadgePaused {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #fde68a;
+}
+
+.statusBadgeSuspended {
+  background: #fef2f2;
+  color: #991b1b;
+  border-color: #fecaca;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Rating cell                                                              */
+/*                                                                          */
+/* Renders either "4.5 (12)" (with reviews) or "New" (no reviews yet).      */
+/* The two states are deliberately distinct: an unreviewed provider is      */
+/* not "rated 0", they simply have no reviews, and the two must not         */
+/* be conflated in the operator's mental model.                             */
+/* ----------------------------------------------------------------------- */
+
+.rating {
+  font-size: 12px;
+  font-weight: 600;
+  color: #111827;
+  white-space: nowrap;
+  /* Tabular numerals so the rating column aligns across rows. */
+  font-variant-numeric: tabular-nums;
+}
+
+.ratingCount {
+  font-weight: 400;
+  color: #6b7280;
+}
+
+.ratingEmpty {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #9ca3af;
+  white-space: nowrap;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Empty state                                                              */
+/* ----------------------------------------------------------------------- */
+
+.emptyState {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 24px;
+  border: 1px dashed #e5e7eb;
+  border-radius: 8px;
+  background: #fafafa;
+}
+
+.emptyText {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #6b7280;
+  text-align: center;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Pagination                                                               */
+/* ----------------------------------------------------------------------- */
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding-top: 8px;
+}
+
+.paginationButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: #111827;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  text-decoration: none;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.paginationButton:hover {
+  background: #f9fafb;
+  border-color: #9ca3af;
+}
+
+.paginationButton:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.paginationDisabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  background: #f9fafb;
+  border-color: #e5e7eb;
+}
+
+.paginationDisabled:hover {
+  background: #f9fafb;
+  border-color: #e5e7eb;
+}
+
+.paginationInfo {
+  font-size: 13px;
+  color: #6b7280;
+  padding: 0 4px;
+}

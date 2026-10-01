@@ -1,0 +1,455 @@
+/*
+ * @businessplus/web -- admin shell styles
+ *
+ * Companion stylesheet for `components/admin/AdminShell.tsx`. Every
+ * class referenced there is defined here. A missing class resolves
+ * to `undefined` and the browser silently falls back to UA defaults
+ * (handoff Lesson #188).
+ *
+ * ---------------------------------------------------------------------
+ * TOKENS
+ * ---------------------------------------------------------------------
+ *
+ *   Same palette as the rest of the app:
+ *
+ *      #0058f9  -- primary blue
+ *      #0046c7  -- primary blue hover
+ *      #0f172a  -- near-black text
+ *      #4b5563  -- muted body text
+ *      #6b7280  -- lighter muted
+ *      #9ca3af  -- placeholder grey
+ *      #d1d5db  -- default border grey
+ *      #e5e7eb  -- lighter border grey
+ *      #f3f4f6  -- surface grey
+ *      #f9fafb  -- lighter surface
+ *      #ffffff  -- white
+ *
+ *   No new colors introduced.
+ *
+ * ---------------------------------------------------------------------
+ * SHELL ARCHITECTURE -- FIXED PANE, INTERNAL SCROLL
+ * ---------------------------------------------------------------------
+ *
+ *   THREE SCROLL REGIONS, THE DOCUMENT DOES NOT SCROLL:
+ *
+ *     .shell  -- 100dvh, flex column, overflow hidden
+ *     .topBar -- flex-shrink: 0, never scrolls
+ *     .body   -- flex: 1, grid, overflow hidden
+ *     .main   -- overflow-y: auto, owns the main scroll
+ *
+ *   The sidebar's own scroll region lives in
+ *   `AdminSidebar.module.css` (`overflow-y: auto`).
+ *
+ *   100dvh (with a 100vh fallback) rather than 100vh alone: mobile
+ *   Safari / Chrome historically treat 100vh as "the largest
+ *   possible viewport" -- taller than the visible area because
+ *   browser chrome is ignored -- which causes scroll bounce at the
+ *   edges of a fixed shell. 100dvh (dynamic viewport height)
+ *   represents the CURRENT visible viewport. The double declaration
+ *   is progressive enhancement for older browsers.
+ *
+ * ---------------------------------------------------------------------
+ * BODY GRID -- EXPANDED AND COLLAPSED TRACK WIDTHS
+ * ---------------------------------------------------------------------
+ *
+ *   Expanded:  grid-template-columns: 260px minmax(0, 1fr)
+ *   Collapsed: grid-template-columns:  64px minmax(0, 1fr)
+ *
+ *   The track width is what changes; the sidebar component adapts
+ *   its own inner layout based on the `collapsed` prop.
+ *
+ *   `minmax(0, 1fr)` on the main track, plus `min-width: 0` on
+ *   `.main`, is the standard grid-overflow trap. Without them, a
+ *   wide child (a table, a `<pre>` block, a long unbroken string)
+ *   would force the column to grow and push the sidebar off-screen.
+ *
+ *   `transition: grid-template-columns 150ms ease` animates the
+ *   collapse/expand. Supported in modern Chrome/Safari/Firefox;
+ *   older browsers just snap to the new width (still functional).
+ *   Reduced-motion disables it at the bottom of this file.
+ *
+ * ---------------------------------------------------------------------
+ * MOBILE -- SINGLE COLUMN, SIDEBAR AS HORIZONTAL STRIP
+ * ---------------------------------------------------------------------
+ *
+ *   Under 900px, `.body` collapses to a single-column grid with two
+ *   rows: the sidebar (auto height) on top, then the main content
+ *   (fills remaining space). The sidebar component itself becomes a
+ *   horizontal scrolling strip at the same breakpoint -- see
+ *   `AdminSidebar.module.css`.
+ *
+ *   The two breakpoints MUST match exactly. If they drift, the
+ *   shell will render an empty sidebar track when the sidebar has
+ *   already become horizontal (or vice versa). Documented in both
+ *   files.
+ *
+ *   The collapse toggle (`.collapseButton`) is hidden at this
+ *   breakpoint because collapsed vs. expanded has no visual effect
+ *   when the sidebar is a horizontal strip.
+ *
+ * ---------------------------------------------------------------------
+ * STICKY IS NOT USED ON .topBar
+ * ---------------------------------------------------------------------
+ *
+ *   The shell is a fixed pane -- `.topBar` cannot scroll because its
+ *   parent has `overflow: hidden` and it is a `flex-shrink: 0` row.
+ *   Sticky positioning would be redundant and would introduce a
+ *   stacking context that competes with future overlays.
+ *
+ * ---------------------------------------------------------------------
+ * AVATAR DROPDOWN -- ABSOLUTE POSITIONING
+ * ---------------------------------------------------------------------
+ *
+ *   `.dropdownWrap` is `position: relative`. `.dropdown` is
+ *   `position: absolute; top: calc(100% + 8px); right: 0`. Same
+ *   pattern as `ProviderHeader.module.css`'s `.dropdownWrap` +
+ *   `.dropdown` pair.
+ *
+ *   `min-width: 240px` keeps the menu readable when the user's name
+ *   is short. `max-width: 320px` prevents a very long name from
+ *   pushing the dropdown off-screen; the header text truncates with
+ *   ellipsis under `.dropdownTitle`'s rules.
+ */
+
+/* ---------------------------------------------------------------------
+ * Shell -- fixed pane, no document scroll
+ * --------------------------------------------------------------------- */
+
+.shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+/* ---------------------------------------------------------------------
+ * Top bar
+ * --------------------------------------------------------------------- */
+
+.topBar {
+  flex-shrink: 0;
+  background-color: #ffffff;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.topBarInner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 12px 20px;
+}
+
+@media (max-width: 640px) {
+  .topBarInner {
+    padding: 10px 14px;
+    gap: 16px;
+  }
+}
+
+/* Left cluster: collapse button + brand */
+.topBarLeft {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .topBarLeft {
+    gap: 8px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Collapse toggle
+ * --------------------------------------------------------------------- */
+
+.collapseButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  color: #4b5563;
+  background-color: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.collapseButton:hover {
+  background-color: #f3f4f6;
+  color: #0f172a;
+}
+
+.collapseButton:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+/* Hidden under 900px -- see "MOBILE" in the file header. */
+@media (max-width: 900px) {
+  .collapseButton {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Brand lockup -- "BusinessPlus [Admin]"
+ * --------------------------------------------------------------------- */
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: #0f172a;
+  min-width: 0;
+}
+
+.brand:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+.brandName {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: #0f172a;
+  white-space: nowrap;
+}
+
+.brandBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #ffffff;
+  background-color: #0058f9;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .brandName {
+    font-size: 15px;
+  }
+
+  .brandBadge {
+    padding: 2px 6px;
+    font-size: 10px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Right cluster: bell + avatar
+ * --------------------------------------------------------------------- */
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.dropdownWrap {
+  position: relative;
+}
+
+.avatarButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  background-color: transparent;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 120ms ease;
+}
+
+.avatarButton:hover {
+  border-color: #e5e7eb;
+}
+
+.avatarButton:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------------
+ * Avatar dropdown panel
+ * --------------------------------------------------------------------- */
+
+.dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  min-width: 240px;
+  max-width: 320px;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  box-shadow:
+    0 4px 6px -1px rgba(15, 23, 42, 0.08),
+    0 10px 20px -4px rgba(15, 23, 42, 0.06);
+  overflow: hidden;
+}
+
+.dropdownHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px;
+  border-bottom: 1px solid #e5e7eb;
+  min-width: 0;
+}
+
+.dropdownTitle {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dropdownSubtitle {
+  font-size: 12px;
+  font-weight: 500;
+  color: #6b7280;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.menuList {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #0f172a;
+  background-color: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.menuItem:hover:not(:disabled) {
+  background-color: #f3f4f6;
+}
+
+.menuItem:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: -2px;
+}
+
+.menuItem:disabled {
+  color: #9ca3af;
+  cursor: not-allowed;
+}
+
+.menuItem svg {
+  flex-shrink: 0;
+  color: #6b7280;
+}
+
+.menuItem:hover:not(:disabled) svg {
+  color: #0f172a;
+}
+
+/* ---------------------------------------------------------------------
+ * Body -- grid, sidebar + main
+ * --------------------------------------------------------------------- */
+
+.body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
+  transition: grid-template-columns 150ms ease;
+}
+
+.bodyCollapsed {
+  grid-template-columns: 64px minmax(0, 1fr);
+}
+
+@media (max-width: 900px) {
+  .body,
+  .bodyCollapsed {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Main -- primary scroll region
+ * --------------------------------------------------------------------- */
+
+.main {
+  min-width: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 32px;
+  background-color: #f9fafb;
+}
+
+@media (max-width: 900px) {
+  .main {
+    padding: 24px 20px;
+  }
+}
+
+@media (max-width: 640px) {
+  .main {
+    padding: 20px 16px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Accessibility -- reduced motion
+ * --------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .shell,
+  .body,
+  .collapseButton,
+  .avatarButton,
+  .menuItem {
+    transition: none;
+  }
+}

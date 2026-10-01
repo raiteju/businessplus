@@ -1,0 +1,427 @@
+/*
+ * @businessplus/web -- /admin/users list styles
+ *
+ * Companion module for app/(marketing)/admin/users/page.tsx. Every
+ * class referenced in the TSX is defined here; nothing else is
+ * exported.
+ *
+ * Palette matches the rest of the admin console (PageForm.module.css,
+ * admin/pages/page.module.css, AdminShell.module.css): near-black
+ * text, gray-200 borders, white surface, blue focus rings. Literal
+ * hex values, per the palette note in PageForm.module.css.
+ *
+ * -----------------------------------------------------------------------
+ * TWO FILTER ROWS, NOT ONE
+ * -----------------------------------------------------------------------
+ *
+ *   The page has two independent filter axes (role, status), each
+ *   rendered as its own `<nav className={styles.filters}>` strip.
+ *   The `.filters` rule is shared by both -- it is a flex container
+ *   with an inline `.filterLabel` ("Role" / "Status") leading the
+ *   tabs, and a small vertical margin so the two rows stack cleanly
+ *   without an extra wrapper.
+ *
+ *   Do NOT merge the two rows into one component with a `variant`
+ *   prop -- the two are genuinely the same visual treatment and a
+ *   shared rule is enough. Adding a prop to distinguish them would
+ *   invent a difference that does not exist.
+ */
+
+/* ----------------------------------------------------------------------- */
+/* Container                                                                */
+/* ----------------------------------------------------------------------- */
+
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  /*
+   * No max-width. The list fills the admin main content pane. Same
+   * reasoning as PageForm.module.css's `.container` -- admin surfaces
+   * are utilitarian, not editorial. The admin shell's main pane
+   * already provides outer padding.
+   */
+  padding: 24px 0;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Header                                                                   */
+/* ----------------------------------------------------------------------- */
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: #111827;
+}
+
+.subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Filter tab rows                                                          */
+/* ----------------------------------------------------------------------- */
+
+.filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.filterLabel {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6b7280;
+  /* A small right margin separates the label from the first tab
+     without making the gap larger than the tab-to-tab gap. The
+     flex `gap` already handles the tab spacing; this just nudges
+     the label. */
+  margin-right: 6px;
+}
+
+.filterTab {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: #4b5563;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  text-decoration: none;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.filterTab:hover {
+  background: #f9fafb;
+  border-color: #d1d5db;
+  color: #111827;
+}
+
+.filterTab:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.filterTabActive {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+}
+
+.filterTabActive:hover {
+  background: #dbeafe;
+  border-color: #93c5fd;
+  color: #1d4ed8;
+}
+
+/* ----------------------------------------------------------------------- */
+/* List                                                                     */
+/* ----------------------------------------------------------------------- */
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #f3f4f6;
+  /*
+   * The row is not itself a link -- the email inside `.rowIdentity`
+   * is. The row is a horizontal flex with two children: an identity
+   * cluster on the left and a meta cluster (badges + timestamp) on
+   * the right.
+   */
+}
+
+.row:last-child {
+  border-bottom: none;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Row -- identity cluster (avatar + email + name)                          */
+/* ----------------------------------------------------------------------- */
+
+.rowMain {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.rowIdentity {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rowEmail {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #111827;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowEmail:hover {
+  color: #2563eb;
+  text-decoration: underline;
+}
+
+.rowEmail:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.rowName {
+  font-size: 13px;
+  line-height: 1.3;
+  color: #6b7280;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Avatar                                                                   */
+/* ----------------------------------------------------------------------- */
+
+.avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid #e5e7eb;
+  background: #f3f4f6;
+  flex-shrink: 0;
+}
+
+.avatarFallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #f3f4f6;
+  border: 1px solid #e5e7eb;
+  color: #4b5563;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Row -- meta cluster (role badge + status badge + timestamp)              */
+/* ----------------------------------------------------------------------- */
+
+.rowMeta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.rowTime {
+  font-size: 12px;
+  color: #6b7280;
+  white-space: nowrap;
+  /* Fixed minimum width so the meta cluster aligns across rows even
+     when relative-time strings vary in length ("just now" vs "12m
+     ago"). */
+  min-width: 64px;
+  text-align: right;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Role badges                                                              */
+/* ----------------------------------------------------------------------- */
+
+.roleBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  border: 1px solid transparent;
+}
+
+.roleBadgeAdmin {
+  background: #eef2ff;
+  color: #4338ca;
+  border-color: #c7d2fe;
+}
+
+.roleBadgeProvider {
+  background: #f0fdf4;
+  color: #166534;
+  border-color: #bbf7d0;
+}
+
+.roleBadgeCustomer {
+  background: #f3f4f6;
+  color: #4b5563;
+  border-color: #e5e7eb;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Status badges                                                            */
+/* ----------------------------------------------------------------------- */
+
+.statusBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  border: 1px solid transparent;
+}
+
+.statusBadgeActive {
+  background: #dcfce7;
+  color: #166534;
+  border-color: #bbf7d0;
+}
+
+.statusBadgeSuspended {
+  background: #fef2f2;
+  color: #991b1b;
+  border-color: #fecaca;
+}
+
+.statusBadgePending {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #fde68a;
+}
+
+.statusBadgeDeleted {
+  background: #f3f4f6;
+  color: #6b7280;
+  border-color: #e5e7eb;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Empty state                                                              */
+/* ----------------------------------------------------------------------- */
+
+.emptyState {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 24px;
+  border: 1px dashed #e5e7eb;
+  border-radius: 8px;
+  background: #fafafa;
+}
+
+.emptyText {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #6b7280;
+  text-align: center;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Pagination                                                               */
+/* ----------------------------------------------------------------------- */
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding-top: 8px;
+}
+
+.paginationButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: #111827;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  text-decoration: none;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.paginationButton:hover {
+  background: #f9fafb;
+  border-color: #9ca3af;
+}
+
+.paginationButton:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.paginationDisabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  background: #f9fafb;
+  border-color: #e5e7eb;
+}
+
+.paginationDisabled:hover {
+  background: #f9fafb;
+  border-color: #e5e7eb;
+}
+
+.paginationInfo {
+  font-size: 13px;
+  color: #6b7280;
+  padding: 0 4px;
+}

@@ -4,7 +4,7 @@
  * Single mount point for every feature router AND the cross-cutting
  * request-scoped middleware that every `/api/v1/*` request needs.
  *
- * Why an aggregator instead of mounting feature routers directly in
+ * WHY AN AGGREGATOR INSTEAD OF MOUNTING FEATURE ROUTERS DIRECTLY IN
  * app.ts:
  *   1. `app.ts` stays focused on framework-level middleware (logging,
  *      body parsers, error handler). Feature concerns never leak into
@@ -62,38 +62,128 @@
  *
  * FEATURE MOUNT CONVENTIONS (locked)
  *
- *   /api/v1/auth/*           -> authRouter                (Phase 2)
- *   /api/v1/geo/*            -> geoRouter                 (Phase 3)
- *   /api/v1/addresses/*      -> addressRouter             (Phase 3)
- *   /api/v1/catalog/*        -> catalogRouter             (Phase 4)
- *   /api/v1/cart/*           -> cartRouter                (Phase 5)
- *   /api/v1/quote-requests/* -> quoteRequestRouter        (Phase 5-6)
- *   /api/v1/provider/*       -> providerRouter            (Phase 8.1 profile; 8.2 leads; 9 quotations)
- *   /api/v1/admin/matching/* -> matchingAdminRouter       (Phase 8.3 rerun)
- *   /api/v1/quotations/*     -> quotationCustomerRouter   (Phase 9 customer actions)
- *   /api/v1/payments/*       -> paymentRouter             (Phase 10)
- *   /api/v1/reviews/*        -> reviewRouter              (Phase 11)
- *   /api/v1/uploads/*        -> uploadRouter              (Phase 14 Slice B)
- *   /api/v1/notifications/*  -> notificationRouter        (Phase 12 email + v20 in-app inbox)
+ *   /api/v1/auth/*          -> authRouter              (Phase 2)
+ *   /api/v1/geo/*           -> geoRouter               (Phase 3)
+ *   /api/v1/addresses/*     -> addressRouter           (Phase 3)
+ *   /api/v1/catalog/*       -> catalogRouter           (Phase 4)
+ *   /api/v1/cart/*          -> cartRouter              (Phase 5)
+ *   /api/v1/quote-requests/* -> quoteRequestRouter     (Phase 5-6)
+ *   /api/v1/provider/*      -> providerRouter          (Phase 8.1 profile; 8.2 leads; 9 quotations)
+ *   /api/v1/admin/matching/* -> matchingAdminRouter    (Phase 8.3 rerun)
+ *   /api/v1/admin/pages/*   -> adminPageRouter         (Content CMS admin CRUD)
+ *   /api/v1/admin/providers/* -> adminProviderRouter   (Phase 13 admin provider verification)
+ *   /api/v1/admin/users/*   -> adminUserRouter         (Phase 13 admin user management)
+ *   /api/v1/quotations/*    -> quotationCustomerRouter (Phase 9 customer actions)
+ *   /api/v1/payments/*      -> paymentRouter           (Phase 10)
+ *   /api/v1/reviews/*       -> reviewRouter            (Phase 11)
+ *   /api/v1/uploads/*       -> uploadRouter            (Phase 14 Slice B)
+ *   /api/v1/notifications/* -> notificationRouter      (Phase 12 email + v20 in-app inbox)
+ *   /api/v1/pages/*         -> pageRouter              (Content CMS - public read)
  *
- * Kebab-case for multi-word paths (matches URL convention, Section 6
- * of the master handoff). Plural collection names within a feature
- * ("/quote-requests" is a collection; "/quote-requests/:id" is a
- * resource).
+ *   Kebab-case for multi-word paths (matches URL convention, Section 6
+ *   of the master handoff). Plural collection names within a feature
+ *   ("/quote-requests" is a collection; "/quote-requests/:id" is a
+ *   resource).
  *
  * ADMIN NAMESPACE - PHASE 8.3 SUB-MOUNT, PHASE 13 EXPANSION
  *
- *   Phase 8.3 introduces the first admin-namespaced mount:
- *   `/admin/matching`. Phase 13 will grow the admin surface
- *   substantially (users, catalog, moderation queue, platform-config).
- *   Each will be its own router mounted at its own sub-prefix under
- *   `/admin`.
+ *   Phase 8.3 introduced the first admin-namespaced mount:
+ *   `/admin/matching`. The Content CMS admin CRUD (`/admin/pages`)
+ *   followed in v27. Admin user management (`/admin/users`) is the
+ *   third mount under `/admin`, shipped in v28. Admin provider
+ *   verification (`/admin/providers`) is the fourth, shipped in v30.
  *
- *   Mounting `matchingAdminRouter` at `/admin/matching` (not at
- *   `/admin`) now means Phase 13's additions are strictly additive:
- *   new router files, new import lines, new `.use()` lines. No
- *   relocation of this router, no URL changes for existing admin
- *   consumers.
+ *   Phase 13 will continue to grow the admin surface substantially
+ *   (catalog, moderation queue, platform-config). Each will be its
+ *   own router mounted at its own sub-prefix under `/admin`.
+ *
+ *   Mounting each admin router at its OWN sub-prefix (not at
+ *   `/admin`) means additions are strictly additive: new router
+ *   files, new import lines, new `.use()` lines. No relocation of
+ *   existing routers, no URL changes for existing admin consumers.
+ *   The commented-out `routes.use('/admin', adminRouter)` line in the
+ *   future-mounts section below is a placeholder for a hypothetical
+ *   umbrella router; individual admin concerns are mounted directly
+ *   at their specific sub-prefixes today.
+ *
+ * CONTENT CMS (PUBLIC READ + ADMIN CRUD)
+ *
+ *   Two routers share the Content CMS:
+ *
+ *     - `pageRouter` at `/pages` -- PUBLIC read surface. Single
+ *       endpoint: `GET /pages/:slug` returns a published Page. No
+ *       authentication. The platform's legal and informational pages
+ *       must be crawlable and shareable. See `page.controller.ts`
+ *       "WHY THE READ IS UNGATED".
+ *
+ *     - `adminPageRouter` at `/admin/pages` -- ADMIN CRUD surface.
+ *       Eight endpoints (list, detail, create, update, publish,
+ *       unpublish, rename slug, delete). Every route is behind
+ *       `authenticate + authorize('admin')`. See
+ *       `admin-page.routes.ts` for the per-route chains.
+ *
+ *   The split mirrors the codebase's convention for admin-namespaced
+ *   concerns (see `modules/admin/matching.admin.routes.ts`), and it
+ *   makes the security boundary greppable: every handler in
+ *   `page.controller.ts` is public; every handler in
+ *   `admin-page.controller.ts` assumes an admin has already passed
+ *   the routes-layer gate.
+ *
+ * ADMIN USER MANAGEMENT
+ *
+ *   `adminUserRouter` at `/admin/users` -- ADMIN user management
+ *   surface. Five endpoints (list, detail, suspend, reinstate,
+ *   change role). Every route is behind
+ *   `authenticate + authorize('admin')`.
+ *
+ *   The service layer enforces four additional guards beyond the
+ *   route gate, because "is an admin?" and "should this admin be
+ *   allowed to act on THIS user?" are different questions:
+ *
+ *     - cannot suspend yourself (`CANNOT_SUSPEND_SELF`)
+ *     - cannot change your own role (`CANNOT_CHANGE_OWN_ROLE`)
+ *     - cannot remove the last active admin (`LAST_ADMIN`)
+ *     - cannot act on a deleted user (`USER_DELETED`)
+ *
+ *   See `admin-user.service.ts` "THE FIVE GUARDS" for the ordering
+ *   rationale and `admin-user.repository.ts` "THE ONE REAL RACE
+ *   CONDITION" for the accepted TOCTOU window on the last-admin
+ *   check.
+ *
+ * ADMIN PROVIDER VERIFICATION
+ *
+ *   `adminProviderRouter` at `/admin/providers` -- ADMIN provider
+ *   verification surface. Four endpoints (list, detail, verify,
+ *   reject). Every route is behind
+ *   `authenticate + authorize('admin')`.
+ *
+ *   The service layer enforces an ordered guard set beyond the
+ *   route gate:
+ *
+ *     - cannot act on yourself (`CANNOT_ACT_ON_SELF`)
+ *     - cannot re-verify an already-verified provider
+ *       (`ALREADY_VERIFIED`)
+ *     - cannot re-reject an already-rejected provider
+ *       (`ALREADY_REJECTED`)
+ *     - cannot act on a missing provider (`PROVIDER_NOT_FOUND`)
+ *
+ *   The verification state (`verificationStatus`) is orthogonal to
+ *   provider availability (`status`). Both are filtered as
+ *   independent tab rows on the admin list. See
+ *   `admin-provider.service.ts` "THE FOUR GUARDS" and the state-
+ *   machine diagram in that file's header.
+ *
+ *   NOTIFICATION ON VERIFY / REJECT IS NOT YET WIRED. The queue
+ *   contract (`@businessplus/shared-types/queues.ts`) has no
+ *   notification job for provider verification. Adding one is a
+ *   cross-package change (contract + worker handler + preference
+ *   key) and is tracked as a follow-up slice. Until then, the
+ *   provider learns the decision by refreshing their dashboard.
+ *
+ *   The matching-engine gate ("only verified providers receive
+ *   leads") is deliberately NOT coupled to this slice. Adding it is
+ *   a one-line change to the matching repository and ships
+ *   independently.
  *
  * PROVIDER ROUTER SCOPE
  *
@@ -136,7 +226,7 @@
  *       frontend).
  *
  *   The mix is intentional - one feature, one prefix. See
- *   `payment.routes.ts` for the per-route middleware chains.
+ *   payment.routes.ts for the per-route middleware chains.
  *
  * REVIEWS - MIXED AUTH POSTURE ON ONE PREFIX (PHASE 11)
  *
@@ -184,7 +274,7 @@
  *   inside the consuming feature's mutation, not on the signature
  *   endpoint.
  *
- * NOTIFICATIONS - PHASE 12 EMAIL + v20 IN-APP INBOX
+ * NOTIFICATIONS - PHASE 12 EMAIL + V20 IN-APP INBOX
  *
  *   `notificationRouter` is mounted at `/notifications/*` and exposes
  *   the caller's inbox surface:
@@ -200,9 +290,8 @@
  *   `authorize(...)` gate.
  *
  *   The producer side lives in the worker (see
- *   `apps/worker/src/jobs/notification.job.ts`); the API's
- *   `notification.service.ts` dispatches and persists. This router
- *   is the read/write HTTP surface on the persisted rows.
+ *   apps/worker/src/jobs/notification.job.ts); this mount is the
+ *   read/write HTTP surface on the persisted rows.
  */
 
 import { Router } from 'express';
@@ -213,12 +302,16 @@ import { optionalAuthenticate } from '../shared/middleware/authenticate';
 import { createGeoContextMiddleware } from '../shared/middleware/geoContext';
 
 import { addressRouter } from '../modules/address/address.routes';
+import { adminPageRouter } from '../modules/admin/admin-page.routes';
+import { adminProviderRouter } from '../modules/admin/admin-provider.routes';
+import { adminUserRouter } from '../modules/admin/admin-user.routes';
 import { matchingAdminRouter } from '../modules/admin/matching.admin.routes';
 import { authRouter } from '../modules/auth/auth.routes';
 import { cartRouter } from '../modules/cart/cart.routes';
 import { catalogRouter } from '../modules/catalog/catalog.routes';
 import { geoRouter } from '../modules/geo/geo.routes';
 import { notificationRouter } from '../modules/notification/notification.routes';
+import { pageRouter } from '../modules/page/page.routes';
 import { paymentRouter } from '../modules/payment/payment.routes';
 import { providerRouter } from '../modules/provider/provider.routes';
 import { quotationCustomerRouter } from '../modules/quotation/quotation-customer.routes';
@@ -226,7 +319,7 @@ import { quoteRequestRouter } from '../modules/quote-request/quote-request.route
 import { reviewRouter } from '../modules/review/review.routes';
 import { uploadRouter } from '../modules/upload/upload.routes';
 
-// -----------------------------------------------------------------------------
+// -----------------------------------------------------------------------
 // Dependency-injected middleware wiring (runs once at module load)
 //
 // The geo middleware factory takes a resolver; the resolver factory
@@ -239,7 +332,7 @@ import { uploadRouter } from '../modules/upload/upload.routes';
 // by a module loader (in theory - in practice Node caches modules, but
 // the intent-revealing name at the top of the file is worth it, and it
 // gives us one obvious place to add future cross-cutting middleware).
-// -----------------------------------------------------------------------------
+// -----------------------------------------------------------------------
 
 const geoResolver = createGeoContextResolver({
   findDefaultCityIdForUser,
@@ -249,18 +342,18 @@ const geoContext = createGeoContextMiddleware({
   resolve: geoResolver,
 });
 
-// -----------------------------------------------------------------------------
+// -----------------------------------------------------------------------
 // Router
-// -----------------------------------------------------------------------------
+// -----------------------------------------------------------------------
 
 export const routes = Router();
 
-// -- Cross-cutting request-scoped middleware (order matters) ----------------
+// -- Cross-cutting request-scoped middleware (order matters) ------------
 
 routes.use(optionalAuthenticate);
 routes.use(geoContext);
 
-// -- Feature routers ---------------------------------------------------------
+// -- Feature routers ----------------------------------------------------
 
 // Phase 2 - Authentication, Identity & Roles
 routes.use('/auth', authRouter);
@@ -282,8 +375,19 @@ routes.use('/quote-requests', quoteRequestRouter);
 routes.use('/provider', providerRouter);
 
 // Phase 8.3 - Admin matching surface (rerun endpoint)
-// Phase 13 will add /admin/users, /admin/catalog, etc. as sibling mounts.
+// Content CMS admin CRUD surface (list, detail, create, update,
+// publish, unpublish, rename, delete).
+// Admin provider verification surface (list, detail, verify, reject).
+// Admin user management surface (list, detail, suspend, reinstate,
+// change role) -- the third admin-namespaced mount.
+// Phase 13 will add /admin/catalog, /admin/moderation,
+// /admin/platform-config, etc. as sibling mounts under `/admin`.
+// Each admin concern mounts at its own sub-prefix -- additions are
+// strictly additive, no relocation of existing routers.
 routes.use('/admin/matching', matchingAdminRouter);
+routes.use('/admin/pages', adminPageRouter);
+routes.use('/admin/providers', adminProviderRouter);
+routes.use('/admin/users', adminUserRouter);
 
 // Phase 9 - Customer-side quotation actions (view / best-value /
 // reject / accept). The nested LIST endpoint lives under
@@ -312,7 +416,17 @@ routes.use('/uploads', uploadRouter);
 // read/write HTTP surface on the persisted rows.
 routes.use('/notifications', notificationRouter);
 
-// -- Future mount points (uncomment as features land) ------------------------
+// Content CMS - public read surface.
+// Single endpoint: `GET /pages/:slug` returns a published Page.
+// No auth - the platform's legal and informational pages must be
+// crawlable and shareable. See page.controller.ts "WHY THE READ IS
+// UNGATED" for the full reasoning.
+//
+// The matching ADMIN CRUD router (`adminPageRouter`) is mounted
+// under `/admin/pages` in the ADMIN NAMESPACE section above.
+routes.use('/pages', pageRouter);
+
+// -- Future mount points (uncomment as features land) -------------------
 //
 // Each line becomes live when its module exists. Keeping them as
 // comments (instead of importing non-existent files) is what lets this
@@ -322,9 +436,9 @@ routes.use('/notifications', notificationRouter);
 // routes.use('/subscriptions', subscriptionRouter);
 // routes.use('/admin', adminRouter);
 
-// -----------------------------------------------------------------------------
+// -----------------------------------------------------------------------
 // Version info (diagnostic)
-// -----------------------------------------------------------------------------
+// -----------------------------------------------------------------------
 
 /**
  * Exposed so that `/api/v1` - hit directly, without a subpath - returns

@@ -1,0 +1,420 @@
+/*
+ * @businessplus/web -- /admin dashboard styles
+ *
+ * Companion stylesheet for `(marketing)/admin/page.tsx`. Every class
+ * referenced there is defined here. A missing class resolves to
+ * `undefined` and the browser silently falls back to UA defaults
+ * (handoff Lesson #188).
+ *
+ * ---------------------------------------------------------------------
+ * TOKENS
+ * ---------------------------------------------------------------------
+ *
+ *   Same palette as the rest of the app, plus the green pair first
+ *   introduced in `admin/pages/page.module.css`:
+ *
+ *      #0058f9  -- primary blue
+ *      #0f172a  -- near-black text
+ *      #4b5563  -- muted body text
+ *      #6b7280  -- lighter muted
+ *      #d1d5db  -- default border grey
+ *      #e5e7eb  -- lighter border grey
+ *      #f3f4f6  -- surface grey
+ *      #f9fafb  -- lighter surface
+ *      #ffffff  -- card white
+ *      #16a34a  -- success green (published badge)
+ *      #dcfce7  -- success green, background
+ *
+ *   The main container has NO max-width cap. The layout's `.main`
+ *   already provides a padded column; the dashboard uses its full
+ *   width. This is deliberate -- the KPI grid + recent list + coming
+ *   soon grid are all designed for wide viewports, and a max-width
+ *   wrapper would leave a large empty gutter on a 1920px screen.
+ *
+ * ---------------------------------------------------------------------
+ * KPI CARD TONES -- THREE VARIANTS
+ * ---------------------------------------------------------------------
+ *
+ *   `.kpiCard_neutral`  -- default. Grey border, white background,
+ *                          blue accent on the value's left border.
+ *                          Used for "total" numbers that are not
+ *                          inherently positive or negative.
+ *
+ *   `.kpiCard_success`  -- green accent. Used for "published" --
+ *                          the count of live pages, which is the
+ *                          number an admin wants to grow.
+ *
+ *   `.kpiCard_muted`    -- grey accent. Used for "drafts" -- work
+ *                          in progress, not a target.
+ *
+ *   All three share the same geometry (padding, radius, font sizes).
+ *   Only the left accent bar color and the value text color differ.
+ *
+ *   The tone-based naming (`kpiCard_success`) is what allows the
+ *   page component to do `styles[`kpiCard_${tone}`]` -- the CSS
+ *   module exports each modifier under a predictable name.
+ *
+ * ---------------------------------------------------------------------
+ * COMING SOON -- GRID OF CARDS
+ * ---------------------------------------------------------------------
+ *
+ *   Seven items in the roadmap list. A single-row layout would
+ *   leave an awkward last cell if the count is not a multiple of
+ *   the column count. `grid-template-columns:
+ *   repeat(auto-fill, minmax(240px, 1fr))` handles every count
+ *   gracefully -- cards fill the row and wrap naturally.
+ *
+ *   No max-width per card. The card sizes to its column track,
+ *   which is sized by the auto-fill algorithm. On a 1200px
+ *   container, that is roughly four cards per row.
+ */
+
+/* ---------------------------------------------------------------------
+ * Container
+ * --------------------------------------------------------------------- */
+
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+/* ---------------------------------------------------------------------
+ * Page header
+ * --------------------------------------------------------------------- */
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #0f172a;
+}
+
+.subtitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #6b7280;
+}
+
+@media (max-width: 640px) {
+  .title {
+    font-size: 22px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * KPI grid
+ * --------------------------------------------------------------------- */
+
+.kpiGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 900px) {
+  .kpiGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .kpiGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * KPI cards -- shared base
+ * --------------------------------------------------------------------- */
+
+.kpiCard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 22px 24px;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-left-width: 4px;
+  border-radius: 10px;
+}
+
+.kpiValue {
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #0f172a;
+}
+
+.kpiLabel {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #6b7280;
+}
+
+@media (max-width: 640px) {
+  .kpiValue {
+    font-size: 26px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * KPI card tones -- only the accent bar and value color differ
+ * --------------------------------------------------------------------- */
+
+.kpiCard_neutral {
+  border-left-color: #0058f9;
+}
+
+.kpiCard_success {
+  border-left-color: #16a34a;
+}
+
+.kpiCard_success .kpiValue {
+  color: #16a34a;
+}
+
+.kpiCard_muted {
+  border-left-color: #9ca3af;
+}
+
+.kpiCard_muted .kpiValue {
+  color: #4b5563;
+}
+
+/* ---------------------------------------------------------------------
+ * Section -- shared wrapper for "Recent pages" and "Coming soon"
+ * --------------------------------------------------------------------- */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #0f172a;
+}
+
+.sectionLink {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0058f9;
+  text-decoration: none;
+  transition: text-decoration-color 120ms ease;
+}
+
+.sectionLink:hover {
+  text-decoration: underline;
+}
+
+.sectionLink:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* ---------------------------------------------------------------------
+ * Recent pages list
+ * --------------------------------------------------------------------- */
+
+.recentList {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.recentRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 20px;
+  padding: 14px 20px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.recentRow:last-child {
+  border-bottom: none;
+}
+
+.recentRow:hover {
+  background-color: #f9fafb;
+}
+
+@media (max-width: 640px) {
+  .recentRow {
+    grid-template-columns: 1fr auto;
+    gap: 8px 12px;
+    padding: 12px 16px;
+  }
+
+  /* On mobile, the slug moves to a second row so the badge and
+     title stay on the same line. */
+  .recentSlug {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .statusBadge {
+    grid-row: 1;
+    grid-column: 2;
+  }
+}
+
+.recentTitle {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #0f172a;
+  text-decoration: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recentTitle:hover {
+  color: #0058f9;
+  text-decoration: underline;
+}
+
+.recentTitle:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.recentSlug {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 500;
+  color: #6b7280;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------------
+ * Status badges -- same as the pages list
+ * --------------------------------------------------------------------- */
+
+.statusBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  border-radius: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.statusBadgePublished {
+  color: #16a34a;
+  background-color: #dcfce7;
+}
+
+.statusBadgeDraft {
+  color: #6b7280;
+  background-color: #f3f4f6;
+}
+
+/* ---------------------------------------------------------------------
+ * Empty state
+ * --------------------------------------------------------------------- */
+
+.emptyState {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 24px;
+  text-align: center;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+}
+
+.emptyText {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+/* ---------------------------------------------------------------------
+ * Coming soon grid
+ * --------------------------------------------------------------------- */
+
+.comingSoonGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.comingSoonCard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 18px;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+}
+
+.comingSoonLabel {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #0f172a;
+}
+
+.comingSoonDescription {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+/* ---------------------------------------------------------------------
+ * Accessibility -- reduced motion
+ * --------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .sectionLink,
+  .recentTitle {
+    transition: none;
+  }
+}

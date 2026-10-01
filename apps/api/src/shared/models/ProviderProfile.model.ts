@@ -83,6 +83,10 @@
  *              on the array so `{ services: serviceId }` is an indexed
  *              equality probe.
  *
+ *   verifiedByUserId -> User, nullable. The admin who most recently
+ *              set `verificationStatus: 'verified'`. Preserved for
+ *              audit even if the referenced User is later hard-deleted.
+ *
  * TIER CACHING
  *
  *   `tier` mirrors `Subscription.tier` from the `subscription.ts`
@@ -115,6 +119,48 @@
  *   `paused` is provider-self-service: vacation mode, at-capacity,
  *   temporary pause. No platform involvement, no ops notification.
  *
+ * VERIFICATION VS AVAILABILITY (two orthogonal axes)
+ *
+ *   As of v30, `ProviderProfile` carries two independent state fields
+ *   that must never be collapsed into one:
+ *
+ *     verificationStatus -- has an admin vetted this provider?
+ *                           'pending' | 'verified' | 'rejected'
+ *                           Default 'pending' on creation. Owned by
+ *                           the /admin/providers slice.
+ *
+ *     status             -- is this provider currently receiving
+ *                           leads? 'active' | 'paused' | 'suspended'
+ *                           Default 'active'. Owned by the provider
+ *                           self-service surface and the moderation
+ *                           surface.
+ *
+ *   The four states can co-exist in every combination. A provider
+ *   can be `pending` + `active` (live but not yet vetted), or
+ *   `verified` + `suspended` (vetted but currently blocked from
+ *   leads). The admin list filters these as two separate tab rows.
+ *
+ *   INVARIANT: `verificationStatus === 'rejected'` iff
+ *   `verificationRejectedReason` is a non-empty string. The inverse
+ *   holds too: any other verification status implies the reason is
+ *   null. Enforced by the service, not the schema (Mongoose has no
+ *   clean conditional-required that survives `findOneAndUpdate`).
+ *   The service is the only writer of these two fields.
+ *
+ *   INVARIANT: `verificationStatus === 'verified'` iff `verifiedAt`
+ *   is non-null AND `verifiedByUserId` is non-null. A rejection
+ *   clears both to null. There is no history array — the model
+ *   tracks current state only. If an audit trail is ever required,
+ *   it becomes a separate collection, not a repurposing of these
+ *   fields.
+ *
+ *   The matching-engine gate ("only `verificationStatus: 'verified'`
+ *   providers receive leads") is OUT OF SCOPE for this slice and is
+ *   tracked as a deferred follow-up. Today, matching proceeds on
+ *   `status` alone, exactly as it did before this slice. Adding the
+ *   gate is a one-line change to the matching repository's filter
+ *   and can ship independently.
+ *
  * INDEXES
  *
  *   - { userId: 1 } unique. Enforces 1:1 with User at the database
@@ -138,6 +184,13 @@
  *     "how many active full-tier providers per city?" (grouped by
  *     cityId in a follow-up stage).
  *
+ *   - { verificationStatus: 1, status: 1 }. The admin console's
+ *     two-axis filter (verification x availability). Leading field
+ *     is verificationStatus because "how many pending providers
+ *     are there?" is the ops question the console opens with;
+ *     status is the secondary narrowing. A compound rather than two
+ *     single-field indexes because the query is always both.
+ *
  *   With autoIndex: false in production (see User.model.ts), indexes
  *   are built by the seed / migration scripts. Do NOT add ad-hoc
  *   `.createIndex()` calls at module load.
@@ -149,19 +202,30 @@
  *
  *     - `bio: string | null` — provider self-description.
  *     - `avatarUrl` — already on User.
- *     - `verificationStatus` — Phase 8 KYC.
  *     - `responseTimeMinutesAvg` — Phase 9, post-quotation data.
  *     - `badges: string[]` — Phase 13, admin-awarded.
+ *     - Verification document URLs (KYC uploads) — a separate
+ *       collection if per-document metadata is ever needed, not an
+ *       array here.
  *
- *   None is consumed by Phase 7. Each will be added when a consumer
- *   exists, not before.
+ *   `verificationStatus` and its audit companions were on this list
+ *   in v29 and are now LIVE — see "VERIFICATION VS AVAILABILITY"
+ *   above. They graduated from this list because a consumer exists
+ *   (the /admin/providers slice), which is the exact bar this
+ *   section was designed to enforce.
+ *
+ *   Each remaining field will be added when a consumer exists, not
+ *   before.
  *
  * ESM import note:
  *   See User.model.ts. Access `models` via the default mongoose import;
  *   named `models` export is type-only in Mongoose 8.
  */
 
-import type { SubscriptionTier } from '@businessplus/shared-types';
+import type {
+  ProviderVerificationStatus,
+  SubscriptionTier,
+} from '@businessplus/shared-types';
 
 import mongoose, {
   model,
@@ -182,6 +246,28 @@ import mongoose, {
 const PROVIDER_STATUSES = ['active', 'paused', 'suspended'] as const;
 
 type ProviderStatus = (typeof PROVIDER_STATUSES)[number];
+
+/**
+ * Verification lifecycle. Orthogonal to `ProviderStatus` — see the
+ * "VERIFICATION VS AVAILABILITY" note in the file header.
+ *
+ * The `satisfies` guard makes drift between this const and the
+ * wire union a compile error, not a silent runtime bug. Same pattern
+ * as `SUBSCRIPTION_TIERS` below.
+ *
+ * NOTE: there is intentionally NO local type alias derived from this
+ * const. The interface field `verificationStatus` uses the imported
+ * `ProviderVerificationStatus` directly — the wire union is the
+ * single source of truth, and a second local alias for the same
+ * concept would invite divergence. The const exists only to feed the
+ * Mongoose schema's `enum.values` and to be checked against the wire
+ * union via `satisfies`.
+ */
+const PROVIDER_VERIFICATION_STATUSES = [
+  'pending',
+  'verified',
+  'rejected',
+] as const satisfies readonly ProviderVerificationStatus[];
 
 /**
  * The subscription tiers a provider can hold. Mirrors the
@@ -284,6 +370,35 @@ export interface ProviderProfileSchema {
   status: ProviderStatus;
 
   /**
+   * Verification lifecycle. Default `'pending'` on creation.
+   * See "VERIFICATION VS AVAILABILITY" in the file header for the
+   * invariants tying this field to the three audit fields below.
+   */
+  verificationStatus: ProviderVerificationStatus;
+
+  /**
+   * Populated iff `verificationStatus === 'rejected'`. Null otherwise.
+   * Persisted (unlike the user-suspend reason, which is not) because
+   * a rejected provider is expected to remediate and reapply — an
+   * unactionable rejection is a support ticket.
+   */
+  verificationRejectedReason: string | null;
+
+  /**
+   * Set iff `verificationStatus === 'verified'`. Null otherwise. Not
+   * a history — the model tracks current state only.
+   */
+  verifiedAt: Date | null;
+
+  /**
+   * The admin who most recently set `verificationStatus: 'verified'`.
+   * Null otherwise. Preserved for audit even if the referenced User
+   * is later hard-deleted (the display name in the wire DTO becomes
+   * null in that case; the ID survives).
+   */
+  verifiedByUserId: Types.ObjectId | null;
+
+  /**
    * When this provider last received a lead. Drives the freshness score
    * in matching. Null if they've never received one.
    */
@@ -364,6 +479,32 @@ const providerProfileSchema = new Schema<ProviderProfileSchema>(
       },
       default: 'active',
     },
+    verificationStatus: {
+      type: String,
+      required: true,
+      enum: {
+        values: PROVIDER_VERIFICATION_STATUSES,
+        message: 'verificationStatus must be one of: {VALUES}',
+      },
+      default: 'pending',
+    },
+    verificationRejectedReason: {
+      type: String,
+      default: null,
+      maxlength: [
+        500,
+        'verificationRejectedReason must be <= 500 characters',
+      ],
+    },
+    verifiedAt: {
+      type: Date,
+      default: null,
+    },
+    verifiedByUserId: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
     lastLeadAt: {
       type: Date,
       default: null,
@@ -412,6 +553,16 @@ providerProfileSchema.index(
 providerProfileSchema.index(
   { status: 1, tier: 1 },
   { name: 'status_tier' },
+);
+
+// Admin console two-axis filter (verification x availability).
+// Leading field is verificationStatus because "how many pending
+// providers are there?" is the ops question the console opens with;
+// status is the secondary narrowing. Compound rather than two
+// single-field indexes because the query is always both.
+providerProfileSchema.index(
+  { verificationStatus: 1, status: 1 },
+  { name: 'verification_status_availability' },
 );
 
 // ─────────────────────────────────────────────────────────────────────────────

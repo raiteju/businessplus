@@ -1,0 +1,381 @@
+/*
+ * @businessplus/web -- PageForm styles
+ *
+ * Companion module for components/admin/PageForm.tsx. Every class
+ * referenced in the TSX is defined here; nothing else is exported.
+ *
+ * Palette note: literal hex values are used because the ui-tokens
+ * package's variable names are not assumed. Colors match the admin
+ * shell's neutral TailAdmin-style chrome -- near-black text,
+ * gray-200 borders, gray-50 subtle surface. Swap for tokens when
+ * convenient; the geometry will not change.
+ *
+ * Button discipline: every .button variant declares an explicit
+ * `border`, per the codebase rule. Native <button> rendering varies
+ * across browsers and platforms; without an explicit border the
+ * control's height and inner geometry differ between macOS, Windows,
+ * and Linux.
+ *
+ * History note: .textareaBody was removed here in the Markdown-
+ * editor slice. It styled the old plain <textarea> that occupied
+ * the Body field before MDXEditor replaced it. The .textarea class
+ * remains -- it still backs the SEO description field.
+ */
+
+/* ----------------------------------------------------------------------- */
+/* Container                                                                */
+/* ----------------------------------------------------------------------- */
+
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  /*
+   * No max-width. The form fills the admin main content pane.
+   * An earlier revision capped this at 880px, copied by reflex
+   * from the marketing/editorial pattern. Admin forms are not
+   * editorial -- they are utilitarian, and a Markdown editor
+   * benefits from every pixel of horizontal space. The admin
+   * shell's main pane already provides outer padding; the form
+   * does not need its own width constraint on top of that.
+   */
+  padding: 24px 0;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Banners (error / success)                                                */
+/* ----------------------------------------------------------------------- */
+
+.banner {
+  padding: 12px 16px;
+  border-radius: 6px;
+  font-size: 14px;
+  line-height: 1.5;
+  border: 1px solid transparent;
+}
+
+.bannerError {
+  background: #fef2f2;
+  color: #991b1b;
+  border-color: #fecaca;
+}
+
+.bannerSuccess {
+  background: #f0fdf4;
+  color: #166534;
+  border-color: #bbf7d0;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Header (status badge + actions)                                          */
+/* ----------------------------------------------------------------------- */
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 0 0 8px;
+}
+
+.statusRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.statusBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  border: 1px solid transparent;
+}
+
+.statusPublished {
+  background: #dcfce7;
+  color: #166534;
+  border-color: #bbf7d0;
+}
+
+.statusDraft {
+  background: #f3f4f6;
+  color: #4b5563;
+  border-color: #e5e7eb;
+}
+
+.headerSlug {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  color: #6b7280;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Buttons                                                                  */
+/* ----------------------------------------------------------------------- */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 14px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  background: #ffffff;
+  color: #111827;
+  border: 1px solid #d1d5db;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.button:hover:not(:disabled) {
+  background: #f9fafb;
+  border-color: #9ca3af;
+}
+
+.button:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.buttonPrimary {
+  background: #111827;
+  color: #ffffff;
+  border-color: #111827;
+}
+
+.buttonPrimary:hover:not(:disabled) {
+  background: #1f2937;
+  border-color: #1f2937;
+}
+
+.buttonDanger {
+  background: #ffffff;
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+.buttonDanger:hover:not(:disabled) {
+  background: #fef2f2;
+  border-color: #f87171;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Delete confirmation panel                                                */
+/* ----------------------------------------------------------------------- */
+
+.confirmPanel {
+  padding: 16px;
+  border-radius: 6px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.confirmText {
+  margin: 0;
+  font-size: 14px;
+  color: #7f1d1d;
+  line-height: 1.5;
+}
+
+.confirmActions {
+  display: flex;
+  gap: 8px;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Form sections                                                            */
+/* ----------------------------------------------------------------------- */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6b7280;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Fields                                                                   */
+/* ----------------------------------------------------------------------- */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.label {
+  font-size: 13px;
+  font-weight: 500;
+  color: #111827;
+}
+
+.input {
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: #111827;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  font-family: inherit;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.input:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+.input:disabled {
+  background: #f9fafb;
+  color: #6b7280;
+  cursor: not-allowed;
+}
+
+.textarea {
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #111827;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  font-family: inherit;
+  resize: vertical;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.textarea:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+.inputHint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Editor loading placeholder (next/dynamic ssr:false)                      */
+/* ----------------------------------------------------------------------- */
+
+/*
+ * Rendered by the `loading` option of the dynamic import in
+ * PageForm.tsx while the @mdxeditor/editor module graph (including
+ * Lexical) is fetched and evaluated. Sized to roughly match the
+ * editor's min-height (320px) so the surrounding layout does not
+ * jump when the real component mounts. Visual treatment matches
+ * the .textarea class above -- same border, radius, and font
+ * stack -- so the transition from placeholder to editor is a
+ * content swap, not a shape change.
+ */
+.editorLoading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 320px;
+  padding: 16px 20px;
+  font-size: 14px;
+  color: #6b7280;
+  background: #f9fafb;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Rename URL flow                                                          */
+/* ----------------------------------------------------------------------- */
+
+.renameRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.slugCode {
+  display: inline-block;
+  padding: 6px 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  color: #111827;
+  background: #f3f4f6;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+}
+
+.renameWarning {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #92400e;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Footer (form actions)                                                    */
+/* ----------------------------------------------------------------------- */
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding-top: 8px;
+}

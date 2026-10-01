@@ -1,5 +1,5 @@
 /**
- * @businessplus/shared-types — barrel export
+ * @businessplus/shared-types -- barrel export
  *
  * Re-exports every contract module so consumers import from the
  * package root rather than deep paths:
@@ -16,30 +16,92 @@
  *      Auditing "what does @businessplus/shared-types export?" is a
  *      single file read.
  *
- *   3. `export *` keeps the barrel in lockstep with the folder — a
+ *   3. `export *` keeps the barrel in lockstep with the folder -- a
  *      missing re-export is a visible gap in this list, not a silent
  *      one buried in a 500-line import block elsewhere.
  *
  * Rules for adding a file:
  *
- *   - Add ONE `export * from './<basename>';` line here.
- *   - Keep the list alphabetical — makes collisions easy to spot and
+ *   - Add ONE re-export line here (see COLLISION RESOLUTION below
+ *     for when a full `export *` is not possible).
+ *   - Keep the list alphabetical -- makes collisions easy to spot and
  *     diffs clean.
  *   - If two modules export the same name (a real collision),
- *     switch the offender to selective re-exports:
- *       `export { TypeA, TypeB } from './offender';`
- *     and document why the name was shadowed.
+ *     switch the offender to selective re-exports and document why
+ *     the name was shadowed. See the COLLISION RESOLUTION block.
  *
- * `index.ts` is NOT in this list — a barrel never re-exports itself.
+ * `index.ts` is NOT in this list -- a barrel never re-exports itself.
+ *
+ * COLLISION RESOLUTION FOR `./admin-provider`
+ *
+ *   `./admin-provider` and `./provider` both export a type named
+ *   `ProviderStatus`. Under `export *` from both, TypeScript reports
+ *   an ambiguous re-export at the barrel and refuses to pick a
+ *   winner. Resolved by switching the NEWER module (`./admin-provider`)
+ *   to a selective `export type { ... }` that omits `ProviderStatus`;
+ *   the SHIPPED module (`./provider`) keeps its `export *` and
+ *   remains the canonical source of `ProviderStatus`.
+ *
+ *   Rationale for shadowing the newer name rather than the older one:
+ *   `./provider` is shipped and has external consumers; `./admin-
+ *   provider` shipped this slice and has none yet. Breaking the
+ *   non-consumer is free; breaking the consumer is not.
+ *
+ *   TRACKED DEBT: the two `ProviderStatus` unions in this package
+ *   are not structurally compared at compile time. If they ever
+ *   diverge, the DTOs in `./admin-provider` (which use a LOCAL
+ *   `ProviderStatus`) will silently disagree with the barrel-exported
+ *   `ProviderStatus` from `./provider`. The unification -- make
+ *   `admin-provider.ts` import from `./provider` instead of defining
+ *   its own -- requires confirming the existing union shape in
+ *   `provider.ts` and is owed as a follow-up. It is NOT done here.
+ *
+ * ALPHABETICAL NOTE FOR `./admin-provider`
+ *
+ *   `./admin-provider` sorts BEFORE `./admin-user` ("admin-provider"
+ *   < "admin-user" -- compare character by character after the shared
+ *   "admin-" prefix: 'p' (112) < 'u' (117)). It also sorts before
+ *   `./api` for the same reason `./admin-user` does ('d' (100) < 'p'
+ *   (112) after the shared leading 'a'). The line is placed first to
+ *   keep the alphabetical discipline this header promises.
+ *
+ * ALPHABETICAL NOTE FOR `./admin-user`
+ *
+ *   `./admin-user` sorts BEFORE `./api` ("ad" < "ap" -- compare
+ *   character by character: 'd' (100) < 'p' (112) after the shared
+ *   'a'). The line is placed after `./admin-provider` and before
+ *   `./api` to keep the alphabetical discipline this header promises.
  *
  * ALPHABETICAL NOTE FOR `./pricing`
  *
  *   `./pricing` sorts between `./platform-config` and `./provider`
- *   ("platform" < "pricing" < "provider" — compare character by
+ *   ("platform" < "pricing" < "provider" -- compare character by
  *   character: pla < pri < pro). The line is placed there to keep
  *   the alphabetical discipline the file header promises.
+ *
+ * ALPHABETICAL NOTE FOR `./page`
+ *
+ *   `./page` sorts between `./notification` and `./payment`
+ *   ("notification" < "page" < "payment" -- compare character by
+ *   character: n < p, then within the p-prefix pair, ga < ya
+ *   because 'g' (103) < 'y' (121)). The line is placed there to
+ *   keep the alphabetical discipline the file header promises.
  */
 
+// Selective re-export -- see "COLLISION RESOLUTION FOR
+// ./admin-provider" above. `ProviderStatus` is intentionally omitted
+// here and continues to resolve to the union exported by
+// `./provider`. Every other symbol from `./admin-provider` is
+// re-exported unchanged.
+export type {
+  ProviderVerificationStatus,
+  ProviderLocation,
+  AdminProviderSummary,
+  AdminProviderView,
+  RejectVerificationInput,
+} from './admin-provider';
+
+export * from './admin-user';
 export * from './api';
 export * from './auth';
 export * from './cart';
@@ -51,6 +113,7 @@ export * from './matching';
 export * from './media';
 export * from './moderation';
 export * from './notification';
+export * from './page';
 export * from './payment';
 export * from './platform-config';
 export * from './pricing';

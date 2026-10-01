@@ -17,6 +17,7 @@
     "seed:catalog": "tsx --env-file=../../.env src/scripts/seed-catalog.ts",
     "seed:providers": "tsx --env-file=../../.env src/scripts/seed-providers.ts",
     "seed:config": "tsx --env-file=../../.env src/scripts/seed-config.ts",
+    "seed:pages": "tsx --env-file=../../.env src/scripts/seed-pages.ts",
     "typecheck": "tsc --noEmit",
     "clean": "node -e \"const fs=require('fs');['dist','.turbo','.vercel','node_modules/.cache'].forEach(d=>fs.rmSync(d,{recursive:true,force:true}))\""
   },

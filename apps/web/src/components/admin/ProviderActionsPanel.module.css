@@ -1,0 +1,301 @@
+/*
+ * @businessplus/web -- ProviderActionsPanel styles
+ *
+ * Companion module for components/admin/ProviderActionsPanel.tsx.
+ * Every class referenced in the TSX is defined here; nothing else
+ * is exported.
+ *
+ * Palette and rules match the rest of the admin console
+ * (PageForm.module.css, UserActionsPanel.module.css): near-black
+ * text, gray-200 borders, white surface, blue focus rings, red
+ * treatment for destructive actions. Literal hex values, per the
+ * palette note in PageForm.module.css.
+ *
+ * Button discipline: every .button variant declares an explicit
+ * `border`. Native <button> rendering varies across browsers and
+ * platforms; without an explicit border the control's height and
+ * inner geometry differ between macOS, Windows, and Linux. Same
+ * rule the codebase applies everywhere buttons appear.
+ *
+ * The button, banner, and confirm-panel treatments are visually
+ * identical to the equivalents in UserActionsPanel.module.css.
+ * They are duplicated rather than extracted into a shared module
+ * for the same reason UserActionsPanel duplicates PageForm's --
+ * CSS Modules scope per file, and the two panels are expected to
+ * diverge (the provider panel owns a textarea input the user
+ * panel does not have). If a third consumer appears, extract then.
+ *
+ * -----------------------------------------------------------------------
+ * REASON FIELD TREATMENT
+ * -----------------------------------------------------------------------
+ *
+ *   The textarea lives INSIDE the red confirm panel -- the panel is
+ *   the form, not a wrapper around a form. The `.fieldLabel` and
+ *   `.fieldHint` colors are tinted to the panel's red family so the
+ *   input reads as part of the confirmation surface, not as a
+ *   detached control the operator might miss.
+ *
+ *   The `.fieldHintError` variant swaps to a darker red only when
+ *   the reason is non-empty but under the minimum length. An empty
+ *   field renders the neutral hint color -- see the component's
+ *   "reasonHintIsError" derivation for why.
+ */
+
+/* ----------------------------------------------------------------------- */
+/* Section                                                                  */
+/* ----------------------------------------------------------------------- */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6b7280;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Error banner                                                             */
+/* ----------------------------------------------------------------------- */
+
+.banner {
+  padding: 12px 16px;
+  border-radius: 6px;
+  font-size: 14px;
+  line-height: 1.5;
+  background: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Action row                                                               */
+/* ----------------------------------------------------------------------- */
+
+.actionRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 12px 0;
+  border-top: 1px solid #f3f4f6;
+}
+
+/*
+ * The section's first action row sits directly under the section
+ * title and does not need a top border -- the title already
+ * separates it. When an error banner is present between the title
+ * and the row, the border reappears, which is the correct visual
+ * treatment (the banner is a distinct element and the row below it
+ * benefits from a separator).
+ */
+.sectionTitle + .actionRow {
+  border-top: none;
+  padding-top: 0;
+}
+
+.actionText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.actionLabel {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: #111827;
+  line-height: 1.3;
+}
+
+.actionHint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+.actionButtons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Buttons                                                                  */
+/* ----------------------------------------------------------------------- */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 14px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  background: #ffffff;
+  color: #111827;
+  border: 1px solid #d1d5db;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.button:hover:not(:disabled) {
+  background: #f9fafb;
+  border-color: #9ca3af;
+}
+
+.button:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.buttonPrimary {
+  background: #111827;
+  color: #ffffff;
+  border-color: #111827;
+}
+
+.buttonPrimary:hover:not(:disabled) {
+  background: #1f2937;
+  border-color: #1f2937;
+}
+
+.buttonDanger {
+  background: #ffffff;
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+.buttonDanger:hover:not(:disabled) {
+  background: #fef2f2;
+  border-color: #f87171;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Confirm panel                                                            */
+/* ----------------------------------------------------------------------- */
+
+.confirmPanel {
+  padding: 16px;
+  border-radius: 6px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.confirmText {
+  margin: 0;
+  font-size: 14px;
+  color: #7f1d1d;
+  line-height: 1.5;
+}
+
+.confirmText strong {
+  font-weight: 600;
+}
+
+.confirmActions {
+  display: flex;
+  gap: 8px;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Reason field                                                             */
+/* ----------------------------------------------------------------------- */
+
+.fieldGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/*
+ * Field label inside the red panel. Colored to the panel's dark-red
+ * family so it reads as part of the confirmation surface rather
+ * than a detached form label.
+ */
+.fieldLabel {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #7f1d1d;
+}
+
+/*
+ * Textarea styling matches the .select treatment in
+ * UserActionsPanel.module.css so text inputs and dropdowns across
+ * the admin console look like siblings, not like two design
+ * languages.
+ */
+.textarea {
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #111827;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  font-family: inherit;
+  resize: vertical;
+  box-sizing: border-box;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.textarea:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+.textarea:disabled {
+  background: #f9fafb;
+  color: #6b7280;
+  cursor: not-allowed;
+}
+
+.fieldHint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+/*
+ * Error variant of the hint. Applied only when the reason is
+ * non-empty and still under the minimum -- see the component's
+ * "reasonHintIsError" derivation.
+ */
+.fieldHintError {
+  color: #b91c1c;
+  font-weight: 500;
+}

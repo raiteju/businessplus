@@ -51,12 +51,25 @@
  * POST-LOGIN ROUTING - ROLE-AWARE, WITH A CART EXCEPTION
  * ---------------------------------------------------------------------
  *
- *   After a successful authentication (email/password OR Google):
+ *   After a successful authentication (email/password OR Google),
+ *   `routeByRole` sends the user to their role's home surface:
  *
+ *     admin    -> `router.push('/admin')`
  *     provider -> `router.push('/provider')`
- *     admin    -> `router.push('/dashboard')`  (temporary)
  *     customer -> `router.push('/dashboard')` UNLESS on /cart/*,
  *                 in which case `router.refresh()` keeps the route
+ *
+ *   The admin destination was `/dashboard` in an earlier revision
+ *   (a placeholder written before the admin console shipped in v27).
+ *   It is now `/admin` -- see the Admin Console slice (handoff v27
+ *   Sections 11-12) and the admin shell layout at
+ *   app/(marketing)/admin/layout.tsx, which gates on the admin role
+ *   and renders the fixed-pane chrome.
+ *
+ *   The cart exception applies ONLY to customers. An admin or
+ *   provider who happens to be on /cart when they sign in is sent
+ *   to their own home surface, not left on the cart. Only a customer
+ *   mid-purchase has a legitimate reason to stay put.
  *
  * ---------------------------------------------------------------------
  * GOOGLE SIGN-IN -- GIS + REF FOR THE LATEST HANDLER
@@ -498,12 +511,12 @@ export function AuthModal({
     (userRole: UserRole) => {
       onOpenChange(false);
 
-      if (userRole === 'provider') {
-        router.push('/provider');
+      if (userRole === 'admin') {
+        router.push('/admin');
         return;
       }
-      if (userRole === 'admin') {
-        router.push('/dashboard');
+      if (userRole === 'provider') {
+        router.push('/provider');
         return;
       }
 

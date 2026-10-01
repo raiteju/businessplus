@@ -1,0 +1,303 @@
+/*
+ * @businessplus/web -- MarkdownEditor styles
+ *
+ * Companion module for components/admin/MarkdownEditor.tsx.
+ *
+ * Two jobs:
+ *   1. Override MDXEditor's default theme (which reads from the
+ *      host's prefers-color-scheme and ships its own neutral
+ *      palette) so the editor matches the admin chrome: white
+ *      surface, gray-200 borders, near-black text, blue focus.
+ *   2. Give the wrapper explicit dimensions so it behaves as a
+ *      proper block inside PageForm's .field, alongside the
+ *      <input> and <textarea> elements around it.
+ *
+ * MDXEditor exposes its palette through CSS custom properties on
+ * the .mdxeditor root. Overriding those here -- scoped to .editor
+ * so nothing leaks into other MDXEditor instances -- is the
+ * documented theming path. Hard-coding selectors against MDXEditor
+ * internals would break on every minor upgrade; overriding its
+ * variables will not.
+ *
+ * -----------------------------------------------------------------------
+ * WHY color-scheme: light
+ * -----------------------------------------------------------------------
+ *
+ *   MDXEditor auto-detects dark mode via @media (prefers-color-
+ *   scheme: dark) and re-reads its variable defaults accordingly.
+ *   The admin console is always-light, deliberately -- it is a
+ *   fixed-pane tool, not a marketing surface, and follows the same
+ *   palette the sidebar, top bar, and form fields all use. Setting
+ *   `color-scheme: light` on the wrapper forces MDXEditor's
+ *   internal @media queries to resolve to the light branch
+ *   regardless of the OS setting, so a Windows user in dark mode
+ *   does not get a black editor pane inside a white admin.
+ *
+ *   Do NOT remove this and rely on the CSS variables alone -- the
+ *   @media query controls more than colors (code block chrome,
+ *   popover overlays, scrollbar tint).
+ */
+
+/* ----------------------------------------------------------------------- */
+/* Wrapper                                                                  */
+/* ----------------------------------------------------------------------- */
+
+.wrapper {
+  /*
+   * color-scheme is the switch that tells MDXEditor's own @media
+   * queries to resolve to the light branch. See the file header.
+   */
+  color-scheme: light;
+
+  /*
+   * Match the input/textarea geometry used elsewhere in PageForm:
+   * 1px border, 6px radius, white surface. The editor itself has
+   * its own internal border via the --baseLine variable; this
+   * wrapper exists to hold the radius and focus ring so the
+   * overall control matches the sibling <input> elements.
+   */
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: #ffffff;
+  overflow: hidden;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.wrapper:focus-within {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+.wrapper[data-disabled='true'] {
+  background: #f9fafb;
+  cursor: not-allowed;
+}
+
+/* ----------------------------------------------------------------------- */
+/* MDXEditor root (class applied via `className` prop)                      */
+/* ----------------------------------------------------------------------- */
+
+.editor {
+  /*
+   * Palette overrides. Variable names are MDXEditor's public
+   * theming surface -- they are the SAME names used in its own
+   * theme.css. If a name is dropped in a future release, MDXEditor
+   * falls back to its default for that variable only; the other
+   * overrides continue to apply. This is why we override the
+   * variables rather than fight the resulting selectors.
+   */
+
+  --basePageBg: #ffffff;
+  --baseBg: #ffffff;
+  --baseBgSubtle: #f9fafb;
+  --baseBgHover: #f3f4f6;
+  --baseBgActive: #e5e7eb;
+  --baseText: #111827;
+  --baseTextContrast: #030712;
+  --baseTextSecondary: #6b7280;
+  --baseLine: #e5e7eb;
+  --baseBorder: #d1d5db;
+  --baseBorderHover: #9ca3af;
+  --baseSolid: #6b7280;
+  --baseSolidHover: #4b5563;
+
+  --accentText: #2563eb;
+  --accentTextContrast: #1d4ed8;
+  --accentSolid: #2563eb;
+  --accentSolidHover: #1d4ed8;
+  --accentLine: #bfdbfe;
+  --accentBg: #eff6ff;
+  --accentBgHover: #dbeafe;
+  --accentBgActive: #bfdbfe;
+
+  --font-body: inherit;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /*
+   * Strip MDXEditor's own outer border -- the wrapper owns it now.
+   * Keeping both produces a visible double line.
+   */
+  border: none;
+  border-radius: 0;
+  background: var(--basePageBg);
+}
+
+/* ----------------------------------------------------------------------- */
+/* Editable content area (class applied via `contentEditableClassName`)     */
+/* ----------------------------------------------------------------------- */
+
+.contentEditable {
+  /*
+   * The scrollable editing surface. A min-height keeps an empty
+   * page from collapsing to a one-line strip, and a max-height
+   * keeps a 40,000-character Terms of Service from pushing the
+   * SEO section off the bottom of the screen. The editor scrolls
+   * internally past the max; PageForm's outer layout is unaffected.
+   */
+  min-height: 320px;
+  max-height: 70vh;
+  overflow-y: auto;
+
+  padding: 16px 20px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--baseText);
+  background: var(--basePageBg);
+
+  /*
+   * MDXEditor applies its own default focus outline to this
+   * element. The wrapper's :focus-within ring is the focus
+   * indicator we want; suppress the inner one so there are not two.
+   */
+  outline: none;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Content typography inside the editable area                              */
+/* ----------------------------------------------------------------------- */
+
+.contentEditable h1,
+.contentEditable h2,
+.contentEditable h3,
+.contentEditable h4,
+.contentEditable h5,
+.contentEditable h6 {
+  color: var(--baseTextContrast);
+  font-weight: 600;
+  line-height: 1.25;
+  margin: 1.25em 0 0.5em;
+}
+
+.contentEditable h1 {
+  font-size: 26px;
+}
+
+.contentEditable h2 {
+  font-size: 22px;
+}
+
+.contentEditable h3 {
+  font-size: 18px;
+}
+
+.contentEditable h4,
+.contentEditable h5,
+.contentEditable h6 {
+  font-size: 16px;
+}
+
+.contentEditable h1:first-child,
+.contentEditable h2:first-child,
+.contentEditable h3:first-child {
+  margin-top: 0;
+}
+
+.contentEditable p {
+  margin: 0 0 1em;
+}
+
+.contentEditable a {
+  color: var(--accentText);
+  text-decoration: underline;
+}
+
+.contentEditable strong {
+  font-weight: 600;
+  color: var(--baseTextContrast);
+}
+
+.contentEditable em {
+  font-style: italic;
+}
+
+.contentEditable code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  padding: 2px 5px;
+  background: var(--baseBgSubtle);
+  border: 1px solid var(--baseLine);
+  border-radius: 4px;
+}
+
+.contentEditable pre {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.55;
+  padding: 14px 16px;
+  margin: 0 0 1em;
+  background: var(--baseBgSubtle);
+  border: 1px solid var(--baseLine);
+  border-radius: 6px;
+  overflow-x: auto;
+}
+
+.contentEditable pre code {
+  padding: 0;
+  background: transparent;
+  border: none;
+  font-size: inherit;
+}
+
+.contentEditable blockquote {
+  margin: 0 0 1em;
+  padding: 8px 16px;
+  border-left: 3px solid var(--accentLine);
+  color: var(--baseTextSecondary);
+  font-style: italic;
+}
+
+.contentEditable ul,
+.contentEditable ol {
+  margin: 0 0 1em;
+  padding-left: 1.5em;
+}
+
+.contentEditable li {
+  margin: 0.25em 0;
+}
+
+.contentEditable img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+  border: 1px solid var(--baseLine);
+}
+
+.contentEditable table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0 0 1em;
+  font-size: 13px;
+}
+
+.contentEditable th,
+.contentEditable td {
+  border: 1px solid var(--baseLine);
+  padding: 8px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.contentEditable th {
+  background: var(--baseBgSubtle);
+  font-weight: 600;
+  color: var(--baseTextContrast);
+}
+
+.contentEditable hr {
+  border: none;
+  border-top: 1px solid var(--baseLine);
+  margin: 1.5em 0;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Placeholder (shown when the editor is empty)                             */
+/* ----------------------------------------------------------------------- */
+
+.contentEditable [data-editor-placeholder]::before {
+  color: var(--baseTextSecondary);
+  font-style: normal;
+}
