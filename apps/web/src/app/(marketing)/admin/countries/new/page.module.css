@@ -1,0 +1,90 @@
+/*
+ * @businessplus/web -- /admin/countries/new page styles
+ *
+ * Companion module for app/(marketing)/admin/countries/new/page.tsx.
+ * Very small -- the page renders only a header (back link, title,
+ * subtitle) around the shared CountryForm. All form-field styling
+ * lives in CountryForm.module.css.
+ *
+ * Palette matches the rest of the admin console (PageForm.module.css,
+ * admin/countries/page.module.css): near-black text, gray-200
+ * borders, white surface. Literal hex values, per the palette note
+ * in PageForm.module.css.
+ *
+ * -----------------------------------------------------------------------
+ * STRUCTURAL PARALLEL TO /admin/countries/[id]/page.module.css
+ * -----------------------------------------------------------------------
+ *
+ *   The wrapper/header/backLink/title/subtitle rules below are
+ *   byte-identical to the equivalents in the sibling detail page's
+ *   module. Duplicated rather than extracted, per the codebase's
+ *   CSS Module scoping convention -- extract when a third route
+ *   needs the same four rules.
+ */
+
+/* ----------------------------------------------------------------------- */
+/* Wrapper                                                                  */
+/* ----------------------------------------------------------------------- */
+
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 24px 0;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Header                                                                   */
+/* ----------------------------------------------------------------------- */
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  font-size: 13px;
+  font-weight: 500;
+  color: #6b7280;
+  text-decoration: none;
+  transition: color 120ms ease;
+}
+
+.backLink:hover {
+  color: #111827;
+}
+
+.backLink:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: #111827;
+}
+
+.subtitle {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #6b7280;
+  /*
+   * Cap the subtitle's width so a long paragraph stays readable
+   * rather than stretching across the full admin pane. Same rule
+   * PageForm.module.css applies to its own editorial blocks.
+   */
+  max-width: 640px;
+}
