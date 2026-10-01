@@ -2,8 +2,7 @@
  * @businessplus/web -- /admin/countries/[id] (edit country)
  *
  * The admin console's country edit page. A thin Server Component
- * wrapper around the shared `CountryForm` Client Component (in
- * `mode: 'edit'`).
+ * wrapper around `CountryForm` (a Client Component).
  *
  * ---------------------------------------------------------------------
  * 404 -> notFound()
@@ -21,20 +20,19 @@
  *   the right UI for "the API is unreachable", distinct from "this
  *   country does not exist". Do not wrap the fetch in a try/catch;
  *   the two failure classes need different UIs and the framework
- *   already routes them correctly. Same discipline as the sibling
- *   detail pages.
+ *   already routes them correctly.
  *
  * ---------------------------------------------------------------------
  * WHY <CountryForm> IS KEYED ON `${country.id}:${country.updatedAt}`
  * ---------------------------------------------------------------------
  *
- *   The form seeds five `useState` hooks (code, name, currency,
- *   slug, isActive) from the country prop in their initializers.
- *   React runs useState initializers on FIRST MOUNT ONLY -- not on
- *   prop changes. After a successful edit, `router.refresh()`
- *   re-renders this Server Component and passes a NEW `country`
- *   prop -- but React reuses the form instance (same tree position,
- *   same component type) and does NOT re-run the initializers.
+ *   The form seeds four `useState` hooks (name, currency, slug,
+ *   isActive) from the country prop in their initializers. React
+ *   runs useState initializers on FIRST MOUNT ONLY -- not on prop
+ *   changes. After a successful edit, `router.refresh()` re-renders
+ *   this Server Component and passes a NEW `country` prop -- but
+ *   React reuses the form instance (same tree position, same
+ *   component type) and does NOT re-run the initializers.
  *
  *   Without a key, the form's local field values would silently
  *   diverge from the server state after any refresh that was not
@@ -59,47 +57,34 @@
  *   thing we actually care about is "did the server-side state
  *   change since we last saw it?". Mongoose's `timestamps: true`
  *   guarantees `updatedAt` is bumped by every `findByIdAndUpdate`,
- *   even a no-op PATCH that only re-writes the same values. So
- *   `updatedAt` is the most precise available signal.
+ *   even a no-op PATCH. So `updatedAt` is the most precise
+ *   available signal.
  *
  *   WHY NOT JUST `id`: because the ID never changes on an edit.
  *   Keying only on id would mean the form never remounts after a
  *   successful edit -- the exact bug this key exists to prevent.
  *
  *   Same pattern as `admin/users/[id]/page.tsx`'s
- *   `key={`${user.id}:${user.role}`}` and `admin/providers/[id]/
- *   page.tsx`'s `key={`${provider.id}:${provider.verificationStatus}`}`.
- *   Those keyed on the field the panel mutated; this page keys on
- *   the field the SERVER bumps on any mutation, because the form
- *   mutates several fields at once.
+ *   `key={`${user.id}:${user.role}`}` and
+ *   `admin/providers/[id]/page.tsx`'s
+ *   `key={`${provider.id}:${provider.verificationStatus}`}`.
  *
  * ---------------------------------------------------------------------
  * WHY NO REDIRECT-ON-SUCCESS LOGIC HERE
  * ---------------------------------------------------------------------
  *
- *   Same reasoning as `/admin/countries/new/page.tsx`. The form's
- *   own `handleSubmit` calls `router.refresh()` on success (edit
- *   mode). This page never sees the result of the submission; it
+ *   The form's own `handleSubmit` calls `router.refresh()` on
+ *   success. This page never sees the result of the submission; it
  *   just re-renders with fresh props when the refresh fires.
  *
  * ---------------------------------------------------------------------
  * WHY NO `export const dynamic = 'force-dynamic'`
  * ---------------------------------------------------------------------
  *
- *   Same reasoning as the sibling detail pages. The parent layout
- *   is already force-dynamic (it reads cookies for the role gate),
- *   and `authedApiFetch` uses `cache: 'no-store'` by default. A
- *   page cannot be LESS dynamic than its layout, and this page's
- *   fetch is not cached to begin with.
- *
- * ---------------------------------------------------------------------
- * WHY NO `generateMetadata`
- * ---------------------------------------------------------------------
- *
- *   Same reasoning as the sibling detail pages -- the admin
- *   console is behind a role gate, search engines cannot reach it,
- *   and a second fetch for a value that only appears in a browser
- *   tab is not worth the cost.
+ *   The parent layout is already force-dynamic (it reads cookies
+ *   for the role gate), and `authedApiFetch` uses `cache: 'no-store'`
+ *   by default. A page cannot be LESS dynamic than its layout, and
+ *   this page's fetch is not cached to begin with.
  *
  * ---------------------------------------------------------------------
  * WHAT THIS FILE DOES NOT DO
@@ -110,9 +95,8 @@
  *   - No Server Action calls. All mutations go through the form.
  *   - No delete affordance. Deactivation (`isActive: false`) is
  *     the terminal operation -- see the shared-types file header.
- *   - No cross-link to Cities. The City CRUD slice is separate
- *     and will eventually add a "View cities in this country"
- *     link. Today, no such route exists to link to.
+ *   - No cross-link to Cities. The City CRUD slice is separate and
+ *     will eventually add a "View cities in this country" link.
  */
 
 import Link from 'next/link';
@@ -131,7 +115,6 @@ import styles from './page.module.css';
  * Next.js 16 route props for a dynamic segment. `params` is a
  * Promise that resolves to the segment's typed payload; awaiting it
  * inside the component body is the current App Router contract.
- * Same shape as the sibling detail pages.
  */
 interface CountryDetailRouteProps {
   readonly params: Promise<{ readonly id: string }>;
@@ -170,7 +153,6 @@ export default async function CountryDetailRoute({
 
       <CountryForm
         key={`${country.id}:${country.updatedAt}`}
-        mode="edit"
         country={country}
       />
     </div>

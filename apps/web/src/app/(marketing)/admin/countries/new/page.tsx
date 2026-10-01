@@ -1,81 +1,131 @@
 /**
- * @businessplus/web -- /admin/countries/new (create country)
+ * @businessplus/web -- /admin/countries/new (enable a country)
  *
- * The admin console's country creation page. A thin Server
- * Component wrapper around the shared `CountryForm` Client
- * Component (in `mode: 'create'`).
+ * The admin console's country enablement page. A Server Component
+ * that fetches the picker catalog, then hands it to the
+ * `CountryPicker` Client Component for the interactive search + click
+ * flow.
  *
  * ---------------------------------------------------------------------
- * WHY THIS FILE IS SO SMALL
+ * WHAT THIS PAGE REPLACES
  * ---------------------------------------------------------------------
  *
- *   All the interactive work -- field state, validation, submit,
- *   error banner, pending flag -- lives in `CountryForm.tsx`. This
- *   file exists only to:
+ *   An earlier version of this route rendered a manual-entry form
+ *   (`CountryForm mode="create"`). That shape was correct before the
+ *   platform shipped the ISO reference list -- an operator typed a
+ *   country's name, code, currency, and slug from memory.
+ *
+ *   Now that the reference list is seeded (~108 countries in the DB,
+ *   the other 141 present in `ISO_COUNTRIES` but gated by currency
+ *   support), manual entry is the wrong UX. The operator does not
+ *   type a country into existence; they turn one on. The picker is
+ *   the surface that reflects this model.
+ *
+ *   The old form still exists as `CountryForm mode="edit"`, used by
+ *   `/admin/countries/[id]`. It is no longer used in create mode.
+ *
+ * ---------------------------------------------------------------------
+ * WHY THIS PAGE IS SO SMALL
+ * ---------------------------------------------------------------------
+ *
+ *   All the interactive work -- search filter, click-to-enable,
+ *   pending state, error banner -- lives in `CountryPicker.tsx`.
+ *   This file exists only to:
  *
  *     1. Provide the route segment (`/admin/countries/new`).
- *     2. Render page chrome that is shared across the admin console
- *        (a back link to the parent list, a page title).
- *     3. Hand off to `<CountryForm mode="create" />`.
+ *     2. Fetch the picker catalog server-side (one round-trip, no
+ *        client waterfall).
+ *     3. Render page chrome (back link, title, subtitle).
+ *     4. Hand off to `<CountryPicker entries={...} />`.
  *
- *   Same shape as `admin/pages/new/page.tsx`. The chrome belongs
- *   here because it is route-level; the form belongs in the Client
- *   Component because it is behavior.
- *
- * ---------------------------------------------------------------------
- * WHY THE FORM IS A CLIENT COMPONENT BOUNDARY, NOT THIS FILE
- * ---------------------------------------------------------------------
- *
- *   This page has no `'use client'` directive and no client-side
- *   state. Only the form does. Keeping the Server/Client boundary
- *   at the form (rather than at the page) means the page's chrome
- *   -- title, back link -- stays a zero-JS Server Component render.
- *
- *   Same split as `admin/users/[id]` (Server page + Client
- *   `UserActionsPanel`) and `admin/providers/[id]` (Server page +
- *   Client `ProviderActionsPanel`).
+ *   Same shape as the sibling pages. The chrome belongs here because
+ *   it is route-level; the picker belongs in the Client Component
+ *   because it is behavior.
  *
  * ---------------------------------------------------------------------
- * WHY NO REDIRECT-ON-CREATE LOGIC HERE
+ * WHY THE FETCH HAPPENS HERE, NOT IN THE CLIENT COMPONENT
  * ---------------------------------------------------------------------
  *
- *   When the operator submits successfully, `CountryForm` calls
- *   `router.push('/admin/countries/[id]')` itself. The redirect
- *   target depends on the newly-created country's id, which only
- *   the form knows (it comes back in the Server Action's success
- *   payload). This page cannot perform that redirect because it
- *   never sees the id.
+ *   Three reasons:
  *
- *   The alternative -- have the form call a `redirect()` from
- *   `next/navigation` -- is not viable inside a try/catch, which
- *   the Server Action layer requires. `router.push` from a Client
- *   Component is the correct tool.
+ *     1. Single round-trip. The server fetches the catalog while
+ *        rendering the page; the client receives a fully-populated
+ *        prop on first paint. If the client fetched instead, the
+ *        page would paint an empty state, then fill in a moment
+ *        later -- a visible flash.
+ *
+ *     2. No loading state to build. Because the data is present at
+ *        render time, `CountryPicker` has no "loading" branch, no
+ *        suspense boundary, no skeleton. Simpler component, less
+ *        to get wrong.
+ *
+ *     3. Cache alignment. `fetchAdminCountryPicker` goes through
+ *        `authedApiFetch` (`cache: 'no-store'`) -- the same cache
+ *        policy every other admin read uses. Fetching here means
+ *        the policy lives in one layer, not duplicated in a client
+ *        `useEffect`.
  *
  * ---------------------------------------------------------------------
- * NO `export const dynamic = 'force-dynamic'`
+ * WHY NO `searchParams`
+ * ---------------------------------------------------------------------
+ *
+ *   The picker's search is CLIENT-SIDE (see `CountryPicker.tsx`
+ *   "WHY SEARCH IS CLIENT-SIDE"). There is nothing in the URL to
+ *   read -- no pagination, no filter tabs, no saved state. A
+ *   `searchParams` prop would be dead weight.
+ *
+ *   If we ever move search server-side (catalog > ~2000 entries),
+ *   this page gains `searchParams`, and `fetchAdminCountryPicker`
+ *   gains a `{ search }` param. Until then, nothing.
+ *
+ * ---------------------------------------------------------------------
+ * WHY NO `notFound()` HANDLING
+ * ---------------------------------------------------------------------
+ *
+ *   There is no id in this route. A fetch failure (network, 5xx)
+ *   propagates as an `ApiError` and bubbles to Next.js's error
+ *   boundary -- the correct UI for "the API is unreachable", and
+ *   distinct from "this country does not exist" (which is what
+ *   `notFound()` is for, and which this route cannot produce).
+ *
+ *   Same discipline as every other Server Component that does a
+ *   read without a specific id to resolve.
+ *
+ * ---------------------------------------------------------------------
+ * WHY NO `export const dynamic = 'force-dynamic'`
  * ---------------------------------------------------------------------
  *
  *   The parent layout (`admin/layout.tsx`) reads cookies for the
  *   role gate and is already force-dynamic. A page cannot be LESS
- *   dynamic than its parent layout. No fetch happens in this file,
- *   so there is nothing to opt out of caching either.
+ *   dynamic than its parent layout. The fetch here uses
+ *   `authedApiFetch` (`cache: 'no-store'`), which is also
+ *   sufficient on its own.
+ *
+ *   The explicit export would be redundant.
  *
  * ---------------------------------------------------------------------
- * WHAT THIS FILE DOES NOT DO
+ * THE "ENABLE" VOCABULARY
  * ---------------------------------------------------------------------
  *
- *   - No form fields. All fields are in `CountryForm`.
- *   - No validation. All validation is in `CountryForm` (mirroring
- *     the server's Zod schemas).
- *   - No Server Action calls. All mutations go through the form.
- *   - No `notFound()` handling. There is no id to resolve in this
- *     route.
+ *   The page title is "Enable a country", not "New country". The
+ *   subtitle explains what enabling does in one sentence.
+ *
+ *   Vocabulary matters here. "New country" implies the operator is
+ *   creating a country -- a thing the platform has now made
+ *   unnecessary. "Enable a country" matches the operation the
+ *   server actually performs (create-or-activate, transparent to
+ *   the caller) and the mental model the operator should have
+ *   ("turn this market on").
+ *
+ *   The header button on `/admin/countries` is relabeled in the
+ *   same commit for the same reason.
  */
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
-import { CountryForm } from '../../../../../components/admin/CountryForm';
+import { CountryPicker } from '../../../../../components/admin/CountryPicker';
+import { fetchAdminCountryPicker } from '../../../../../lib/admin-countries';
 
 import styles from './page.module.css';
 
@@ -84,15 +134,26 @@ import styles from './page.module.css';
 // -----------------------------------------------------------------------------
 
 export const metadata: Metadata = {
-  title: 'New country - Admin',
-  description: 'Add a country to the platform.',
+  title: 'Enable a country - Admin',
+  description: 'Turn on a market the platform will operate in.',
 };
 
 // -----------------------------------------------------------------------------
 // Page
 // -----------------------------------------------------------------------------
 
-export default function NewCountryPage() {
+export default async function EnableCountryPage() {
+  // Fetch the picker catalog server-side. Every ISO country that is
+  // not currently active, sorted alphabetically by name, annotated
+  // with a `currencySupported` flag. See
+  // `admin-country.service.ts` `listPickerCatalog` for the
+  // composition rules.
+  //
+  // The fetch throws on any API failure -- network, timeout, 5xx --
+  // and the error bubbles to Next.js's error boundary. See "WHY NO
+  // notFound() HANDLING" in the file header.
+  const entries = await fetchAdminCountryPicker();
+
   return (
     <div className={styles.wrapper}>
       <header className={styles.header}>
@@ -100,16 +161,17 @@ export default function NewCountryPage() {
           <span aria-hidden="true">&larr;</span> Countries
         </Link>
         <div>
-          <h1 className={styles.title}>New country</h1>
+          <h1 className={styles.title}>Enable a country</h1>
           <p className={styles.subtitle}>
-            Add a market the platform will operate in. The country
-            is created active; deactivate it later to hide it and
-            its cities from the public geo selector.
+            Pick a country to turn on. Enabling a market makes it
+            selectable for customers and available to providers.
+            Countries whose currency is not yet supported by the
+            platform appear greyed out.
           </p>
         </div>
       </header>
 
-      <CountryForm mode="create" />
+      <CountryPicker entries={entries} />
     </div>
   );
 }

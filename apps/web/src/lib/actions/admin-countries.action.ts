@@ -4,11 +4,11 @@
  * @businessplus/web -- admin countries Server Actions
  *
  * Server Actions for the admin console's Countries section write
- * path. Two actions, mapping 1:1 to the two mutating endpoints on
- * /admin/countries:
+ * path. Three actions:
  *
  *   createCountry(input)        POST   /admin/countries
  *   updateCountry(id, input)    PATCH  /admin/countries/:id
+ *   enableCountry(code)         POST   /admin/countries/enable
  *
  * ---------------------------------------------------------------------
  * WHY THESE LIVE IN A SEPARATE FILE FROM admin-countries.ts
@@ -16,89 +16,75 @@
  *
  *   Same split as the sibling slices (`admin-users.ts` reads vs
  *   `admin-users.action.ts` writes; `admin-providers.ts` reads vs
- *   `admin-providers.action.ts` writes). See those files' headers
- *   for the full rationale. The short version: a Server Component
- *   that imports a `'use server'` file for a read fetcher drags a
- *   Client/Server boundary into a context that does not need one.
- *
- *   Reads: `lib/admin-countries.ts`.
+ *   `admin-providers.action.ts` writes). Reads: `lib/admin-countries.ts`.
  *   Writes: this file.
  *
  * ---------------------------------------------------------------------
- * WHY CREATE AND UPDATE ARE TWO SEPARATE ACTIONS
+ * THE THREE ACTIONS ARE THREE SEPARATE FUNCTIONS
  * ---------------------------------------------------------------------
  *
- *   Same reasoning as the backend controller's decision to split
- *   the endpoints. Restated at the Web layer because the
- *   consequence is user-visible:
+ *   Each maps 1:1 to a distinct HTTP endpoint. They are not
+ *   collapsed into a generic `mutateCountry(...)` because:
  *
- *     - A generic `upsertCountry(id | null, input)` action would
- *       make the id-or-no-id distinction a runtime branch, which
- *       is exactly the shape that produces silent bugs (a null id
- *       reaching the update path, or an id reaching the create
- *       path). Two named actions force the caller to pick.
+ *     - They hit different methods (POST, PATCH, POST) on different
+ *       URLs.
  *
- *     - The two actions have DIFFERENT failure code sets. Create
- *       can return `COUNTRY_CODE_CONFLICT` / `COUNTRY_SLUG_CONFLICT`.
- *       Update can return `COUNTRY_CODE_IMMUTABLE` /
- *       `COUNTRY_SLUG_CONFLICT` / `COUNTRY_NOT_FOUND`. Keeping the
- *       actions separate keeps each caller's error handling scoped
- *       to the codes that action can actually produce.
+ *     - They have DIFFERENT failure code sets. `createCountry` can
+ *       return `COUNTRY_CODE_CONFLICT` / `COUNTRY_SLUG_CONFLICT`.
+ *       `updateCountry` can return `COUNTRY_CODE_IMMUTABLE` /
+ *       `COUNTRY_SLUG_CONFLICT` / `COUNTRY_NOT_FOUND`.
+ *       `enableCountry` can return `COUNTRY_NOT_IN_ISO_LIST` /
+ *       `COUNTRY_CURRENCY_UNSUPPORTED` / `COUNTRY_ALREADY_ACTIVE`.
  *
- *     - Create and update hit DIFFERENT HTTP methods (POST vs
- *       PATCH) on DIFFERENT URLs. Modelling them as one action
- *       would mean a method/URL branch inside the action body,
- *       which is a smell.
+ *     - They have DIFFERENT success semantics. `createCountry`
+ *       redirects to the new resource; `updateCountry` refreshes the
+ *       current page; `enableCountry` redirects to the new-or-now-
+ *       active resource.
  *
  * ---------------------------------------------------------------------
  * WHY EVERY ACTION CALLS revalidateTag('geo')
  * ---------------------------------------------------------------------
  *
- *   This is the one thing that distinguishes this file from the
- *   sibling Server Actions. The public geo cache (`lib/geo.ts`)
- *   uses `next: { revalidate: 3600, tags: ['geo'] }` on every
- *   read. That cache exists because the geo selector on the
- *   public marketing header needs the countries/cities list, and
- *   the list changes a few times a year at most -- so a 1-hour
- *   SWR window was a good trade.
- *
- *   But a country CRUD write is exactly the "few times a year"
- *   event that the cache was willing to tolerate. When an admin
- *   creates a country or deactivates one, the public picker MUST
+ *   The public geo cache (`lib/geo.ts`) uses
+ *   `next: { revalidate: 3600, tags: ['geo'] }` on every read. When
+ *   an admin mutates the geo hierarchy, the public picker MUST
  *   reflect the change on the next page load, not in 5 to 60
  *   minutes.
  *
  *   `revalidateTag('geo', 'default')` purges every cached response
  *   tagged with `'geo'` under the default profile across the entire
- *   Web app -- the countries list, every per-country cities list,
- *   and any composed `fetchAllCitiesGrouped` result. One line,
- *   every surface, immediately stale.
+ *   Web app. One line, every surface, immediately stale.
  *
- *   The alternative -- waiting for the SWR window to expire -- is
- *   not acceptable for an admin tool. An operator who toggles a
- *   market off and then opens the public site in another tab
- *   expects the market gone.
+ *   The tag name is duplicated here (as a string literal) rather
+ *   than imported from `lib/geo.ts` because that module does not
+ *   currently export the tag constant. If a THIRD consumer appears,
+ *   promote it. Two is a coincidence; three is a pattern.
  *
- *   This is the ONLY place outside `lib/geo.ts` that mentions the
- *   `'geo'` tag. The tag's name is duplicated here (as a string
- *   literal) rather than imported from `lib/geo.ts` because
- *   `lib/geo.ts` is a read module and does not currently export
- *   the tag constant. If a THIRD consumer of the tag ever
- *   appears, promote the constant to a shared location.
- *   Two is a coincidence; three is a pattern.
+ *   Second argument `'default'` is required by Next.js 16's
+ *   `revalidateTag` signature. See "WHY 'default' IS THE PROFILE
+ *   ARGUMENT" below.
  *
- *   NOTE ON SCOPE: `revalidateTag` invalidates the PUBLIC geo
- *   cache. It has NO effect on the admin console's own reads --
- *   those use `authedApiFetch` with `cache: 'no-store'` and are
- *   therefore never cached in the first place. The admin list
- *   always shows the truth because it always re-fetches. The tag
- *   is exclusively for the public picker.
+ * ---------------------------------------------------------------------
+ * WHY EVERY ACTION ALSO CALLS revalidatePath('/', 'layout')
+ * ---------------------------------------------------------------------
+ *
+ *   Same rule as every other Server Action in this codebase. This
+ *   is in ADDITION to `revalidateTag('geo', 'default')`, not
+ *   instead of it -- the two do different things:
+ *
+ *     - `revalidateTag('geo', 'default')` purges the fetch-level
+ *       cache for anything tagged `'geo'` under the default profile.
+ *
+ *     - `revalidatePath('/', 'layout')` marks the RSC payload tree
+ *       under the root layout as stale, forcing a re-render on the
+ *       next navigation.
  *
  * ---------------------------------------------------------------------
  * WHY 'default' IS THE PROFILE ARGUMENT (NEXT.JS 16 SIGNATURE)
  * ---------------------------------------------------------------------
  *
- *   Next.js 16 changed the `revalidateTag` signature:
+ *   Next.js 16 changed the `revalidateTag` signature to require a
+ *   second `profile` argument:
  *
  *     // Old (Next <= 15):
  *     revalidateTag(tag: string): undefined;
@@ -106,53 +92,10 @@
  *     // New (Next 16+):
  *     revalidateTag(tag: string, profile: string | CacheLifeConfig): undefined;
  *
- *   The `profile` argument tells Next.js WHICH cache profile's
- *   entries to invalidate. Every cached fetch under a tag can
- *   theoretically carry a different profile (some cached with
- *   `cacheLife('hours')`, others with `cacheLife('max')`), and
- *   the API now requires the caller to be explicit.
- *
- *   `lib/geo.ts` does NOT use the newer `cacheLife()` API -- it
- *   uses the older numeric form `next: { revalidate: 3600 }`. When
- *   a fetch is cached with a numeric `revalidate` and no explicit
- *   `cacheLife` profile, Next.js assigns it the DEFAULT profile.
- *   So `'default'` is the profile that matches the geo cache
- *   entries we need to purge.
- *
- *   If the runtime behavior does not match this reasoning (the
- *   picker still shows stale data after a country write), the
- *   fallback is to pass a `CacheLifeConfig` object matching the
- *   geo.ts config exactly:
- *
- *     revalidateTag(GEO_CACHE_TAG, { revalidate: 3600 });
- *
- *   That would invalidate the specific entry shape geo.ts writes.
- *   The string `'default'` is preferred because it is the intent-
- *   revealing form and does not hard-code the numeric value a
- *   second time.
- *
- * ---------------------------------------------------------------------
- * WHY EVERY ACTION ALSO CALLS revalidatePath('/', 'layout')
- * ---------------------------------------------------------------------
- *
- *   Same rule as every other Server Action in this codebase (see
- *   `admin-providers.action.ts`, `admin-users.action.ts`). This is
- *   in ADDITION to `revalidateTag('geo', 'default')`, not instead
- *   of it -- the two do different things:
- *
- *     - `revalidateTag('geo', 'default')` purges the fetch-level
- *       cache for anything tagged `'geo'` under the default profile.
- *
- *     - `revalidatePath('/', 'layout')` marks the RSC payload tree
- *       under the root layout as stale, forcing a re-render on the
- *       next navigation. This catches any consumer that reads geo
- *       data through a path OTHER than the tagged fetch -- e.g. a
- *       future Server Component that fetches countries via a
- *       different helper and needs to see the new list.
- *
- *   Broad is correct here. A country write is rare, and the cost
- *   of over-invalidating once is a single uncached render -- well
- *   under the cost of a stale public picker.
+ *   `lib/geo.ts` uses the older numeric `next: { revalidate: 3600 }`
+ *   form, which Next.js assigns to the DEFAULT profile. So
+ *   `'default'` is the profile that matches the geo cache entries
+ *   we need to purge.
  *
  * ---------------------------------------------------------------------
  * THE FAILURE SHAPE (SERVER ACTION LAYER)
@@ -163,18 +106,17 @@
  *     { success: true, country: AdminCountryView }
  *     { success: false, error: string, code: string | null }
  *
- *   The failure field is 'error', NOT 'message'. This is the Server
- *   Action convention -- see `auth.action.ts`, `admin-pages.action.ts`,
- *   `admin-users.action.ts`, `admin-providers.action.ts`. The API
- *   envelope (one layer below) uses 'message'; the Server Action
- *   layer translates it into 'error' before returning to the
- *   caller.
+ *   The failure field is 'error', NOT 'message'. The API envelope
+ *   (one layer below) uses 'message'; the Server Action layer
+ *   translates it into 'error' before returning to the caller.
  *
  *   'code' carries `ApiError.code` verbatim -- e.g.
  *   `COUNTRY_NOT_FOUND`, `COUNTRY_CODE_IMMUTABLE`,
  *   `COUNTRY_CODE_CONFLICT`, `COUNTRY_SLUG_CONFLICT`,
- *   `VALIDATION_ERROR`. Callers branch on 'code' when they need
- *   behavior, never on the human-readable 'error' string.
+ *   `COUNTRY_NOT_IN_ISO_LIST`, `COUNTRY_CURRENCY_UNSUPPORTED`,
+ *   `COUNTRY_ALREADY_ACTIVE`, `VALIDATION_ERROR`. Callers branch
+ *   on 'code' when they need behavior, never on the human-readable
+ *   'error' string.
  *
  *   Network failures, timeouts, and 5xx responses that do not
  *   produce an `ApiError` are RE-THROWN. The caller's try/catch --
@@ -186,32 +128,11 @@
  *
  *   Next.js enforces that a file marked 'use server' may ONLY
  *   export async functions. Every result type declared here is
- *   module-private. `CreateCountryInput` and `UpdateCountryInput`
- *   come from `@businessplus/shared-types` and are imported with
- *   `import type` -- they erase at compile time and do not violate
- *   the constraint.
- *
- *   Unlike the provider slice, this file does NOT use an indexed
- *   access type (`RejectVerificationInput['reason']`) because both
- *   inputs are passed whole. The caller assembles a full
- *   `CreateCountryInput` / `UpdateCountryInput` object and hands it
- *   to the action -- no field-level unpacking at the boundary.
- *
- * ---------------------------------------------------------------------
- * WHAT THESE ACTIONS DO NOT DO (and why)
- * ---------------------------------------------------------------------
- *
- *   NO DELETE ACTION. There is no delete endpoint. Deactivating a
- *   country (`updateCountry(id, { isActive: false })`) is the
- *   terminal operation. See the shared-types file header
- *   `admin-country.ts` "NO DELETE ENDPOINT" for the full argument.
- *
- *   NO SOFT CASCADE to City documents on `isActive: false`. The
- *   cascade is a READ-layer concern: `fetchAllCitiesGrouped` in
- *   `lib/geo.ts` fans out per ACTIVE country, so an inactive
- *   country's cities never appear in the public picker without a
- *   single City document being touched. See `admin-country.ts`
- *   "COUNTRY vs CITY -- SOFT CASCADE ON isActive" for why.
+ *   module-private. `CreateCountryInput`, `UpdateCountryInput`,
+ *   and `EnableCountryInput` come from
+ *   `@businessplus/shared-types` and are imported with `import
+ *   type` -- they erase at compile time and do not violate the
+ *   constraint.
  */
 
 import { revalidatePath, revalidateTag } from 'next/cache';
@@ -219,6 +140,7 @@ import { revalidatePath, revalidateTag } from 'next/cache';
 import type {
   AdminCountryView,
   CreateCountryInput,
+  EnableCountryInput,
   UpdateCountryInput,
 } from '@businessplus/shared-types';
 
@@ -231,17 +153,13 @@ import { ApiError, authedApiFetch } from '../api';
 /**
  * The cache tag used by the public geo reads in `lib/geo.ts`.
  * Repeated here as a string literal -- see "WHY EVERY ACTION CALLS
- * revalidateTag('geo')" in the file header for why this is not
- * imported.
+ * revalidateTag('geo')" in the file header.
  */
 const GEO_CACHE_TAG = 'geo';
 
 /**
  * The cache profile argument required by Next.js 16's
- * `revalidateTag` signature. See "WHY 'default' IS THE PROFILE
- * ARGUMENT (NEXT.JS 16 SIGNATURE)" in the file header for the
- * reasoning behind this value and the fallback if the runtime
- * behavior does not match.
+ * `revalidateTag` signature.
  */
 const GEO_CACHE_PROFILE = 'default';
 
@@ -251,8 +169,8 @@ const GEO_CACHE_PROFILE = 'default';
 
 /**
  * Result of createCountry. Success returns the created country so
- * the caller can navigate to the detail page (or push it into a
- * local list) without a follow-up GET.
+ * the caller can navigate to the detail page without a follow-up
+ * GET.
  */
 type CreateCountryResult =
   | { readonly success: true; readonly country: AdminCountryView }
@@ -264,17 +182,29 @@ type CreateCountryResult =
 
 /**
  * Result of updateCountry. Distinct type from `CreateCountryResult`
- * even though the shape is identical today, because the two are
- * likely to diverge -- the update result might eventually carry a
- * "what changed" payload for an audit trail, and the create result
- * might carry a redirect hint. Keeping them separate now avoids a
- * rename-refactor later.
- *
- * Same reasoning `admin-providers.action.ts` gives for keeping
- * `VerifyProviderResult` and `RejectVerificationResult` as two
- * types.
+ * because the two are likely to diverge -- the update result might
+ * eventually carry a "what changed" payload, the create result a
+ * redirect hint.
  */
 type UpdateCountryResult =
+  | { readonly success: true; readonly country: AdminCountryView }
+  | {
+      readonly success: false;
+      readonly error: string;
+      readonly code: string | null;
+    };
+
+/**
+ * Result of enableCountry. Distinct type again -- the enable action
+ * has its own failure codes (`COUNTRY_NOT_IN_ISO_LIST`,
+ * `COUNTRY_CURRENCY_UNSUPPORTED`, `COUNTRY_ALREADY_ACTIVE`) that
+ * neither of the other two can produce.
+ *
+ * The success payload is the same `AdminCountryView` shape, because
+ * the caller navigates to the enabled country's detail page
+ * regardless of whether the enable created or activated the row.
+ */
+type EnableCountryResult =
   | { readonly success: true; readonly country: AdminCountryView }
   | {
       readonly success: false;
@@ -287,28 +217,27 @@ type UpdateCountryResult =
 // -----------------------------------------------------------------------------
 
 /**
- * Create a new country.
+ * Create a new country (manual entry -- the low-level create).
  *
- * Body is a full `CreateCountryInput` -- `code`, `name`, `currency`,
- * and `slug` are all required. `isActive` is NOT settable at create
- * time: new countries are created active (schema default), and a
- * two-step create-then-PATCH is the explicit way to reach a
- * non-default state. See the shared-types file header for the
- * reasoning.
+ * Body is a full `CreateCountryInput`. `isActive` is NOT settable
+ * at create time: new countries are created active.
  *
- * Failure modes the caller may branch on:
+ * Failure modes:
  *   - 401 AUTH_REQUIRED           -- no valid admin session
  *   - 403 AUTH_FORBIDDEN          -- signed in but not an admin
  *   - 409 COUNTRY_CODE_CONFLICT   -- a country already owns the code
  *   - 409 COUNTRY_SLUG_CONFLICT   -- a country already owns the slug
- *   - 422 VALIDATION_ERROR        -- malformed body (code format,
- *                                    slug format, name length,
- *                                    currency enum)
+ *   - 422 VALIDATION_ERROR        -- malformed body
  *
- * On success, invalidates the public geo cache and revalidates the
- * root layout so the admin console and the public picker both
- * reflect the change immediately. See "WHY EVERY ACTION CALLS
- * revalidateTag('geo')" in the file header.
+ * On success, purges the public geo cache and revalidates the root
+ * layout. See the file header.
+ *
+ * NOTE: the enable-picker does NOT use this action -- it uses
+ * `enableCountry` below, which takes a code and resolves everything
+ * else server-side. This action is kept for a future "advanced
+ * manual create" path (e.g. an operator who needs a country row
+ * that is not in the ISO reference list). It is exported so it is
+ * available if that path is ever built.
  */
 export async function createCountry(
   input: CreateCountryInput,
@@ -322,13 +251,7 @@ export async function createCountry(
       },
     );
 
-    // Purge the public geo cache. See the file header for the
-    // reasoning behind this call being the one distinctive line in
-    // this file relative to the sibling Server Actions. The second
-    // argument ('default') is required by Next.js 16's revalidateTag
-    // signature -- see "WHY 'default' IS THE PROFILE ARGUMENT".
     revalidateTag(GEO_CACHE_TAG, GEO_CACHE_PROFILE);
-
     revalidatePath('/', 'layout');
 
     return { success: true, country };
@@ -350,10 +273,10 @@ export async function createCountry(
  * (the service short-circuits without a write).
  *
  * The `code` field is present on `UpdateCountryInput` as optional
- * for a specific reason -- see the shared-types file header "THE
- * `code` FIELD IS IMMUTABLE AFTER CREATE". The service accepts it
- * only when it equals the current value; a DIFFERING code produces
- * `COUNTRY_CODE_IMMUTABLE`.
+ * for a specific reason -- the service accepts it only when it
+ * equals the current value; a DIFFERING code produces
+ * `COUNTRY_CODE_IMMUTABLE`. See the shared-types file header for
+ * the full reasoning.
  *
  * Failure modes:
  *   - 401 AUTH_REQUIRED              -- no valid admin session
@@ -365,10 +288,7 @@ export async function createCountry(
  *
  * On success, invalidates the public geo cache and revalidates the
  * root layout. The invalidation is UNCONDITIONAL -- even a PATCH
- * that only bumps `updatedAt` might have toggled `isActive`, and
- * determining which fields changed would require reading the
- * response body and branching. The cost of an unnecessary tag
- * purge is negligible; the cost of a missed one is a stale picker.
+ * that only bumps `updatedAt` might have toggled `isActive`.
  */
 export async function updateCountry(
   id: string,
@@ -384,7 +304,60 @@ export async function updateCountry(
     );
 
     revalidateTag(GEO_CACHE_TAG, GEO_CACHE_PROFILE);
+    revalidatePath('/', 'layout');
 
+    return { success: true, country };
+  } catch (err) {
+    if (err instanceof ApiError) {
+      return { success: false, error: err.message, code: err.code };
+    }
+    throw err;
+  }
+}
+
+// -----------------------------------------------------------------------------
+// enableCountry -- the picker's action
+// -----------------------------------------------------------------------------
+
+/**
+ * Enable a country by its ISO alpha-2 code. This is the unified
+ * "turn this country on" action.
+ *
+ * The server handles two cases transparently:
+ *   - Country not in the DB  -> created from ISO reference data
+ *   - Country in DB inactive -> activated
+ *
+ * The client does not distinguish the cases -- it always calls
+ * `enableCountry(code)` and navigates to the returned country's
+ * detail page on success.
+ *
+ * Failure modes:
+ *   - 401 AUTH_REQUIRED                    -- no valid admin session
+ *   - 403 AUTH_FORBIDDEN                   -- signed in but not admin
+ *   - 400 COUNTRY_NOT_IN_ISO_LIST          -- code not in reference
+ *   - 400 COUNTRY_CURRENCY_UNSUPPORTED     -- currency not supported
+ *   - 400 COUNTRY_ALREADY_ACTIVE           -- already enabled
+ *   - 422 VALIDATION_ERROR                 -- malformed body (code
+ *                                              shape)
+ *
+ * On success, purges the public geo cache and revalidates the root
+ * layout so the picker no longer shows the enabled country on the
+ * next page load.
+ */
+export async function enableCountry(
+  code: string,
+): Promise<EnableCountryResult> {
+  try {
+    const body: EnableCountryInput = { code };
+    const country = await authedApiFetch<AdminCountryView>(
+      '/admin/countries/enable',
+      {
+        method: 'POST',
+        body,
+      },
+    );
+
+    revalidateTag(GEO_CACHE_TAG, GEO_CACHE_PROFILE);
     revalidatePath('/', 'layout');
 
     return { success: true, country };

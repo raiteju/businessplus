@@ -3,62 +3,66 @@
 /**
  * @businessplus/web -- CountryForm
  *
- * The Client Component behind both the create and edit country
- * pages. One component, two modes, one shared form body. Owns
- * every mutable field, its pending state, its validation, and its
- * error banner.
+ * The Client Component behind the country edit page
+ * (`/admin/countries/[id]`). Owns every editable field, its pending
+ * state, its validation, and its error banner.
  *
  * ---------------------------------------------------------------------
- * ONE COMPONENT, TWO MODES (discriminated union props)
+ * EDIT-ONLY -- CREATE MODE WAS REMOVED
  * ---------------------------------------------------------------------
  *
- *   The create and edit pages render the SAME six fields with the
- *   SAME validation and the SAME submit button. The only real
- *   differences are:
+ *   An earlier version of this component supported two modes:
+ *   `'create'` (manual entry -- the operator typed a country's name,
+ *   code, currency, and slug from memory) and `'edit'` (modify an
+ *   existing country).
  *
- *     - Edit mode has an initial country to seed from.
- *     - Edit mode has the `isActive` toggle (create always writes
- *       active -- the schema default -- and deactivating is a
- *       separate PATCH by design).
- *     - Edit mode makes `code` read-only (the service rejects a
- *       changed code with `COUNTRY_CODE_IMMUTABLE`; the UI should
- *       not let the operator attempt what the API will refuse).
- *     - Success redirects differ: create goes to the new detail
- *       page; edit calls `router.refresh()`.
+ *   Create mode was removed when the enable-picker shipped at
+ *   `/admin/countries/new`. That page is the correct surface for
+ *   turning a country on -- it uses the canonical ISO reference
+ *   list and an `enableCountry` Server Action that handles both
+ *   "not yet in DB" and "in DB inactive" cases transparently. Manual
+ *   country entry is no longer a valid operation.
  *
- *   Two components would duplicate ~200 lines of form structure
- *   for four behavioral differences. One component with a
- *   discriminated union props type is the correct shape:
+ *   What changed:
  *
- *     type CountryFormProps =
- *       | { readonly mode: 'create' }
- *       | { readonly mode: 'edit'; readonly country: AdminCountryView };
+ *     - Props: `{ mode: 'create' } | { mode: 'edit'; country }`
+ *       collapsed to `{ country: AdminCountryView }`. The
+ *       discriminated union was the right shape when two modes
+ *       existed; with one mode, the union was dead weight.
  *
- *   TypeScript then forces every caller that passes
- *   `mode: 'edit'` to also pass a `country`. The create page
- *   cannot accidentally forget it; the edit page cannot
- *   accidentally omit it.
+ *     - The `handleSubmit` branch on `props.mode` is gone. There is
+ *       one path: call `updateCountry(id, input)` and refresh.
+ *
+ *     - The submit-button label is unconditionally "Save changes"
+ *       (or "Saving..." while pending). The ternary that produced
+ *       "Create country" / "Creating..." for the other mode is gone.
+ *
+ *     - The "Code cannot be changed after creation" hint on the code
+ *       field is now always shown (it was previously gated on edit
+ *       mode). Because the only mode is edit, the field is
+ *       unconditionally disabled and the hint is unconditional.
+ *
+ *   The `AdminCountryView` type still carries `id`, so navigation
+ *   after save (`router.refresh()`) needs nothing from the create
+ *   path.
  *
  * ---------------------------------------------------------------------
- * WHY `code` IS READ-ONLY IN EDIT MODE
+ * WHY `code` IS READ-ONLY
  * ---------------------------------------------------------------------
  *
  *   The service accepts a `code` on update ONLY when it equals the
  *   current value (a no-op rename-to-self); a DIFFERING code
  *   produces `COUNTRY_CODE_IMMUTABLE` with a 400. The reason: the
- *   code is the lookup key for `?countryCode=AE` and every cached
- *   or bookmarked reference to this country.
+ *   code is the lookup key for `?countryCode=AE` and every cached or
+ *   bookmarked reference to this country.
  *
- *   The form renders `code` as a disabled `<input>` in edit mode.
- *   The value is still submitted (matching the current value is a
- *   legal no-op that skips the service's immutability check), so
- *   the wire body always carries a full field set regardless of
- *   mode -- ONE shape for both POST and PATCH, no conditional
- *   field-stripping.
+ *   The form renders `code` as a disabled `<input>`. The value is
+ *   still submitted (matching the current value is a legal no-op
+ *   that skips the service's immutability check), so the wire body
+ *   always carries a full field set.
  *
- *   A helper line under the field explains why it cannot be
- *   changed: "Code cannot be changed after creation." An operator
- *   who expects to edit it reads the explanation before trying.
+ *   A helper line under the field explains why it cannot be changed:
+ *   "Code cannot be changed after creation."
  *
  * ---------------------------------------------------------------------
  * WHY NO `useTransition`
@@ -68,7 +72,7 @@
  *   `useTransition`. Same pattern as `UserActionsPanel`,
  *   `ProviderActionsPanel`, and `PageForm`. The submit button
  *   disables while a request is in flight; the label swaps to
- *   "Creating..." / "Saving...".
+ *   "Saving...".
  *
  * ---------------------------------------------------------------------
  * CLIENT-SIDE VALIDATION IS A UX GUARD, NOT A SECURITY BOUNDARY
@@ -76,82 +80,56 @@
  *
  *   The submit button is disabled until the form is valid:
  *
- *     - code: matches /^[A-Z]{2}$/ (2 uppercase letters)
  *     - name: 1-120 chars after trim
- *     - currency: one of AED / USD / NPR
  *     - slug: 2-80 chars, matches /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+ *     - currency: one of AED / USD / NPR
+ *     - code: matches /^[A-Z]{2}$/ (always true -- the field is
+ *       disabled and seeded from the current country)
  *
- *   These MIRROR the API's Zod schemas (`admin-country.controller.ts`)
- *   but do NOT replace them. The server is the authoritative gate;
- *   a caller that bypasses this form (curl, a future CLI) still gets
- *   a 422 on a malformed body. The client check is a courtesy that
- *   spares the round-trip.
- *
- *   Deriving validity from the current field values rather than
- *   tracking a `touched` flag means the empty form starts in a
- *   "cannot submit" state -- correct, because every field is
- *   required at create time. In edit mode the form starts valid
- *   (all fields are seeded from the existing country), so the
- *   submit button is enabled immediately. That asymmetry is
- *   intentional: a fresh form has nothing to save; a loaded form
- *   reflects a state that already exists and can be re-saved.
+ *   These MIRROR the API's Zod schemas but do NOT replace them. The
+ *   server is the authoritative gate; a caller that bypasses this
+ *   form still gets a 422 on a malformed body. The client check is
+ *   a courtesy that spares the round-trip.
  *
  * ---------------------------------------------------------------------
  * NO DELETE, NO CASCADE
  * ---------------------------------------------------------------------
  *
- *   There is no delete button. The `isActive` toggle is the
- *   terminal operation (deactivating hides the country and its
- *   cities from public surfaces without touching a City document).
- *   See the shared-types file header `admin-country.ts` "NO DELETE
- *   ENDPOINT" and "COUNTRY vs CITY -- SOFT CASCADE ON isActive"
- *   for the reasoning.
- *
- *   The form does NOT attempt to explain the cascade in the UI
- *   copy -- that would bloat a short helper line into a paragraph.
- *   The shared-types header is the documentation; the console's
- *   isActive helper text is a one-liner.
+ *   There is no delete button. The `isActive` toggle is the terminal
+ *   operation (deactivating hides the country and its cities from
+ *   public surfaces without touching a City document). See the
+ *   shared-types file header `admin-country.ts` "NO DELETE ENDPOINT"
+ *   and "COUNTRY vs CITY -- SOFT CASCADE ON isActive".
  *
  * ---------------------------------------------------------------------
  * ERROR HANDLING -- ONE BANNER, NO DIALOG
  * ---------------------------------------------------------------------
  *
- *   Same posture as the sibling forms. Every action failure
- *   surfaces in a single inline error banner above the fields. No
- *   modal, no toast -- the operator is looking at the same form
- *   they submitted.
+ *   Every action failure surfaces in a single inline error banner
+ *   above the fields. The banner is cleared at the start of every
+ *   submit attempt. All error codes render verbatim:
  *
- *   The banner is cleared at the start of every submit attempt. A
- *   stale error from a previous attempt must not linger next to a
- *   new submission.
- *
- *   Unlike `UserActionsPanel`, this form does NOT special-case any
- *   error code. Every country-slice code corresponds to a real
- *   state the operator needs to read:
- *
- *     COUNTRY_CODE_CONFLICT     -- pick a different code
+ *     COUNTRY_CODE_CONFLICT     -- pick a different slug
  *     COUNTRY_SLUG_CONFLICT     -- pick a different slug
  *     COUNTRY_CODE_IMMUTABLE    -- defensive; cannot happen in the UI
  *     COUNTRY_NOT_FOUND         -- the target row was deleted mid-edit
  *     VALIDATION_ERROR          -- a field failed a server-side check
  *
- *   All render verbatim from `result.error`. Branching on any of
- *   them for a different UI treatment would be over-engineering.
+ *   Branching on any of them for a different UI treatment would be
+ *   over-engineering. The messages are already specific.
  *
  * ---------------------------------------------------------------------
  * WHAT THIS FILE DOES NOT DO
  * ---------------------------------------------------------------------
  *
- *   - No optimistic update. Success calls `router.push` (create) or
- *     `router.refresh()` (edit) and lets the parent Server
- *     Component re-read the truth.
+ *   - No optimistic update. Success calls `router.refresh()` and lets
+ *     the parent Server Component re-read the truth.
  *
- *   - No cache invalidation. That lives in the Server Actions
+ *   - No cache invalidation. That lives in the Server Action
  *     (`admin-countries.action.ts` already calls
- *     `revalidateTag('geo', 'default')` on every success). The
- *     form does not know or care about cache tags.
+ *     `revalidateTag('geo', 'default')` on every success).
  *
- *   - No metadata. That lives on the pages.
+ *   - No metadata. That lives on the page.
  */
 
 import { useRouter } from 'next/navigation';
@@ -162,22 +140,25 @@ import type {
   CurrencyCode,
 } from '@businessplus/shared-types';
 
-import {
-  createCountry,
-  updateCountry,
-} from '../../lib/actions/admin-countries.action';
+import { updateCountry } from '../../lib/actions/admin-countries.action';
 
 import styles from './CountryForm.module.css';
 
 import type { FormEvent } from 'react';
 
 // -----------------------------------------------------------------------------
-// Props (discriminated union -- see file header)
+// Props
 // -----------------------------------------------------------------------------
 
-type CountryFormProps =
-  | { readonly mode: 'create' }
-  | { readonly mode: 'edit'; readonly country: AdminCountryView };
+interface CountryFormProps {
+  /**
+   * The country being edited. Comes from the parent Server Component
+   * (which fetched it via `fetchAdminCountryById`); re-supplied on
+   * every re-render, including the one triggered by `router.refresh()`
+   * after a successful save.
+   */
+  readonly country: AdminCountryView;
+}
 
 // -----------------------------------------------------------------------------
 // Constants
@@ -185,9 +166,7 @@ type CountryFormProps =
 
 /**
  * Canonical currency values, mirroring the wire union. Same
- * `satisfies` guard the controller uses. If the shared union grows,
- * this list fails to compile before the form can ship a wrong
- * dropdown.
+ * `satisfies` guard the controller uses.
  */
 const CURRENCY_OPTIONS = [
   'AED',
@@ -198,10 +177,9 @@ const CURRENCY_OPTIONS = [
 /**
  * Regex mirrors -- MUST stay in sync with the controller's Zod
  * schemas (`admin-country.controller.ts`) and the model's field
- * validators (`Country.model.ts`). These are the client-side
- * mirrors of the server's authoritative checks.
+ * validators (`Country.model.ts`). These are the client-side mirrors
+ * of the server's authoritative checks.
  */
-const CODE_REGEX = /^[A-Z]{2}$/;
 const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const NAME_MIN = 1;
@@ -213,25 +191,20 @@ const SLUG_MAX = 80;
 // Component
 // -----------------------------------------------------------------------------
 
-export function CountryForm(props: CountryFormProps) {
+export function CountryForm({ country }: CountryFormProps) {
   const router = useRouter();
 
-  // Narrow once. `initialCountry` is null in create mode; a
-  // populated AdminCountryView in edit mode. Every downstream
-  // useState seeds from this.
-  const initialCountry = props.mode === 'edit' ? props.country : null;
-
-  // -- Field state. Seeded from the initial country in edit mode,
-  //    from sensible defaults in create mode. --
-  const [code, setCode] = useState<string>(initialCountry?.code ?? '');
-  const [name, setName] = useState<string>(initialCountry?.name ?? '');
+  // -- Field state. Seeded from the country prop. The parent page
+  //    keys this component on `${id}:${updatedAt}`, so a server-side
+  //    change to the country forces a remount with fresh seeds --
+  //    see `admin/countries/[id]/page.tsx` "WHY <CountryForm> IS
+  //    KEYED". --
+  const [name, setName] = useState<string>(country.name);
   const [currency, setCurrency] = useState<CurrencyCode>(
-    initialCountry?.currency ?? 'AED',
+    country.currency,
   );
-  const [slug, setSlug] = useState<string>(initialCountry?.slug ?? '');
-  const [isActive, setIsActive] = useState<boolean>(
-    initialCountry?.isActive ?? true,
-  );
+  const [slug, setSlug] = useState<string>(country.slug);
+  const [isActive, setIsActive] = useState<boolean>(country.isActive);
 
   // -- Pending + error state --
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -242,11 +215,16 @@ export function CountryForm(props: CountryFormProps) {
   // ---------------------------------------------------------------------------
 
   /**
-   * Handle both modes. The ternary at the top resolves the correct
-   * Server Action call; the second ternary chooses the post-success
-   * navigation. TypeScript narrows `props` in each branch of the
-   * first ternary, so `props.country` is guaranteed non-null in the
-   * update branch without a runtime check.
+   * Submit the update.
+   *
+   * The `code` field is always included in the body with its current
+   * value. The service treats that as a no-op rename-to-self and
+   * skips the immutability check. Omitting it would also work
+   * (the service treats `undefined` code as "no change attempted"),
+   * but including it keeps the wire body a complete field set --
+   * which makes the network tab easier to read during debugging
+   * and matches the shape `CountryForm` sent in edit mode before
+   * the union collapse.
    */
   async function handleSubmit(
     e: FormEvent<HTMLFormElement>,
@@ -259,36 +237,14 @@ export function CountryForm(props: CountryFormProps) {
     setError(null);
     setIsSubmitting(true);
 
-    if (props.mode === 'create') {
-      const result = await createCountry({
-        code: code.toUpperCase(),
-        name: name.trim(),
-        currency,
-        slug: slug.toLowerCase(),
-      });
-      setIsSubmitting(false);
-
-      if (!result.success) {
-        setError(result.error);
-        return;
-      }
-
-      // Land on the newly-created country's detail page. The
-      // Server Action already revalidated the tag and the layout,
-      // so the detail page's fetch will see the new row.
-      router.push(`/admin/countries/${result.country.id}`);
-      return;
-    }
-
-    // Edit mode. `props.country` is narrowed to a non-null value
-    // by the preceding if -- no runtime guard needed.
-    const result = await updateCountry(props.country.id, {
-      code: code.toUpperCase(),
+    const result = await updateCountry(country.id, {
+      code: country.code,
       name: name.trim(),
       currency,
-      slug: slug.toLowerCase(),
+      slug: slug.trim().toLowerCase(),
       isActive,
     });
+
     setIsSubmitting(false);
 
     if (!result.success) {
@@ -297,7 +253,9 @@ export function CountryForm(props: CountryFormProps) {
     }
 
     // The action revalidated; the refresh re-reads the row and
-    // re-renders the parent Server Component with fresh props.
+    // re-renders the parent Server Component with fresh props. The
+    // parent's `key` on this component forces a remount, re-seeding
+    // every field from the new server state.
     router.refresh();
   }
 
@@ -308,7 +266,6 @@ export function CountryForm(props: CountryFormProps) {
   const trimmedName = name.trim();
   const trimmedSlug = slug.trim();
 
-  const isCodeValid = CODE_REGEX.test(code);
   const isNameValid =
     trimmedName.length >= NAME_MIN && trimmedName.length <= NAME_MAX;
   const isSlugValid =
@@ -316,14 +273,9 @@ export function CountryForm(props: CountryFormProps) {
     trimmedSlug.length <= SLUG_MAX &&
     SLUG_REGEX.test(trimmedSlug);
 
-  const isFormValid = isCodeValid && isNameValid && isSlugValid;
+  const isFormValid = isNameValid && isSlugValid;
 
-  const submitLabel = (() => {
-    if (isSubmitting) {
-      return props.mode === 'create' ? 'Creating...' : 'Saving...';
-    }
-    return props.mode === 'create' ? 'Create country' : 'Save changes';
-  })();
+  const submitLabel = isSubmitting ? 'Saving...' : 'Save changes';
 
   // ---------------------------------------------------------------------------
   // Render
@@ -337,7 +289,7 @@ export function CountryForm(props: CountryFormProps) {
         </div>
       ) : null}
 
-      {/* -- Code -- */}
+      {/* -- Code (read-only) -- */}
       <div className={styles.fieldGroup}>
         <label htmlFor="country-code" className={styles.fieldLabel}>
           ISO code
@@ -345,21 +297,14 @@ export function CountryForm(props: CountryFormProps) {
         <input
           id="country-code"
           type="text"
-          value={code}
-          onChange={(e) => setCode(e.target.value.toUpperCase())}
-          maxLength={2}
-          placeholder="AE"
+          value={country.code}
           className={`${styles.input} ${styles.inputMono}`}
-          disabled={props.mode === 'edit' || isSubmitting}
+          disabled
           autoComplete="off"
-          autoCapitalize="characters"
-          spellCheck={false}
           aria-describedby="country-code-hint"
         />
         <p id="country-code-hint" className={styles.fieldHint}>
-          {props.mode === 'edit'
-            ? 'Code cannot be changed after creation.'
-            : 'Two-letter ISO 3166-1 alpha-2 code, uppercase (e.g. AE, US, NP).'}
+          Code cannot be changed after creation.
         </p>
       </div>
 
@@ -429,26 +374,24 @@ export function CountryForm(props: CountryFormProps) {
         </p>
       </div>
 
-      {/* -- isActive (edit-only) -- */}
-      {props.mode === 'edit' ? (
-        <div className={styles.fieldGroup}>
-          <label className={styles.checkboxLabel} htmlFor="country-active">
-            <input
-              id="country-active"
-              type="checkbox"
-              checked={isActive}
-              onChange={(e) => setIsActive(e.target.checked)}
-              disabled={isSubmitting}
-              className={styles.checkbox}
-            />
-            <span className={styles.checkboxText}>Active</span>
-          </label>
-          <p className={styles.fieldHint}>
-            Inactive countries are hidden from the public geo selector,
-            along with their cities. City records are not modified.
-          </p>
-        </div>
-      ) : null}
+      {/* -- isActive toggle -- */}
+      <div className={styles.fieldGroup}>
+        <label className={styles.checkboxLabel} htmlFor="country-active">
+          <input
+            id="country-active"
+            type="checkbox"
+            checked={isActive}
+            onChange={(e) => setIsActive(e.target.checked)}
+            disabled={isSubmitting}
+            className={styles.checkbox}
+          />
+          <span className={styles.checkboxText}>Active</span>
+        </label>
+        <p className={styles.fieldHint}>
+          Inactive countries are hidden from the public geo selector,
+          along with their cities. City records are not modified.
+        </p>
+      </div>
 
       {/* -- Actions -- */}
       <div className={styles.actions}>
