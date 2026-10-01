@@ -10,37 +10,26 @@
  * ---------------------------------------------------------------------
  *
  *   The provider repository runs an aggregation pipeline with three
- *   `$lookup` joins (User for identity, City for display name, User
- *   again for the verifier). The country collection has NO foreign
- *   keys pointing outward -- it is the root of the geo hierarchy.
- *   A Country has:
- *
- *     code, name, currency, slug, isActive, createdAt, updatedAt
- *
- *   ...and that is the entire shape. No `$lookup` is possible or
- *   needed. No `$unwind`. No `$project`. The list is a plain
+ *   `$lookup` joins. The country collection has NO foreign keys
+ *   pointing outward -- it is the root of the geo hierarchy. No
+ *   `$lookup`, no `$unwind`, no `$project`. The list is a plain
  *   `.find().sort().skip().limit()`. The detail is a plain
  *   `.findOne()`.
  *
  *   The one complexity this repository DOES carry is the pair of
  *   uniqueness probes (`findCountryByCode`, `findCountryBySlug`)
- *   that the service calls before writing. Those hit the unique
- *   indexes on those two fields -- see the Country model's
- *   `code_unique` and `slug_unique` indexes.
+ *   that the service calls before writing.
  *
  * ---------------------------------------------------------------------
  * FILTER SEMANTICS
  * ---------------------------------------------------------------------
  *
- *   The only filter axis is `isActive`. The admin list renders two
- *   tabs (All / Active / Inactive), matching the pattern every
- *   other admin list uses.
+ *   The only filter axis is `isActive`. The admin list renders three
+ *   tabs (All / Active / Inactive).
  *
  *   Undefined means "no filter" -- the caller passes `{}` to get
  *   every row. A `{ isActive: true }` filter hits the `is_active`
- *   index; `{ isActive: false }` also hits it. No filter at all
- *   is a collection scan, which is fine at ~110 rows and remains
- *   fine at a few hundred -- the collection size is bounded by the
+ *   index. No filter at all is a collection scan, bounded by the
  *   number of countries on Earth, not by user activity.
  *
  * ---------------------------------------------------------------------
@@ -48,14 +37,10 @@
  * ---------------------------------------------------------------------
  *
  *   Every read returns plain lean objects -- no Mongoose documents,
- *   no hydrated models. The service's mapper is therefore a trivial
- *   rename (`_id` -> `id`, `Date` -> ISO string) with zero
- *   awareness of Mongo internals.
- *
- *   The `.lean()` call is explicit on every query. Without it,
- *   Mongoose returns hydrated documents with getters, setters, and
- *   a full prototype chain -- ~10x the memory and CPU cost for a
- *   read path that never mutates the result.
+ *   no hydrated models. The `.lean()` call is explicit on every
+ *   query. Without it, Mongoose returns hydrated documents with
+ *   getters, setters, and a full prototype chain -- ~10x the memory
+ *   and CPU cost for a read path that never mutates the result.
  *
  * ---------------------------------------------------------------------
  * WHY findCountryByCode AND findCountryBySlug RETURN THE FULL ROW
@@ -65,16 +50,12 @@
  *   distinguish three cases when a create or update request comes in:
  *
  *     1. No existing row with that code/slug -> allow the write.
- *     2. Existing row with that code/slug is THE SAME row being
- *        updated (id match) -> allow the write; the request is a
- *        no-op rename-to-self.
- *     3. Existing row with that code/slug is a DIFFERENT row ->
- *        reject with COUNTRY_CODE_CONFLICT / COUNTRY_SLUG_CONFLICT.
+ *     2. Existing row is THE SAME row being updated -> allow (no-op).
+ *     3. Existing row is a DIFFERENT row -> reject with conflict.
  *
  *   Distinguishing (2) from (3) requires the id of the existing row.
  *   A boolean `exists()` probe cannot make that distinction, so the
- *   repository returns the full lean document. The service does the
- *   id comparison; the repository stays dumb.
+ *   repository returns the full lean document.
  *
  * ---------------------------------------------------------------------
  * SORT ORDER -- isActive DESC, name ASC
@@ -82,65 +63,45 @@
  *
  *   `listAdminCountries` sorts by `{ isActive: -1, name: 1 }`. The
  *   intent is to surface the markets an operator is actively running
- *   (the three launch markets today; any future expansion market the
- *   moment it's activated) at the top of the list, then fall into
- *   alphabetical order for the long tail of ~100 pre-seeded-but-
- *   inactive entries.
+ *   at the top of the list, then fall into alphabetical order for
+ *   the long tail of inactive entries.
  *
- *   This matches the pattern every mature admin tool uses for a
- *   "settings" collection with a meaningful state axis:
- *
- *     - Stripe Dashboard:  Enabled countries first, alphabetical below
- *     - Shopify Markets:   Active markets first, alphabetical below
- *     - AWS Console:       Recently-used / active first, then alpha
- *     - Google Cloud:      Same
- *     - Cloudflare Zones:  Same
- *
- *   The sort is DYNAMIC -- it reflects the current `isActive` value,
- *   not a hardcoded list of codes. Activating Germany moves Germany
- *   into the top group on the next page load. Deactivating NP drops
- *   NP into the alphabetical block. No code change is ever needed.
- *
- *   WHY NOT GEO-SORT (distance from operator): a consumer picker
- *   pattern, not an admin tool pattern. Operators think in states
- *   ("what's live?") and names ("where is Germany?"), never in
- *   distances from themselves. See the "SEARCH" note below for the
- *   complementary sort mechanism.
+ *   This matches the pattern every mature admin tool uses. The sort
+ *   is DYNAMIC -- it reflects the current `isActive` value, not a
+ *   hardcoded list of codes. Activating Germany moves Germany into
+ *   the top group on the next page load. No code change is ever
+ *   needed.
  *
  * ---------------------------------------------------------------------
- * SEARCH -- COMING NEXT
+ * ENABLE-PICKER SUPPORT (this session)
  * ---------------------------------------------------------------------
  *
- *   A search axis is planned for the next slice. When it lands,
- *   `AdminCountryFilter` gains an optional `search?: string` field
- *   and `buildAdminCountryFilter` expands it to a case-insensitive
- *   regex across `name` and `code`. The list page then renders a
- *   search input whose value round-trips through the URL, matching
- *   the existing filter-tab pattern.
+ *   The admin enable-picker needs the set of currently ACTIVE country
+ *   codes so it can filter the ISO reference list down to "countries
+ *   that can still be enabled".
  *
- *   The repository interface is DESIGNED to absorb this -- the
- *   filter object is already the single point of query construction,
- *   so the search expansion slots in without touching the public
- *   function signatures.
+ *   `listActiveCountryCodes` provides that set. It replaces the
+ *   earlier `listAllCountryCodes`, which returned ALL codes --
+ *   that set is not what the picker needs, because an inactive
+ *   country that is already in the DB is exactly what the picker
+ *   is meant to show (so the operator can activate it).
+ *
+ *   The filter is `{ isActive: true }` -- the picker's exclusion
+ *   list. Everything NOT in this set is a candidate.
  *
  * ---------------------------------------------------------------------
  * WHAT THIS FILE DOES NOT DO
  * ---------------------------------------------------------------------
  *
- *   - No write methods of any kind. All mutations are single-field
- *     or multi-field `updateOne` calls that the service performs
- *     directly on the Country model -- they do not need a
- *     projection, a join, or a uniqueness probe. Putting them
- *     behind a repository method would add a hop for no isolation
- *     benefit.
+ *   - No write methods of any kind. All mutations are performed
+ *     directly on the Country model by the service.
  *
  *   - No auth. Every caller of this file is downstream of
  *     `authenticate + authorize('admin')` at the routes layer.
  *
  *   - No wire-shape construction. The service owns the mapper.
  *
- *   - No `DELETE`. The slice has no delete endpoint -- see the
- *     shared-types file header for why.
+ *   - No `DELETE`. The slice has no delete endpoint.
  */
 
 import { Types, type FilterQuery } from 'mongoose';
@@ -159,8 +120,7 @@ import {
  * means "no filter on this axis" -- the caller passes `{}` for the
  * "All" tab.
  *
- * A `search?: string` field is planned for the next slice -- see
- * "SEARCH -- COMING NEXT" in the file header.
+ * A `search?: string` field is planned for a future slice.
  */
 export interface AdminCountryFilter {
   readonly isActive?: boolean;
@@ -170,10 +130,6 @@ export interface AdminCountryFilter {
  * One row on the admin list. Exactly the field set the
  * `AdminCountryView` wire shape carries, minus the ObjectId-to-string
  * and Date-to-ISO conversions the service performs.
- *
- * No `summary` / `detail` split -- see the shared-types file header
- * "WHY THERE IS NO AdminCountrySummary / AdminCountryView SPLIT" for
- * why the country shape is flat.
  */
 export interface AdminCountryRow {
   readonly _id: Types.ObjectId;
@@ -188,8 +144,7 @@ export interface AdminCountryRow {
 
 /**
  * Paginated list result. `total` is the count BEFORE skip/limit was
- * applied -- it drives the pagination control, not the current page
- * length.
+ * applied.
  */
 export interface AdminCountryListResult {
   readonly items: readonly AdminCountryRow[];
@@ -204,12 +159,6 @@ export interface AdminCountryListResult {
  * Translate the filter into a Mongo query. An undefined axis is
  * omitted entirely so an empty filter produces `{}` (match all)
  * rather than an explicit null comparison.
- *
- * Not exported -- callers pass `AdminCountryFilter` to the public
- * functions and this translation stays an implementation detail.
- *
- * When the `search` axis lands (next slice), this is the single
- * function that changes.
  */
 function buildAdminCountryFilter(
   filter: AdminCountryFilter,
@@ -226,10 +175,7 @@ function buildAdminCountryFilter(
 // -----------------------------------------------------------------------
 
 /**
- * Total rows matching the filter. Hits the `is_active` index when a
- * filter is set; collection-scans only when the filter is empty,
- * which is bounded by the number of countries on the platform (a
- * few hundred at most, ever).
+ * Total rows matching the filter.
  */
 export async function countAdminCountries(
   filter: AdminCountryFilter,
@@ -243,16 +189,11 @@ export async function countAdminCountries(
 
 /**
  * Paginated list read. Sorted by `{ isActive: -1, name: 1 }` -- see
- * "SORT ORDER" in the file header for the rationale.
+ * "SORT ORDER" in the file header.
  *
  * Returns `items` and the pre-slice `total` in one call. The two
  * queries run in `Promise.all` so wall-clock latency is the slower
  * of the two, not the sum.
- *
- * `page` and `pageSize` are normalized here even though the
- * controller also normalizes. This is the last line of defense
- * before a malformed value reaches `.skip()` and produces a Mongo
- * error. Cheap insurance.
  */
 export async function listAdminCountries(
   filter: AdminCountryFilter,
@@ -290,14 +231,11 @@ export async function listAdminCountries(
  *   - a well-formed id that matches no document
  *
  * The two cases are indistinguishable to the caller by design. The
- * service treats both as `COUNTRY_NOT_FOUND`, which is what the
- * controller maps to a 404. Distinguishing "bad id format" (400)
- * from "id does not exist" (404) would leak information about
- * which ObjectIds are well-formed -- and neither case is
- * actionable for the client beyond "the URL is wrong".
- *
- * Same discipline as `findAdminProviderById` and
- * `findAdminUserById`.
+ * service treats both as `COUNTRY_NOT_FOUND`, which the controller
+ * maps to a 404. Distinguishing "bad id format" (400) from "id does
+ * not exist" (404) would leak information about which ObjectIds are
+ * well-formed -- and neither case is actionable for the client
+ * beyond "the URL is wrong".
  */
 export async function findAdminCountryById(
   id: string,
@@ -320,20 +258,19 @@ export async function findAdminCountryById(
 /**
  * Find a country by its ISO alpha-2 code.
  *
- * The service calls this before CREATE (to reject a duplicate) and
- * before UPDATE (to distinguish "renaming to a code another country
- * owns" from "sending the current code as a no-op").
+ * Used by the service:
+ *   - before CREATE (to reject a duplicate)
+ *   - before UPDATE (to distinguish "renaming to a code another
+ *     country owns" from "sending the current code as a no-op")
+ *   - by the ENABLE action (to check whether the country exists in
+ *     the DB yet -- if it does, activate; if not, create)
  *
  * Returns the FULL lean row, not a boolean -- see "WHY
  * findCountryByCode AND findCountryBySlug RETURN THE FULL ROW" in
  * the file header.
  *
  * The `code` argument is compared as-is. The service is responsible
- * for uppercasing it before the call -- the model's schema stores
- * codes uppercase, and the routes layer's Zod schema requires
- * uppercase, so by the time the service sees a `code` from a request
- * it is already normalized. A direct caller of this function must
- * uphold that contract.
+ * for uppercasing it before the call.
  */
 export async function findCountryByCode(
   code: string,
@@ -353,9 +290,7 @@ export async function findCountryByCode(
  * before UPDATE (to distinguish "renaming to a slug another country
  * owns" from "sending the current slug as a no-op").
  *
- * The `slug` argument is compared as-is. The model stores slugs
- * lowercase (schema `lowercase: true`), and the routes layer's Zod
- * schema requires lowercase. The service upholds that contract.
+ * The `slug` argument is compared as-is (lowercase).
  */
 export async function findCountryBySlug(
   slug: string,
@@ -372,29 +307,39 @@ export async function findCountryBySlug(
 // -----------------------------------------------------------------------
 
 /**
- * Return the `code` field of EVERY country currently in the
- * collection, in no particular order.
+ * Return the `code` field of every ACTIVE country in the collection.
  *
  * ---------------------------------------------------------------------
  * WHY THIS EXISTS
  * ---------------------------------------------------------------------
  *
- *   The admin enable-picker (a form on `/admin/countries/new`) shows
- *   the operator the full world country list with already-enabled
- *   countries filtered out. To filter client-side, the picker needs
- *   the set of codes already in the DB.
+ *   The admin enable-picker shows every ISO country that CAN still
+ *   be enabled -- i.e., every country that is NOT currently active.
+ *   To filter the world list down to that set, the picker needs the
+ *   set of currently-active codes.
  *
- *   The alternative -- fetching every country via `listAdminCountries`
- *   and extracting codes -- does not work at current scale: the list
- *   endpoint caps `pageSize` at 100, and we already have 108 rows in
- *   the collection. Paginating through multiple calls to accumulate
- *   codes would be both fragile (page-size coupling) and wasteful
- *   (hydrating 108 full rows to throw away every field except one).
+ *   `listActiveCountryCodes` returns exactly that set. Everything
+ *   NOT in it is a picker candidate.
  *
- *   `distinct('code')` is the right primitive: a single server-side
- *   projection of one indexed field. The payload is a few kilobytes
- *   even at the theoretical maximum (~250 countries). At 108 rows
- *   today, it is under a kilobyte.
+ *   Note this is the ACTIVE set, not the "all codes" set. An earlier
+ *   version of this function returned every code regardless of
+ *   status; that was the wrong shape -- the picker must show INACTIVE
+ *   countries (to let the operator activate them), so the exclusion
+ *   set must be exactly the active ones.
+ *
+ * ---------------------------------------------------------------------
+ * WHY `distinct` AND NOT `find(...).select('code')`
+ * ---------------------------------------------------------------------
+ *
+ *   `distinct('code', { isActive: true })` is a single server-side
+ *   projection of one indexed field. Mongo reads the index only --
+ *   never touches the documents. The `code_unique` index covers
+ *   this query entirely.
+ *
+ *   `find({ isActive: true }).select('code')` would return an array
+ *   of `{ _id, code }` objects, requiring a client-side map step and
+ *   transferring the `_id` field that nobody wants. `distinct` gives
+ *   a plain array of primitives in one round-trip.
  *
  * ---------------------------------------------------------------------
  * WHY NO PAGINATION
@@ -404,24 +349,12 @@ export async function findCountryBySlug(
  *   membership test in the client, not a browsable list. The
  *   collection is bounded by the number of countries on Earth --
  *   it will never grow past a few hundred rows, and shipping all
- *   codes in one call is cheaper than any pagination contract.
+ *   active codes in one call is cheaper than any pagination
+ *   contract.
  *
- *   If the collection ever grew past ~1000 rows (it will not --
- *   ISO 3166-1 has 249 codes and that number moves by single digits
- *   per decade), revisit. Until then, the paginated complexity
- *   would be pure YAGNI.
- *
- * ---------------------------------------------------------------------
- * COVERING-INDEX BEHAVIOR
- * ---------------------------------------------------------------------
- *
- *   The `code_unique` index on the Country model covers this query
- *   entirely -- Mongo reads the index only, never touches the
- *   documents. The query planner picks the index automatically
- *   because `distinct` on an indexed field is a canonical case.
- *
- *   No `.lean()` call is needed. `distinct` bypasses Mongoose
- *   hydration entirely; the result is a plain array of primitives.
+ *   If the collection ever grew past ~1000 rows (it will not -- ISO
+ *   3166-1 has 249 codes), revisit. Until then, paginated
+ *   complexity would be pure YAGNI.
  *
  * ---------------------------------------------------------------------
  * RETURN TYPE
@@ -435,7 +368,11 @@ export async function findCountryBySlug(
  *   exactly the shape it expects regardless of Mongoose version
  *   differences in the return-type inference.
  */
-export async function listAllCountryCodes(): Promise<readonly string[]> {
-  const codes = await Country.distinct('code').exec();
+export async function listActiveCountryCodes(): Promise<
+  readonly string[]
+> {
+  const codes = await Country.distinct('code', {
+    isActive: true,
+  }).exec();
   return codes as string[];
 }

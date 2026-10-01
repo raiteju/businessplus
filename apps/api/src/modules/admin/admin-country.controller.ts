@@ -2,56 +2,56 @@
  * @businessplus/api -- admin country controller (HTTP layer)
  *
  * Thin HTTP adapter over `admin-country.service.ts` for the ADMIN
- * country management surface. Five endpoints:
+ * country management surface. Six endpoints:
  *
- *   GET    /api/v1/admin/countries         -- paginated list
- *   GET    /api/v1/admin/countries/codes   -- codes-only list (picker)
- *   GET    /api/v1/admin/countries/:id     -- detail
- *   POST   /api/v1/admin/countries         -- create
- *   PATCH  /api/v1/admin/countries/:id     -- update
+ *   GET    /api/v1/admin/countries          -- paginated list
+ *   GET    /api/v1/admin/countries/picker   -- enable-picker catalog
+ *   GET    /api/v1/admin/countries/:id      -- detail
+ *   POST   /api/v1/admin/countries          -- create (manual)
+ *   PATCH  /api/v1/admin/countries/:id      -- update
+ *   POST   /api/v1/admin/countries/enable   -- enable a country
  *
- * ALL routes authenticated AND restricted to `role: 'admin'`. Role
- * enforcement happens at the route boundary via `authorize('admin')`
- * middleware; this file assumes the caller has already passed that
- * gate.
+ * ALL routes authenticated AND restricted to `role: 'admin'`.
  *
  * ---------------------------------------------------------------------
- * ROUTE ORDERING -- /codes MUST BE REGISTERED BEFORE /:id
+ * ROUTE ORDERING -- /picker AND /enable MUST PRECEDE /:id
  * ---------------------------------------------------------------------
  *
- *   `/codes` and `/:id` are both single-segment paths under
- *   `/admin/countries`. Express matches them in REGISTRATION order,
- *   not by specificity -- a request for `/codes` will route to the
- *   `:id` handler with `id === 'codes'` unless `/codes` is declared
- *   FIRST.
+ *   Both `/picker` (GET) and `/enable` (POST) are single-segment
+ *   static paths under `/admin/countries`. Express matches them in
+ *   REGISTRATION order, not by specificity. If `/:id` were declared
+ *   first, a request for `/picker` would route to `getAdminCountry`
+ *   with `id === 'picker'`, and the param validator would reject it
+ *   with a 400.
  *
- *   The `:id` handler's param validator (`adminCountryIdParamSchema`)
- *   would then reject `'codes'` with a 400 (not a 24-character
- *   ObjectId), producing a confusing error for what should be a
- *   valid route.
- *
- *   The route-ordering fix lives in `admin-country.routes.ts` -- this
- *   controller file just provides the handlers. See that file's
- *   "ROUTE ORDERING" note for the registration order.
+ *   The controller provides the handlers; the ROUTE ORDERING fix
+ *   lives in `admin-country.routes.ts`. See that file's "ROUTE
+ *   ORDERING" note for the exact registration order.
  *
  * ---------------------------------------------------------------------
- * NO DELETE ENDPOINT
+ * WHY THE `enable` HANDLER TAKES THE CODE IN THE BODY, NOT THE URL
  * ---------------------------------------------------------------------
  *
- *   Unlike the user and provider slices, this router has NO delete
- *   route. Deactivating (`PATCH { isActive: false }`) is the
- *   terminal operation. See the shared-types file header "NO DELETE
- *   ENDPOINT" for the reasoning.
+ *   `POST /admin/countries/enable` with body `{ code: "DE" }`,
+ *   not `POST /admin/countries/DE/enable`.
  *
- * ---------------------------------------------------------------------
- * WHY THIS FILE IS SEPARATE FROM `geo.controller.ts`
- * ---------------------------------------------------------------------
+ *   Two reasons:
  *
- *   `modules/geo/` owns the PUBLIC geo read surface. This file is
- *   the OPPOSITE -- every handler assumes an admin has already
- *   passed `authorize('admin')`. Different trust boundary, same
- *   folder as the other admin surfaces. Same split as
- *   `admin-page.*` vs `page.*`.
+ *     1. The `code` is NOT a resource identifier in the URL sense.
+ *        The operation is "perform the enable transition for this
+ *        well-known country", not "act on a resource identified by
+ *        `DE`". The user-slice precedent is the same: `POST
+ *        /admin/users/:id/suspend` names the transition on a
+ *        specific resource; here the target is looked up by a
+ *        natural key (the ISO code), not the internal `_id`.
+ *
+ *     2. The enable operation may CREATE the resource. A POST to
+ *        `/:id/enable` implies the resource already exists; the
+ *        whole point of this endpoint is that it might not.
+ *
+ *   The response shape is the same `AdminCountryView` the detail
+ *   endpoint returns, so a client can navigate to the newly-created
+ *   or newly-activated country's edit page directly.
  *
  * ---------------------------------------------------------------------
  * WHY THE LIST ENDPOINT PARSES QUERY PARAMS INLINE (NOT VIA ZOD)
@@ -61,19 +61,8 @@
  *   but no `validateQuery`. Query parsing is done in the handler
  *   with explicit `typeof x === 'string'` guards.
  *
- *   The tolerant-query policy applies: an unrecognized
- *   `?isActive=` value is silently ignored (treated as "no filter"),
- *   not a 400.
- *
- * ---------------------------------------------------------------------
- * THE isActive FILTER QUERY PARAM IS A STRING, NOT A BOOLEAN
- * ---------------------------------------------------------------------
- *
- *   The list endpoint accepts `?isActive=true` or `?isActive=false`
- *   as LITERAL STRINGS. Any other value (including `'TRUE'`, `'1'`,
- *   `'yes'`) is treated as "no filter". The admin console's tab
- *   strip produces exactly `'true'` / `'false'`; matching that
- *   spelling exactly keeps the contract tight.
+ *   The tolerant-query policy applies: an unrecognized `?isActive=`
+ *   value is silently ignored (treated as "no filter"), not a 400.
  *
  * ---------------------------------------------------------------------
  * RESPONSE ENVELOPE
@@ -117,7 +106,6 @@ const LIST_MAX_PAGE_SIZE = 100;
 
 /**
  * The default page size when the caller does not specify one.
- * Matches the sibling controllers' default.
  */
 const LIST_DEFAULT_PAGE_SIZE = 20;
 
@@ -132,8 +120,7 @@ const countryCodeString = z
 
 /**
  * URL-safe slug. Lowercase alphanumerics with single hyphens
- * between them. Matches the Country model's `slug` schema validator
- * exactly -- keep the two in sync if either changes.
+ * between them.
  */
 const slugString = z
   .string()
@@ -175,9 +162,7 @@ export type AdminCountryIdParam = z.infer<
  * `CreateCountryInput`.
  *
  * All four fields are REQUIRED at create time. `isActive` is
- * deliberately absent -- new countries are created active; a
- * two-step create-then-PATCH is the explicit way to reach a
- * non-default state.
+ * deliberately absent -- new countries are created active.
  */
 export const createCountryBodySchema = z.object({
   code: countryCodeString,
@@ -199,12 +184,6 @@ export type CreateCountryBody = z.infer<typeof createCountryBodySchema>;
  * `UpdateCountryInput`.
  *
  * Every field is optional -- an empty body `{}` is a legal no-op.
- *
- * The `code` field is present as OPTIONAL so the service can
- * distinguish "client did not send a code" from "client sent a
- * DIFFERING code" and produce a specific `COUNTRY_CODE_IMMUTABLE`
- * error in the latter case. If Zod stripped it, an operator who
- * mistakenly tried to rename AE would see a silent 200.
  */
 export const updateCountryBodySchema = z.object({
   code: countryCodeString.optional(),
@@ -224,6 +203,20 @@ export const updateCountryBodySchema = z.object({
 });
 
 export type UpdateCountryBody = z.infer<typeof updateCountryBodySchema>;
+
+/**
+ * `POST /admin/countries/enable` body. Mirrors the wire contract's
+ * `EnableCountryInput`.
+ *
+ * A single field: the ISO alpha-2 code of the country to enable.
+ * The server resolves everything else from the ISO reference list
+ * and current DB state.
+ */
+export const enableCountryBodySchema = z.object({
+  code: countryCodeString,
+});
+
+export type EnableCountryBody = z.infer<typeof enableCountryBodySchema>;
 
 // ---------------------------------------------------------------------
 // Param and body readers -- single localized casts
@@ -246,11 +239,17 @@ function readCreateBody(req: { body: unknown }): CreateCountryBody {
 }
 
 /**
- * Read the validated update body. Safe cast for the same reason as
- * `readCreateBody`.
+ * Read the validated update body.
  */
 function readUpdateBody(req: { body: unknown }): UpdateCountryBody {
   return req.body as UpdateCountryBody;
+}
+
+/**
+ * Read the validated enable body.
+ */
+function readEnableBody(req: { body: unknown }): EnableCountryBody {
+  return req.body as EnableCountryBody;
 }
 
 // ---------------------------------------------------------------------
@@ -267,7 +266,6 @@ function readUpdateBody(req: { body: unknown }): UpdateCountryBody {
  *   ?pageSize=N      items per page, clamped to [1, 100] (default 20)
  *   ?isActive=true   filter to active countries
  *   ?isActive=false  filter to inactive countries
- *                   (default: no filter -- every country)
  *
  * Returns `{ countries, total, page, pageSize }` inside the
  * standard envelope.
@@ -290,8 +288,7 @@ export const listAdminCountries: RequestHandler = asyncHandler(
         ? Math.min(Math.floor(rawPageSize), LIST_MAX_PAGE_SIZE)
         : LIST_DEFAULT_PAGE_SIZE;
 
-    // -- Parse isActive filter (tolerant -- unrecognized values
-    //    ignored, treated as "no filter") --
+    // -- Parse isActive filter (tolerant) --
     const rawIsActive = req.query.isActive;
     let isActive: boolean | undefined;
     if (rawIsActive === 'true') {
@@ -325,48 +322,35 @@ export const listAdminCountries: RequestHandler = asyncHandler(
 );
 
 // ---------------------------------------------------------------------
-// Handlers -- codes-only list (used by the admin enable-picker)
+// Handlers -- enable-picker catalog
 // ---------------------------------------------------------------------
 
 /**
- * `GET /api/v1/admin/countries/codes`
+ * `GET /api/v1/admin/countries/picker`
  *
- * Returns every country `code` currently in the collection, unsorted.
- * Used by the admin enable-picker to filter the canonical ISO list
- * down to "countries not yet enabled".
+ * Returns the enable-picker's catalog: every ISO country that is
+ * NOT currently active, each annotated with a `currencySupported`
+ * flag. Used by the `/admin/countries/new` picker screen.
  *
  * No query params, no pagination, no filters. The response is small
- * (~110 codes today, bounded by ~250 ever) and always returns the
- * full set -- the picker needs ALL of them to run its
- * filter-the-world-list operation.
+ * (~246 entries today, bounded by the ISO 3166-1 list size) and
+ * always returns the full set -- the picker needs ALL candidates
+ * to render its search-and-filter UI.
  *
- * Response shape: `{ codes: ["AE", "US", ...] }` inside the standard
- * envelope. Wrapped in an object rather than returned as a bare
- * array for two reasons:
+ * Response shape: `{ entries: [...] }` inside the standard
+ * envelope. Wrapped in an object (not a bare array) for envelope
+ * consistency with every other endpoint -- see the sibling
+ * patterns in the codebase.
  *
- *   1. Envelope consistency -- every other admin endpoint returns
- *      an object as the `data` payload. A bare array would be the
- *      one exception, and exceptions force every consumer to
- *      remember the shape is different here.
- *
- *   2. Forward compatibility -- if a future version wants to add a
- *      `total` field or a `count` field alongside the codes, the
- *      object wrapper accommodates the addition without a breaking
- *      change to the response shape.
- *
- * ROUTE ORDERING NOTE: this handler's route MUST be registered
- * BEFORE the `/:id` detail route in `admin-country.routes.ts`.
- * Express matches single-segment paths in registration order, not
- * by specificity. A request for `/codes` would otherwise be routed
- * to `getAdminCountry` with `id === 'codes'`, and the param
- * validator would reject it with a 400. See the file header
- * "ROUTE ORDERING".
+ * ROUTE ORDERING NOTE: this route MUST be registered BEFORE the
+ * `/:id` detail route in `admin-country.routes.ts`. See the file
+ * header "ROUTE ORDERING".
  */
-export const listAdminCountryCodes: RequestHandler = asyncHandler(
+export const listAdminCountryPicker: RequestHandler = asyncHandler(
   async (req, res) => {
     requireAuth(req);
-    const codes = await adminCountryService.listCountryCodes();
-    sendSuccess(res, { codes }, 'Country codes fetched');
+    const entries = await adminCountryService.listPickerCatalog();
+    sendSuccess(res, { entries }, 'Picker catalog fetched');
   },
 );
 
@@ -379,9 +363,7 @@ export const listAdminCountryCodes: RequestHandler = asyncHandler(
  *
  * Detail read for any country. The service throws
  * `AdminCountryError` with code `COUNTRY_NOT_FOUND` when no country
- * exists with the given id (including malformed ObjectId). The error
- * propagates to `errorHandler`, which inspects `.code` to select the
- * HTTP status.
+ * exists with the given id (including malformed ObjectId).
  */
 export const getAdminCountry: RequestHandler = asyncHandler(
   async (req, res) => {
@@ -399,13 +381,13 @@ export const getAdminCountry: RequestHandler = asyncHandler(
 /**
  * `POST /api/v1/admin/countries`
  *
- * Create a new country. Body validated by
- * `createCountryBodySchema` at the routes layer. The service
- * enforces the two uniqueness guards.
+ * Create a new country. Body validated by `createCountryBodySchema`
+ * at the routes layer. The service enforces the two uniqueness
+ * guards.
  *
- * Errors thrown by the service (shaped by `errorHandler`):
- *   - 409 `COUNTRY_CODE_CONFLICT` -- the code is already owned
- *   - 409 `COUNTRY_SLUG_CONFLICT` -- the slug is already owned
+ * Errors thrown by the service:
+ *   - 409 `COUNTRY_CODE_CONFLICT`
+ *   - 409 `COUNTRY_SLUG_CONFLICT`
  */
 export const createAdminCountry: RequestHandler = asyncHandler(
   async (req, res) => {
@@ -424,14 +406,12 @@ export const createAdminCountry: RequestHandler = asyncHandler(
  * `PATCH /api/v1/admin/countries/:id`
  *
  * Update an existing country. Body validated by
- * `updateCountryBodySchema` at the routes layer. The service
- * enforces the code-immutability guard and the slug-uniqueness
- * probe.
+ * `updateCountryBodySchema`.
  *
  * Errors thrown by the service:
- *   - 404 `COUNTRY_NOT_FOUND`      -- no country with that id
- *   - 400 `COUNTRY_CODE_IMMUTABLE` -- body carries a differing code
- *   - 409 `COUNTRY_SLUG_CONFLICT`  -- new slug owned by another row
+ *   - 404 `COUNTRY_NOT_FOUND`
+ *   - 400 `COUNTRY_CODE_IMMUTABLE`
+ *   - 409 `COUNTRY_SLUG_CONFLICT`
  */
 export const updateAdminCountry: RequestHandler = asyncHandler(
   async (req, res) => {
@@ -440,5 +420,44 @@ export const updateAdminCountry: RequestHandler = asyncHandler(
     const body = readUpdateBody(req);
     const country = await adminCountryService.updateCountry(id, body);
     sendSuccess(res, country, 'Country updated');
+  },
+);
+
+// ---------------------------------------------------------------------
+// Handlers -- enable (the picker's action)
+// ---------------------------------------------------------------------
+
+/**
+ * `POST /api/v1/admin/countries/enable`
+ *
+ * The unified "turn this country on" action. Handles both cases:
+ *   - The country is not in the DB -> created from ISO reference
+ *     data with `isActive: true`.
+ *   - The country is in the DB as inactive -> activated.
+ *
+ * The operator never chooses; the server branches transparently.
+ * See `admin-country.service.ts` "THE ENABLE ACTION" for the full
+ * reasoning.
+ *
+ * Body validated by `enableCountryBodySchema` at the routes layer.
+ *
+ * Errors thrown by the service:
+ *   - 400 `COUNTRY_NOT_IN_ISO_LIST`
+ *   - 400 `COUNTRY_CURRENCY_UNSUPPORTED`
+ *   - 400 `COUNTRY_ALREADY_ACTIVE`
+ *
+ * On success, returns the enabled `AdminCountryView` -- a client
+ * can navigate directly to the country's edit page from the
+ * response body (which is what the picker's success flow does).
+ *
+ * ROUTE ORDERING NOTE: this route MUST be registered BEFORE the
+ * `/:id` routes. See the file header "ROUTE ORDERING".
+ */
+export const enableAdminCountry: RequestHandler = asyncHandler(
+  async (req, res) => {
+    requireAuth(req);
+    const body = readEnableBody(req);
+    const country = await adminCountryService.enableCountry(body.code);
+    sendSuccess(res, country, 'Country enabled');
   },
 );
