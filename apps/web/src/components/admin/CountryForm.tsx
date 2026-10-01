@@ -4,75 +4,88 @@
  * @businessplus/web -- CountryForm
  *
  * The Client Component behind the country edit page
- * (`/admin/countries/[id]`). Owns every editable field, its pending
- * state, its validation, and its error banner.
+ * (`/admin/countries/[id]`). Owns the editable fields, their pending
+ * state, their validation, and the error banner.
  *
  * ---------------------------------------------------------------------
  * EDIT-ONLY -- CREATE MODE WAS REMOVED
  * ---------------------------------------------------------------------
  *
  *   An earlier version of this component supported two modes:
- *   `'create'` (manual entry -- the operator typed a country's name,
- *   code, currency, and slug from memory) and `'edit'` (modify an
- *   existing country).
- *
- *   Create mode was removed when the enable-picker shipped at
- *   `/admin/countries/new`. That page is the correct surface for
- *   turning a country on -- it uses the canonical ISO reference
- *   list and an `enableCountry` Server Action that handles both
- *   "not yet in DB" and "in DB inactive" cases transparently. Manual
- *   country entry is no longer a valid operation.
+ *   `'create'` (manual entry) and `'edit'` (modify an existing
+ *   country). Create mode was removed when the enable-picker shipped
+ *   at `/admin/countries/new` -- turning a country on uses the
+ *   canonical ISO reference list, not manual typing.
  *
  *   What changed:
  *
  *     - Props: `{ mode: 'create' } | { mode: 'edit'; country }`
- *       collapsed to `{ country: AdminCountryView }`. The
- *       discriminated union was the right shape when two modes
- *       existed; with one mode, the union was dead weight.
+ *       collapsed to `{ country: AdminCountryView }`.
  *
- *     - The `handleSubmit` branch on `props.mode` is gone. There is
- *       one path: call `updateCountry(id, input)` and refresh.
+ *     - `handleSubmit` has one path: call `updateCountry(id, input)`
+ *       and refresh.
  *
- *     - The submit-button label is unconditionally "Save changes"
- *       (or "Saving..." while pending). The ternary that produced
- *       "Create country" / "Creating..." for the other mode is gone.
- *
- *     - The "Code cannot be changed after creation" hint on the code
- *       field is now always shown (it was previously gated on edit
- *       mode). Because the only mode is edit, the field is
- *       unconditionally disabled and the hint is unconditional.
- *
- *   The `AdminCountryView` type still carries `id`, so navigation
- *   after save (`router.refresh()`) needs nothing from the create
- *   path.
+ *     - The submit-button label is unconditionally "Save changes".
  *
  * ---------------------------------------------------------------------
- * WHY `code` IS READ-ONLY
+ * WHY `code` AND `currency` ARE BOTH READ-ONLY
  * ---------------------------------------------------------------------
  *
- *   The service accepts a `code` on update ONLY when it equals the
- *   current value (a no-op rename-to-self); a DIFFERING code
- *   produces `COUNTRY_CODE_IMMUTABLE` with a 400. The reason: the
- *   code is the lookup key for `?countryCode=AE` and every cached or
- *   bookmarked reference to this country.
+ *   Two fields on this form are immutable because they are DEFINED by
+ *   the ISO reference data, not chosen by an operator.
  *
- *   The form renders `code` as a disabled `<input>`. The value is
- *   still submitted (matching the current value is a legal no-op
- *   that skips the service's immutability check), so the wire body
- *   always carries a full field set.
+ *   -- CODE (ISO 3166-1 alpha-2) --
  *
- *   A helper line under the field explains why it cannot be changed:
- *   "Code cannot be changed after creation."
+ *   The code is the lookup key for `?countryCode=AE` and every
+ *   cached or bookmarked reference to this country. The service
+ *   accepts a `code` on update only when it equals the current
+ *   value; a DIFFERING code produces `COUNTRY_CODE_IMMUTABLE`.
+ *
+ *   -- CURRENCY (ISO 4217) --
+ *
+ *   A country's currency is a FACT, not a policy decision. Aland
+ *   Islands uses EUR. Japan uses JPY. Nepal uses NPR. There is no
+ *   business scenario in which an operator should override that.
+ *
+ *   Every mature platform treats currency as immutable per country:
+ *
+ *     - Stripe: fixed per country, not editable in the dashboard
+ *     - Shopify Markets: selected from a fixed list per country
+ *     - Amazon: currency is determined by the regional site domain
+ *     - PayPal: country determines currency at account creation
+ *
+ *   The reason is not aesthetic. Changing a country's currency
+ *   retroactively would break:
+ *
+ *     - Every existing order, which carries its own currency
+ *       snapshot for pricing integrity
+ *     - Every quotation, subscription, and credit ledger entry
+ *       stamped with the old code
+ *     - Every tax report tied to a currency-specific jurisdiction
+ *
+ *   A currency change is not a form edit. It is a migration -- and
+ *   it would require its own feature (audit trail, order re-pricing
+ *   strategy, processor-side coordination, tax re-filing). Not a
+ *   PATCH from an admin console.
+ *
+ *   The form renders `currency` as a disabled `<input>`. The value
+ *   is displayed but NEVER submitted. The `updateCountry` payload
+ *   below omits `currency` entirely -- the API treats it as
+ *   "no change attempted", which is the correct semantic.
+ *
+ *   Why disabled input and not plain text: consistency with the
+ *   code field, which uses the same treatment. A disabled input
+ *   reads as "this is a field you cannot edit" rather than "this is
+ *   a piece of read-only metadata". Both are correct; the former
+ *   matches the rest of the admin console's vocabulary.
  *
  * ---------------------------------------------------------------------
  * WHY NO `useTransition`
  * ---------------------------------------------------------------------
  *
  *   Codebase rule: `useState<boolean>` for pending flags, not
- *   `useTransition`. Same pattern as `UserActionsPanel`,
- *   `ProviderActionsPanel`, and `PageForm`. The submit button
- *   disables while a request is in flight; the label swaps to
- *   "Saving...".
+ *   `useTransition`. The submit button disables while a request is
+ *   in flight; the label swaps to "Saving...".
  *
  * ---------------------------------------------------------------------
  * CLIENT-SIDE VALIDATION IS A UX GUARD, NOT A SECURITY BOUNDARY
@@ -82,14 +95,10 @@
  *
  *     - name: 1-120 chars after trim
  *     - slug: 2-80 chars, matches /^[a-z0-9]+(?:-[a-z0-9]+)*$/
- *     - currency: one of AED / USD / NPR
- *     - code: matches /^[A-Z]{2}$/ (always true -- the field is
- *       disabled and seeded from the current country)
  *
  *   These MIRROR the API's Zod schemas but do NOT replace them. The
  *   server is the authoritative gate; a caller that bypasses this
- *   form still gets a 422 on a malformed body. The client check is
- *   a courtesy that spares the round-trip.
+ *   form still gets a 422 on a malformed body.
  *
  * ---------------------------------------------------------------------
  * NO DELETE, NO CASCADE
@@ -97,9 +106,7 @@
  *
  *   There is no delete button. The `isActive` toggle is the terminal
  *   operation (deactivating hides the country and its cities from
- *   public surfaces without touching a City document). See the
- *   shared-types file header `admin-country.ts` "NO DELETE ENDPOINT"
- *   and "COUNTRY vs CITY -- SOFT CASCADE ON isActive".
+ *   public surfaces without touching a City document).
  *
  * ---------------------------------------------------------------------
  * ERROR HANDLING -- ONE BANNER, NO DIALOG
@@ -107,38 +114,22 @@
  *
  *   Every action failure surfaces in a single inline error banner
  *   above the fields. The banner is cleared at the start of every
- *   submit attempt. All error codes render verbatim:
- *
- *     COUNTRY_CODE_CONFLICT     -- pick a different slug
- *     COUNTRY_SLUG_CONFLICT     -- pick a different slug
- *     COUNTRY_CODE_IMMUTABLE    -- defensive; cannot happen in the UI
- *     COUNTRY_NOT_FOUND         -- the target row was deleted mid-edit
- *     VALIDATION_ERROR          -- a field failed a server-side check
- *
- *   Branching on any of them for a different UI treatment would be
- *   over-engineering. The messages are already specific.
+ *   submit attempt.
  *
  * ---------------------------------------------------------------------
  * WHAT THIS FILE DOES NOT DO
  * ---------------------------------------------------------------------
  *
- *   - No optimistic update. Success calls `router.refresh()` and lets
- *     the parent Server Component re-read the truth.
- *
+ *   - No optimistic update. Success calls `router.refresh()`.
  *   - No cache invalidation. That lives in the Server Action
- *     (`admin-countries.action.ts` already calls
- *     `revalidateTag('geo', 'default')` on every success).
- *
+ *     (`admin-countries.action.ts` calls `revalidateTag('geo')`).
  *   - No metadata. That lives on the page.
  */
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
-import type {
-  AdminCountryView,
-  CurrencyCode,
-} from '@businessplus/shared-types';
+import type { AdminCountryView } from '@businessplus/shared-types';
 
 import { updateCountry } from '../../lib/actions/admin-countries.action';
 
@@ -154,8 +145,8 @@ interface CountryFormProps {
   /**
    * The country being edited. Comes from the parent Server Component
    * (which fetched it via `fetchAdminCountryById`); re-supplied on
-   * every re-render, including the one triggered by `router.refresh()`
-   * after a successful save.
+   * every re-render, including the one triggered by
+   * `router.refresh()` after a successful save.
    */
   readonly country: AdminCountryView;
 }
@@ -165,20 +156,9 @@ interface CountryFormProps {
 // -----------------------------------------------------------------------------
 
 /**
- * Canonical currency values, mirroring the wire union. Same
- * `satisfies` guard the controller uses.
- */
-const CURRENCY_OPTIONS = [
-  'AED',
-  'USD',
-  'NPR',
-] as const satisfies readonly CurrencyCode[];
-
-/**
  * Regex mirrors -- MUST stay in sync with the controller's Zod
  * schemas (`admin-country.controller.ts`) and the model's field
- * validators (`Country.model.ts`). These are the client-side mirrors
- * of the server's authoritative checks.
+ * validators (`Country.model.ts`).
  */
 const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -196,13 +176,12 @@ export function CountryForm({ country }: CountryFormProps) {
 
   // -- Field state. Seeded from the country prop. The parent page
   //    keys this component on `${id}:${updatedAt}`, so a server-side
-  //    change to the country forces a remount with fresh seeds --
-  //    see `admin/countries/[id]/page.tsx` "WHY <CountryForm> IS
-  //    KEYED". --
+  //    change to the country forces a remount with fresh seeds. --
+  //
+  //    NOTE: no `currency` state. The currency is display-only and
+  //    never written; keeping it out of the form state is the
+  //    cleanest way to guarantee it never reaches the payload.
   const [name, setName] = useState<string>(country.name);
-  const [currency, setCurrency] = useState<CurrencyCode>(
-    country.currency,
-  );
   const [slug, setSlug] = useState<string>(country.slug);
   const [isActive, setIsActive] = useState<boolean>(country.isActive);
 
@@ -217,14 +196,16 @@ export function CountryForm({ country }: CountryFormProps) {
   /**
    * Submit the update.
    *
-   * The `code` field is always included in the body with its current
-   * value. The service treats that as a no-op rename-to-self and
-   * skips the immutability check. Omitting it would also work
-   * (the service treats `undefined` code as "no change attempted"),
-   * but including it keeps the wire body a complete field set --
-   * which makes the network tab easier to read during debugging
-   * and matches the shape `CountryForm` sent in edit mode before
-   * the union collapse.
+   * `code` is included in the body with its current value. The
+   * service treats that as a no-op rename-to-self and skips the
+   * immutability check. Omitting it would also work (the service
+   * treats `undefined` code as "no change attempted"), but including
+   * it keeps the wire body a complete field set for debugging.
+   *
+   * `currency` is DELIBERATELY OMITTED. The service's
+   * `updateCountry` treats `undefined` as "no change attempted" and
+   * leaves the stored value untouched. See "WHY `code` AND `currency`
+   * ARE BOTH READ-ONLY" in the file header.
    */
   async function handleSubmit(
     e: FormEvent<HTMLFormElement>,
@@ -240,9 +221,9 @@ export function CountryForm({ country }: CountryFormProps) {
     const result = await updateCountry(country.id, {
       code: country.code,
       name: name.trim(),
-      currency,
       slug: slug.trim().toLowerCase(),
       isActive,
+      // currency intentionally omitted -- read-only
     });
 
     setIsSubmitting(false);
@@ -326,28 +307,26 @@ export function CountryForm({ country }: CountryFormProps) {
         />
       </div>
 
-      {/* -- Currency -- */}
+      {/* -- Currency (read-only) -- */}
       <div className={styles.fieldGroup}>
-        <label htmlFor="country-currency" className={styles.fieldLabel}>
+        <label
+          htmlFor="country-currency"
+          className={styles.fieldLabel}
+        >
           Default currency
         </label>
-        <select
+        <input
           id="country-currency"
-          value={currency}
-          onChange={(e) =>
-            setCurrency(e.target.value as CurrencyCode)
-          }
-          className={styles.select}
-          disabled={isSubmitting}
-        >
-          {CURRENCY_OPTIONS.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
-        <p className={styles.fieldHint}>
-          Applies to every city in this country.
+          type="text"
+          value={country.currency}
+          className={`${styles.input} ${styles.inputMono}`}
+          disabled
+          autoComplete="off"
+          aria-describedby="country-currency-hint"
+        />
+        <p id="country-currency-hint" className={styles.fieldHint}>
+          Set by the ISO reference for this country and cannot be
+          changed. Applies to every city in this country.
         </p>
       </div>
 
@@ -376,7 +355,10 @@ export function CountryForm({ country }: CountryFormProps) {
 
       {/* -- isActive toggle -- */}
       <div className={styles.fieldGroup}>
-        <label className={styles.checkboxLabel} htmlFor="country-active">
+        <label
+          className={styles.checkboxLabel}
+          htmlFor="country-active"
+        >
           <input
             id="country-active"
             type="checkbox"
