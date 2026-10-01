@@ -1,9 +1,80 @@
 /**
- * @businessplus/web — SiteFooter
+ * @businessplus/web -- SiteFooter
  *
- * The multi-column footer at the bottom of every marketing page. Four
- * link columns, a bottom bar with brand + copyright + social icons.
- * Server Component — pure markup, no state.
+ * The multi-column footer at the bottom of every marketing page.
+ * Four link columns, a bottom bar with brand + copyright + social
+ * icons. Server Component -- pure markup, no state.
+ *
+ * ---------------------------------------------------------------------
+ * THIS REVISION FIXES FOUR PRE-EXISTING HREF MISMATCHES
+ * ---------------------------------------------------------------------
+ *
+ *   Four footer links pointed at slugs the `seed-pages.ts` script
+ *   does NOT create. The seed header claims to seed "the ten launch
+ *   pages the site footer already links to", so the seed was written
+ *   with the canonical slugs and the FOOTER drifted at some point.
+ *   Fixed here:
+ *
+ *     Footer said      ->  Seed creates
+ *     /careers             /join-us
+ *     /benefits            /member-benefits
+ *     /legal/posting       /legal/posting-policy
+ *     /support             /help
+ *
+ *   The fix brings every link in this file into agreement with the
+ *   seed script's canonical slugs. Two entries (`/advertise`,
+ *   `/about`) were already correct and are unchanged.
+ *
+ * ---------------------------------------------------------------------
+ * TRACKED DEBT DISCOVERED WHILE FIXING THE ABOVE
+ * ---------------------------------------------------------------------
+ *
+ *   (1) THE FOOTER USES `<a>` FOR INTERNAL NAVIGATION.
+ *
+ *       Codebase rule (handoff Section 6.8): "Internal navigation
+ *       uses `<Link>`, not `<a href>`. `<a>` is reserved for
+ *       external, `target="_blank"`, `download`, `mailto:`, and
+ *       `tel:`."
+ *
+ *       This file uses `<a>` for internal routes. It works -- a
+ *       full page reload, not a client-side navigation. It costs
+ *       the RSC payload and disables Next.js prefetching.
+ *
+ *       NOT FIXED IN THIS REVISION. Converting twelve internal
+ *       links to `<Link>` is not a syntax swap: `<Link>` prefetches
+ *       routes on hover / viewport-enter by default. In a footer
+ *       rendered on EVERY marketing page, that is eleven additional
+ *       prefetches per page load, with real network cost. The
+ *       correct conversion uses `prefetch={false}` on each footer
+ *       link -- a deliberate pattern that deserves its own slice,
+ *       not a bundled drive-by change.
+ *
+ *       Tracked as a follow-up. Do not "fix" this file's `<a>` tags
+ *       to `<Link>` without addressing the prefetch behavior.
+ *
+ *   (2) THE CONTACT BLOCK STILL CARRIES PLACEHOLDER DATA.
+ *
+ *       The current values are:
+ *         Phone:   +1 (800) 97 97 69
+ *         Address: 502 New Design Str, Saskatchewan, Canada
+ *         Email:   contact@businessplus.ca
+ *
+ *       These are template values. The platform's actual operating
+ *       address is Dubai, UAE; the actual email domain is
+ *       `businessplus.com` (see `/contact`), not `.ca`. Replacing
+ *       these requires business decisions (real phone number, real
+ *       address line) that this slice does not own.
+ *
+ *       Tracked as a follow-up. The stale values are visually
+ *       harmless but factually wrong -- every page shows them.
+ *
+ * ---------------------------------------------------------------------
+ * WHY THE FOOTER IS A SERVER COMPONENT
+ * ---------------------------------------------------------------------
+ *
+ *   No state, no interactivity, no `usePathname`. It renders the
+ *   same markup on every page. A Client Component would ship a
+ *   bundle for nothing.
  */
 
 import { Logo } from '../brand/Logo';
@@ -12,6 +83,11 @@ import styles from './SiteFooter.module.css';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Link groups
+//
+// Every href here MUST match a slug seeded by
+// `apps/api/src/scripts/seed-pages.ts`. If the footer and the seed
+// disagree, the footer link 404s. The four fixes noted in the file
+// header are exactly this class of bug.
 // ─────────────────────────────────────────────────────────────────────────────
 
 interface FooterLink {
@@ -30,8 +106,8 @@ const COLUMNS: readonly FooterColumn[] = [
     links: [
       { label: 'Advertise on BusinessPlus', href: '/advertise' },
       { label: 'About', href: '/about' },
-      { label: 'Join Us', href: '/careers' },
-      { label: 'Member Benefits', href: '/benefits' },
+      { label: 'Join Us', href: '/join-us' },
+      { label: 'Member Benefits', href: '/member-benefits' },
     ],
   },
   {
@@ -39,13 +115,14 @@ const COLUMNS: readonly FooterColumn[] = [
     links: [
       { label: 'Terms of Use', href: '/legal/terms' },
       { label: 'Privacy Policy', href: '/legal/privacy' },
-      { label: 'Posting Policy', href: '/legal/posting' },
+      { label: 'Posting Policy', href: '/legal/posting-policy' },
+      { label: 'Attribution', href: '/legal/attribution' },
     ],
   },
   {
     title: 'Support',
     links: [
-      { label: 'Help Desk', href: '/support' },
+      { label: 'Help Desk', href: '/help' },
       { label: 'Contact', href: '/contact' },
       { label: 'FAQ', href: '/faq' },
     ],
@@ -53,9 +130,14 @@ const COLUMNS: readonly FooterColumn[] = [
 ] as const;
 
 /**
- * Contact block — the fourth column. Rendered separately from the
+ * Contact block -- the fourth column. Rendered separately from the
  * link columns because it carries structured text (phone / address
  * / email), not just links.
+ *
+ * STALE PLACEHOLDER DATA -- see the file header "(2) THE CONTACT
+ * BLOCK STILL CARRIES PLACEHOLDER DATA" for the reasoning. Do not
+ * change these without confirming the correct values with the
+ * business.
  */
 const CONTACT = {
   title: 'Contact',

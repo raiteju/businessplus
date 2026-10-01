@@ -1,24 +1,25 @@
 /**
  * @businessplus/api -- Content CMS page seed
  *
- * Seeds the `pages` collection with the ten launch pages the site
- * footer already links to. Run ONCE at launch, then never again --
- * from that point forward the admin console is the only writer.
+ * Seeds the `pages` collection with the eleven launch pages the site
+ * footer links to. Run ONCE at launch, then never again -- from that
+ * point forward the admin console is the only writer.
  *
- * The ten pages (matching the ten currently-dead footer links):
+ * The eleven pages:
  *
  *   /about                    /legal/terms
  *   /legal/privacy            /legal/posting-policy
  *   /faq                      /help
  *   /contact                  /advertise
  *   /join-us                  /member-benefits
+ *   /legal/attribution
  *
  * ---------------------------------------------------------------------
  * WHY A SEED (NOT A MIGRATION, NOT STATIC REACT FILES)
  * ---------------------------------------------------------------------
  *
  *   Same reasoning the pricing seed documents. Content is DATA, the
- *   same way prices are data (Lesson 364). Ten static .tsx files
+ *   same way prices are data (Lesson 364). Eleven static .tsx files
  *   under app/legal/, app/about/, etc. would require a developer for
  *   every legal revision. A `pages` collection lets the admin
  *   console ship these pages as seeded content, then puts every
@@ -36,18 +37,17 @@
  *   publish step is a conscious editorial decision that the
  *   operator makes from the admin console.
  *
- *   For legal pages (Terms, Privacy, Posting Policy) this is not
- *   optional: shipping placeholder legal text as live content
- *   without human review is a liability. The draft state forces the
- *   operator to open each page, review the content, edit as needed,
- *   and click "Publish" -- at which point the footer link stops
- *   being a 404.
+ *   For legal pages (Terms, Privacy, Posting Policy, Attribution)
+ *   this is not optional: shipping placeholder legal text as live
+ *   content without human review is a liability. The draft state
+ *   forces the operator to open each page, review the content, edit
+ *   as needed, and click "Publish" -- at which point the footer link
+ *   stops being a 404.
  *
  *   For marketing pages (About, FAQ, etc.) the discipline is the
- *   same even though the content is lower-stakes: it is still better
- *   to review before publishing than to ship unreviewed copy.
+ *   same even though the content is lower-stakes.
  *
- *   CONSEQUENCE: after this seed runs, the ten footer links are
+ *   CONSEQUENCE: after this seed runs, the eleven footer links are
  *   STILL 404s. They go live when the operator publishes each page
  *   from the admin console. A technical operator can publish via
  *   the admin API in the interim:
@@ -64,10 +64,11 @@
  *   followed by a reasonable structural outline the reviewer can
  *   fill in.
  *
- *   The alternative (Lorem Ipsum, "TODO: write this page") would
- *   make the operator's first action "write the entire page from
- *   scratch" -- defeating the point of seeding. Substantive starting
- *   content means the operator's action is "review, tweak, publish."
+ *   The attribution page is the exception: it is NOT a template.
+ *   CC-BY 4.0 requires a specific, accurate, factual credit for the
+ *   GeoNames data we use. Placeholder text there would be a license
+ *   violation, not just a bad UX. The content is written to be
+ *   publishable as-is.
  *
  * ---------------------------------------------------------------------
  * IDEMPOTENCY -- SKIP BY DEFAULT, --force TO OVERWRITE
@@ -75,8 +76,8 @@
  *
  *   Running this script with no arguments will:
  *
- *     - For each of the ten slugs: IF a page already exists at that
- *       slug, log a skip message and touch nothing.
+ *     - For each slug: IF a page already exists at that slug, log a
+ *       skip message and touch nothing.
  *     - IF no page exists at that slug, create it as a draft.
  *
  *   This makes re-running the seed safe: it can be added to a
@@ -154,15 +155,6 @@ const FORCE = process.argv.slice(2).includes('--force');
 // Each definition is the exact `InsertPageInput` shape the repository
 // accepts (minus `updatedBy`, which is always null for seed writes --
 // no admin User is the author of seed content).
-//
-// `seo.title` is set to `"<H1> | BusinessPlus"` for every page except
-// where a shorter, keyword-focused title is preferable. The pattern is
-// the one the marketing team uses on the existing static pages; the
-// operator can edit any of them via the admin console.
-//
-// `seo.ogImageUrl` is null across the board -- the frontend falls back
-// to a site-wide default OG image. Uploading custom share cards is a
-// post-launch task, not a launch blocker.
 // ---------------------------------------------------------------------
 
 interface PageDefinition {
@@ -400,6 +392,45 @@ If your content was removed and you believe it should not have been, you may app
       title: 'Posting Policy | BusinessPlus',
       description:
         'What content is and is not allowed on the BusinessPlus platform, including prohibited content and how to report it.',
+      ogImageUrl: null,
+    },
+  },
+
+  // -----------------------------------------------------------------
+  // /legal/attribution
+  //
+  // This is NOT a template. CC-BY 4.0 requires an accurate, factual
+  // credit for the GeoNames data we use -- placeholder text here
+  // would be a license violation, not just a bad UX. The content
+  // below is written to be publishable as-is; the operator's review
+  // is confirming accuracy, not writing the page.
+  // -----------------------------------------------------------------
+  {
+    slug: 'legal/attribution',
+    title: 'Attribution',
+    subtitle:
+      'Third-party data, software, and services used by BusinessPlus.',
+    bodyMarkdown: `BusinessPlus builds on open data, open-source software, and infrastructure from many third parties. This page lists those sources and the licenses under which we use them. We are grateful to the maintainers of every project below.
+
+## City reference data -- GeoNames
+
+Our city reference catalog is seeded from the [GeoNames](https://www.geonames.org/) \`cities15000\` dataset. GeoNames publishes open geographic data under the [Creative Commons Attribution 4.0 International License (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/).
+
+The dataset provides place names, coordinates, country assignments, administrative region codes, population figures, and IANA timezones for towns and cities worldwide with a population of at least 15,000.
+
+**Modifications.** We normalize coordinates to GeoJSON ordering, denormalize human-readable region names for a subset of countries, and store the data in a schema optimized for our admin picker. The underlying geographic values are unmodified.
+
+## Icons
+
+Interface icons in some parts of the platform are drawn from [Lucide](https://lucide.dev/), an open-source icon library released under the [ISC License](https://github.com/lucide-icons/lucide/blob/main/LICENSE).
+
+## Contact
+
+For questions about our use of third-party data or software, email legal@businessplus.com.`,
+    seo: {
+      title: 'Attribution | BusinessPlus',
+      description:
+        'Third-party data, software, and services used by BusinessPlus, including GeoNames city reference data (CC BY 4.0).',
       ogImageUrl: null,
     },
   },
@@ -740,9 +771,9 @@ async function seedOne(def: PageDefinition): Promise<SeedOutcome> {
   // `upsertBySlug` preserves `status` and `publishedAt` on update
   // (they are in `$setOnInsert`, not `$set`). On insert, the repo
   // hardcodes `status: 'draft'` and `publishedAt: null`. So a fresh
-  // seed produces 10 drafts; a --force re-run on a page an operator
-  // has already published leaves that page published with new
-  // content.
+  // seed produces eleven drafts; a --force re-run on a page an
+  // operator has already published leaves that page published with
+  // new content.
   return {
     slug: def.slug,
     status: existing !== null ? 'overwritten' : 'created',
@@ -789,10 +820,6 @@ async function main(): Promise<void> {
     console.log('');
 
     // ── Post-run instructions ──
-    //
-    // The seed does NOT publish. Every page is created as a draft;
-    // publishing is an operator decision. Surface that clearly so
-    // the operator does not wonder why the footer links still 404.
     const createdCount = outcomes.filter(
       (o) => o.status === 'created',
     ).length;
