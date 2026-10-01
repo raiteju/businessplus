@@ -69,6 +69,7 @@
  *   /api/v1/cart/*          -> cartRouter              (Phase 5)
  *   /api/v1/quote-requests/* -> quoteRequestRouter     (Phase 5-6)
  *   /api/v1/provider/*      -> providerRouter          (Phase 8.1 profile; 8.2 leads; 9 quotations)
+ *   /api/v1/admin/countries/* -> adminCountryRouter    (Phase 13 admin country management)
  *   /api/v1/admin/matching/* -> matchingAdminRouter    (Phase 8.3 rerun)
  *   /api/v1/admin/pages/*   -> adminPageRouter         (Content CMS admin CRUD)
  *   /api/v1/admin/providers/* -> adminProviderRouter   (Phase 13 admin provider verification)
@@ -90,8 +91,10 @@
  *   Phase 8.3 introduced the first admin-namespaced mount:
  *   `/admin/matching`. The Content CMS admin CRUD (`/admin/pages`)
  *   followed in v27. Admin user management (`/admin/users`) is the
- *   third mount under `/admin`, shipped in v28. Admin provider
+ *   third mount under `/admin`, shipped in v29. Admin provider
  *   verification (`/admin/providers`) is the fourth, shipped in v30.
+ *   Admin country management (`/admin/countries`) is the fifth,
+ *   shipped in the current session.
  *
  *   Phase 13 will continue to grow the admin surface substantially
  *   (catalog, moderation queue, platform-config). Each will be its
@@ -184,6 +187,41 @@
  *   leads") is deliberately NOT coupled to this slice. Adding it is
  *   a one-line change to the matching repository and ships
  *   independently.
+ *
+ * ADMIN COUNTRY MANAGEMENT
+ *
+ *   `adminCountryRouter` at `/admin/countries` -- ADMIN country
+ *   management surface. Four endpoints (list, detail, create,
+ *   update). Every route is behind
+ *   `authenticate + authorize('admin')`.
+ *
+ *   NO DELETE ENDPOINT. Deactivating a country
+ *   (`PATCH { isActive: false }`) is the terminal operation --
+ *   a hard delete would orphan the country's cities, and the
+ *   `isActive` flag already serves the market-retirement use case
+ *   without destroying history. See the shared-types file
+ *   `admin-country.ts` "NO DELETE ENDPOINT" for the full argument.
+ *
+ *   The service layer enforces an ordered guard set beyond the
+ *   route gate:
+ *
+ *     - cannot act on a missing country (`COUNTRY_NOT_FOUND`)
+ *     - cannot change a country's ISO code after creation
+ *       (`COUNTRY_CODE_IMMUTABLE`)
+ *     - cannot use a code another country already owns
+ *       (`COUNTRY_CODE_CONFLICT`, create-only)
+ *     - cannot use a slug another country already owns
+ *       (`COUNTRY_SLUG_CONFLICT`)
+ *
+ *   `Country.isActive` and `City.isActive` are independent. The
+ *   cascade -- deactivating a country hides its cities from public
+ *   surfaces -- is enforced at the READ layer (the Web app's
+ *   `fetchAllCitiesGrouped` fans out per active country), not by
+ *   writing to City documents. See `admin-country.ts` "COUNTRY vs
+ *   CITY -- SOFT CASCADE ON isActive" for why.
+ *
+ *   The sibling City CRUD slice ships separately (it depends on
+ *   this one for the parent picker).
  *
  * PROVIDER ROUTER SCOPE
  *
@@ -302,6 +340,7 @@ import { optionalAuthenticate } from '../shared/middleware/authenticate';
 import { createGeoContextMiddleware } from '../shared/middleware/geoContext';
 
 import { addressRouter } from '../modules/address/address.routes';
+import { adminCountryRouter } from '../modules/admin/admin-country.routes';
 import { adminPageRouter } from '../modules/admin/admin-page.routes';
 import { adminProviderRouter } from '../modules/admin/admin-provider.routes';
 import { adminUserRouter } from '../modules/admin/admin-user.routes';
@@ -379,11 +418,14 @@ routes.use('/provider', providerRouter);
 // publish, unpublish, rename, delete).
 // Admin provider verification surface (list, detail, verify, reject).
 // Admin user management surface (list, detail, suspend, reinstate,
-// change role) -- the third admin-namespaced mount.
+// change role).
+// Admin country management surface (list, detail, create, update).
+//   -- no delete; deactivation is the terminal operation.
 // Phase 13 will add /admin/catalog, /admin/moderation,
 // /admin/platform-config, etc. as sibling mounts under `/admin`.
 // Each admin concern mounts at its own sub-prefix -- additions are
 // strictly additive, no relocation of existing routers.
+routes.use('/admin/countries', adminCountryRouter);
 routes.use('/admin/matching', matchingAdminRouter);
 routes.use('/admin/pages', adminPageRouter);
 routes.use('/admin/providers', adminProviderRouter);

@@ -44,8 +44,8 @@
  *
  *   Rationale for shadowing the newer name rather than the older one:
  *   `./provider` is shipped and has external consumers; `./admin-
- *   provider` shipped this slice and has none yet. Breaking the
- *   non-consumer is free; breaking the consumer is not.
+ *   provider` shipped later and has none yet. Breaking the non-
+ *   consumer is free; breaking the consumer is not.
  *
  *   TRACKED DEBT: the two `ProviderStatus` unions in this package
  *   are not structurally compared at compile time. If they ever
@@ -56,14 +56,38 @@
  *   its own -- requires confirming the existing union shape in
  *   `provider.ts` and is owed as a follow-up. It is NOT done here.
  *
+ * NO COLLISION FOR `./admin-country`
+ *
+ *   `./admin-country` exports exactly four names -- `AdminCountryView`,
+ *   `CreateCountryInput`, `UpdateCountryInput`, and (transitively,
+ *   via `export type` on the `import` in the source file, none).
+ *   None of them collide with any other module in this barrel.
+ *
+ *   Therefore `./admin-country` ships as a plain `export *`,
+ *   matching the discipline of every module that has no collision.
+ *   If a future module introduces a name that collides -- say a
+ *   hypothetical `CountryView` in `./geo` -- this line gets the
+ *   same selective-export treatment as `./admin-provider`, and the
+ *   collision resolution goes in a new header note here.
+ *
+ * ALPHABETICAL NOTE FOR `./admin-country`
+ *
+ *   `./admin-country` sorts BEFORE `./admin-provider` ("admin-country"
+ *   < "admin-provider" -- compare character by character after the
+ *   shared "admin-" prefix: 'c' (99) < 'p' (112)). It also sorts
+ *   before `./api` for the same reason both `./admin-*` entries do
+ *   ('d' (100) < 'p' (112) after the shared leading 'a'). The line
+ *   is placed first to keep the alphabetical discipline this header
+ *   promises.
+ *
  * ALPHABETICAL NOTE FOR `./admin-provider`
  *
  *   `./admin-provider` sorts BEFORE `./admin-user` ("admin-provider"
  *   < "admin-user" -- compare character by character after the shared
  *   "admin-" prefix: 'p' (112) < 'u' (117)). It also sorts before
- *   `./api` for the same reason `./admin-user` does ('d' (100) < 'p'
- *   (112) after the shared leading 'a'). The line is placed first to
- *   keep the alphabetical discipline this header promises.
+ *   `./api` for the same reason `./admin-user` does. The line is
+ *   placed after `./admin-country` and before `./admin-user` to keep
+ *   the alphabetical discipline this header promises.
  *
  * ALPHABETICAL NOTE FOR `./admin-user`
  *
@@ -87,6 +111,8 @@
  *   because 'g' (103) < 'y' (121)). The line is placed there to
  *   keep the alphabetical discipline the file header promises.
  */
+
+export * from './admin-country';
 
 // Selective re-export -- see "COLLISION RESOLUTION FOR
 // ./admin-provider" above. `ProviderStatus` is intentionally omitted
