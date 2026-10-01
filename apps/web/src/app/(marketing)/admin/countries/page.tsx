@@ -35,11 +35,8 @@
  *   `undefined` (no query param) is the "All" tab.
  *
  *   No second row is needed. Adding a hypothetical second axis
- *   (e.g. currency) would be premature -- three launch countries
- *   is not a dataset that benefits from cross-product filtering.
- *
- *   This is the SAME layout as `/admin/pages`, which has one axis
- *   (status: draft/published). Countries matches that precedent.
+ *   (e.g. currency) would be premature. This is the SAME layout as
+ *   `/admin/pages`, which has one axis (status: draft/published).
  *
  * ---------------------------------------------------------------------
  * WHY THE ROW IS INLINE, NOT AN EXTRACTED COMPONENT
@@ -74,20 +71,26 @@
  *   renders as a small monospace pill; the `slug` renders as muted
  *   text after the code. Same pattern `/admin/pages` uses (title
  *   is the link, slug is secondary), with the code added because
- *   it is the identifier operators use in support tickets and API
- *   debugging ("the AE row is broken").
+ *   it is the identifier operators use in support tickets.
  *
  * ---------------------------------------------------------------------
- * WHY THE HEADER HAS A "NEW COUNTRY" BUTTON
+ * WHY THE HEADER HAS AN "ENABLE A COUNTRY" BUTTON
  * ---------------------------------------------------------------------
  *
- *   Unlike `/admin/users` and `/admin/providers` -- where accounts
- *   are created by signup flows, not by an admin -- countries ARE
- *   created by admins. Adding a market is an operator action, so
- *   the create affordance belongs on the list header.
+ *   Countries ARE created by admins -- unlike users and providers,
+ *   which are created by signup flows. So the button that leads to
+ *   the create-or-activate surface belongs on the list header.
  *
- *   Same reasoning as `/admin/pages`, which has a "New page" button
- *   for the same reason: admins create pages.
+ *   The label is "Enable a country", not "New country". The
+ *   destination page (`/admin/countries/new`) does not let an
+ *   operator type a country into existence -- it presents the
+ *   canonical ISO list and lets them turn one on. See
+ *   `admin/countries/new/page.tsx` "THE ENABLE VOCABULARY" for the
+ *   full reasoning.
+ *
+ *   The empty-state CTA (visible only when the collection has zero
+ *   rows AND no filter is active) uses the same label for the same
+ *   reason.
  *
  * ---------------------------------------------------------------------
  * THE DEACTIVATION COPY -- WHAT OPERATORS NEED TO KNOW
@@ -146,10 +149,7 @@ export const metadata: Metadata = {
 // -----------------------------------------------------------------------------
 
 /**
- * Page size for the admin list. Matches the API's default. Three
- * launch countries do not paginate today, but the contract is the
- * same as every other admin list so the pagination footer works
- * when the count grows.
+ * Page size for the admin list. Matches the API's default.
  */
 const PAGE_SIZE = 20;
 
@@ -158,9 +158,7 @@ const PAGE_SIZE = 20;
  * (the absence of an `?isActive=` param) is the "All" tab and is
  * not listed here.
  *
- * The wire spellings are the literal strings `'true'` / `'false'`
- * -- see `lib/admin-countries.ts` "THE isActive FILTER IS A
- * LITERAL BOOLEAN" for why not `'1'` / `'0'` / `'yes'` / `'no'`.
+ * The wire spellings are the literal strings `'true'` / `'false'`.
  */
 const FILTERABLE_IS_ACTIVE = ['true', 'false'] as const;
 
@@ -172,9 +170,9 @@ type FilterableIsActive = (typeof FILTERABLE_IS_ACTIVE)[number];
 
 /**
  * Next.js 15+ types `searchParams` as a Promise. Every value is
- * `string | string[] | undefined` because a URL can repeat a key
- * (`?isActive=true&isActive=false`). We only ever read the first
- * value if the array form appears -- see `readParam` below.
+ * `string | string[] | undefined` because a URL can repeat a key.
+ * We only ever read the first value if the array form appears --
+ * see `readParam` below.
  */
 interface AdminCountriesListPageProps {
   readonly searchParams: Promise<
@@ -225,7 +223,7 @@ export default async function AdminCountriesListPage({
           href="/admin/countries/new"
           className={styles.newButton}
         >
-          New country
+          Enable a country
         </Link>
       </header>
 
@@ -381,7 +379,7 @@ function EmptyState({
       ? 'No active countries.'
       : isActive === false
         ? 'No inactive countries.'
-        : 'No countries yet. Create the first one to get started.';
+        : 'No countries yet. Enable the first one to get started.';
 
   return (
     <div className={styles.emptyState}>
@@ -391,7 +389,7 @@ function EmptyState({
           href="/admin/countries/new"
           className={styles.emptyCta}
         >
-          New country
+          Enable a country
         </Link>
       )}
     </div>
@@ -404,10 +402,7 @@ function EmptyState({
 
 /**
  * Read a single value from a search-param bag. When the value is an
- * array (a repeated query key), take the first element. Repeated
- * keys are a client bug or a hand-edited URL -- silently picking
- * the first keeps the page functional instead of erroring. Same
- * helper as the sibling admin list pages.
+ * array (a repeated query key), take the first element.
  */
 function readParam(
   params: Readonly<Record<string, string | readonly string[] | undefined>>,
@@ -440,22 +435,15 @@ function parsePageNumber(raw: string | undefined): number {
 
 /**
  * Parse the `?isActive=` value. Anything other than the literal
- * strings `'true'` / `'false'` is treated as "no filter". A
- * malformed query value does not 400 the request -- the page just
- * falls back to "All" -- matching the codebase's tolerant
- * query-param policy.
+ * strings `'true'` / `'false'` is treated as "no filter".
  *
  * The result is a `boolean | undefined`, not a string. `undefined`
  * means "no filter"; `true`/`false` are the two filtered states.
- * This shape matches what `fetchAdminCountries` expects on its
- * `isActive` param.
  */
 function parseIsActive(raw: string | undefined): boolean | undefined {
   if (raw === undefined) {
     return undefined;
   }
-  // Match against the wire spellings. The `find` returns the
-  // matched literal or `undefined`; a hit means the value is legal.
   const matched = FILTERABLE_IS_ACTIVE.find((v) => v === raw) as
     | FilterableIsActive
     | undefined;
@@ -467,8 +455,7 @@ function parseIsActive(raw: string | undefined): boolean | undefined {
 
 /**
  * Build the href for a filter tab. Clicking a tab always resets to
- * page 1 -- switching to "Inactive" and finding yourself on page 3
- * of the unfiltered list, which may not exist, would be confusing.
+ * page 1.
  *
  * `undefined` produces `/admin/countries` (no query string) -- an
  * empty query string is equivalent to "no filter", and it keeps the
