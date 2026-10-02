@@ -121,52 +121,58 @@
  *   posture as `COUNTRY_SLUG_CONFLICT`.
  *
  * ---------------------------------------------------------------------
- * WRITE-TIME DENORMALIZATION OF countryCode
+ * WRITE-TIME DENORMALIZATION OF countryCode AND countryName
  * ---------------------------------------------------------------------
  *
- *   `createCity` sets `countryCode` on every new City document,
- *   sourced from the parent Country's `code`. The value is captured
- *   at creation and NEVER updated afterward -- it does not need to
- *   be, because `countryId` is immutable (see the guard above), so
- *   the parent cannot change.
+ *   `createCity` writes BOTH fields on every new City document,
+ *   sourced from the parent Country lookup that Guard 1 already
+ *   performs. They are captured at creation and NEVER updated
+ *   afterward -- they do not need to be, because `countryId` is
+ *   immutable (see the guard above), so the parent cannot change.
  *
- *   WHY THIS EXISTS:
+ *   WHY THEY EXIST:
  *
- *     The admin list at `/admin/cities` groups cities by country and
- *     sorts the groups ALPHABETICALLY. Sorting by `countryId` clusters
- *     cities correctly but orders the groups by ObjectId -- effectively
- *     random. A sort key derived per-query would need a join before
- *     the sort, which Mongo cannot express in a single `.find()`.
- *     Denormalizing at write time makes the sort a plain field sort
- *     on an indexed column.
+ *     The admin list at `/admin/cities` groups cities by country
+ *     and sorts the groups ALPHABETICALLY BY NAME. Sorting by
+ *     `countryId` clusters cities correctly but orders the groups
+ *     by ObjectId -- effectively random. A sort key derived
+ *     per-query would need a join before the sort, which Mongo
+ *     cannot express in a single `.find()`. Denormalizing at write
+ *     time makes the sort a plain field sort on an indexed column.
  *
- *     See `packages/shared-types/src/admin-city.ts` "countryCode IS
- *     DENORMALIZED AT WRITE TIME -- countryName IS NOT" for the full
- *     asymmetry argument (why `countryName` is deliberately read-time
- *     joined instead).
+ *     See `packages/shared-types/src/admin-city.ts` for the wire
+ *     contract, and `City.model.ts` "countryCode AND countryName
+ *     -- WRITE-TIME DENORMALIZATION" for the storage schema.
  *
- *   WHY IT IS SAFE:
+ *   WHY THEY ARE SAFE:
  *
- *     `Country.code` is immutable (guarded by
- *     `COUNTRY_CODE_IMMUTABLE` in `admin-country.service.ts`). A
- *     write-time snapshot of an immutable parent value cannot go
- *     stale.
+ *     `Country.code` is IMMUTABLE (guarded by
+ *     `COUNTRY_CODE_IMMUTABLE` in `admin-country.service.ts`). The
+ *     code snapshot on a child cannot go stale.
  *
- *   WHY THE UPDATE PATH DOES NOT TOUCH IT:
+ *     `Country.name` IS EDITABLE. This is the one trade-off: a
+ *     country rename leaves every child city displaying and sorting
+ *     by the OLD name until `backfill-city-country-fields.ts`
+ *     re-runs. Acceptable because country renames are a
+ *     once-per-decade event, the fix is one command, and the
+ *     alternative -- a read-time join -- cannot be sorted by.
  *
- *     `UpdateCityInput` does not carry `countryId` or `countryCode`.
- *     A differing `countryId` is rejected by the immutability guard;
- *     a matching one is a no-op. Either way, `countryCode` cannot
+ *   WHY THE UPDATE PATH DOES NOT TOUCH THEM:
+ *
+ *     `UpdateCityInput` carries neither field. A differing
+ *     `countryId` is rejected by the immutability guard; a matching
+ *     one is a no-op. Either way, the denormalized fields cannot
  *     change during an update -- there is nothing to write and
  *     nothing to guard.
  *
  *   TRANSITION WINDOW:
  *
- *     `City.countryCode` is currently OPTIONAL on the schema. Rows
- *     created before this slice are populated by
- *     `backfill-city-country-codes.ts`. Rows created after this slice
- *     are populated by this function. A follow-up slice flips the
- *     schema to `required: true` once both populations are verified.
+ *     Both fields are currently OPTIONAL on the schema. Rows created
+ *     before this slice are populated by
+ *     `backfill-city-country-fields.ts`. Rows created after this
+ *     slice are populated by this function. A follow-up slice flips
+ *     the schema to `required: true` once both populations are
+ *     verified.
  *
  * ---------------------------------------------------------------------
  * THE ERROR CLASS
@@ -209,11 +215,11 @@
  *     Date              -> ISO str  (via `.toISOString()`)
  *     { type, coords }  -> bare tuple `[lng, lat]`
  *
- *   The GeoJSON-to-tuple conversion is the one non-obvious step:
- *   the public `City` type in shared-types declares `center` as a
- *   bare `GeoPoint` tuple (`readonly [number, number]`), NOT as a
- *   GeoJSON object. The admin view is `City & { ... }`, so it
- *   inherits the tuple shape and the mapper unwraps the subdoc.
+ *   `countryCode` and `countryName` pass through as-is -- they are
+ *   already strings on the row, sourced from the City document
+ *   (write-time) with a read-time fallback for un-backfilled rows.
+ *   See `admin-city.repository.ts` "READ-PATH FALLBACK FOR
+ *   countryCode".
  *
  *   Never the other way. Handlers downstream of this file never see
  *   a Mongoose type or a GeoJSON subdoc.
@@ -223,11 +229,11 @@
  * ---------------------------------------------------------------------
  *
  *   `City.create(...)` returns a hydrated doc WITHOUT the parent
- *   denormalization. `City.findByIdAndUpdate(...).lean()` returns a
- *   raw lean doc without it either. Both paths therefore issue one
- *   follow-up `findAdminCityById(_id)` call to retrieve the
- *   enriched `AdminCityRow`, whose `countryName` / `countryCode`
- *   come from a joined Country read.
+ *   denormalization for `countryName`'s read-time fallback path.
+ *   `City.findByIdAndUpdate(...).lean()` returns a raw lean doc
+ *   without it either. Both paths therefore issue one follow-up
+ *   `findAdminCityById(_id)` call to retrieve the enriched
+ *   `AdminCityRow`.
  *
  *   The alternative -- inline-construct the `AdminCityRow` in the
  *   service from the raw doc plus parent fields we happen to have
@@ -402,8 +408,9 @@ export async function getCityById(id: string): Promise<AdminCityView> {
  * fields and returns the wire view. See "WHY CREATE AND UPDATE
  * RE-FETCH AFTER WRITING" in the file header.
  *
- * Sets `countryCode` from the parent lookup performed by Guard 1.
- * See "WRITE-TIME DENORMALIZATION OF countryCode" in the file header.
+ * Sets `countryCode` AND `countryName` from the parent lookup
+ * performed by Guard 1 -- see "WRITE-TIME DENORMALIZATION OF
+ * countryCode AND countryName" in the file header.
  *
  * ---------------------------------------------------------------------
  * ACCEPTED TOCTOU RACE (same class as COUNTRY_CODE_CONFLICT)
@@ -425,9 +432,11 @@ export async function createCity(
 
   // Guard 1: parent exists.
   //
-  // The `parent` value returned here is reused below to set the new
-  // city's `countryCode` -- no second parent lookup is needed. See
-  // "WRITE-TIME DENORMALIZATION OF countryCode" in the file header.
+  // The `parent` value returned here is reused below to set BOTH
+  // denormalized fields -- `countryCode` and `countryName`. No
+  // second parent lookup is needed. See "WRITE-TIME
+  // DENORMALIZATION OF countryCode AND countryName" in the file
+  // header.
   const parent = await findCountryParentById(input.countryId);
   if (parent === null) {
     throw new AdminCityError(
@@ -467,13 +476,15 @@ export async function createCity(
   // MAPPING" in the file header for why the input is a tuple and
   // the storage form is an object.
   //
-  // `countryCode` is set from the parent lookup -- see "WRITE-TIME
-  // DENORMALIZATION OF countryCode" in the file header. The value
-  // is guaranteed present: `findCountryParentById` selects it, and
-  // the Country schema makes it `required`.
+  // `countryCode` and `countryName` are both set from the parent
+  // lookup -- see "WRITE-TIME DENORMALIZATION OF countryCode AND
+  // countryName" in the file header. Both values are guaranteed
+  // present: `findCountryParentById` selects them, and the Country
+  // schema makes them `required`.
   const created = await City.create({
     countryId: input.countryId,
     countryCode: parent.code,
+    countryName: parent.name,
     name: input.name,
     slug: normalizedSlug,
     center: {
@@ -525,18 +536,19 @@ export async function createCity(
  *   worse than a loud 400.
  *
  * ---------------------------------------------------------------------
- * WHY countryCode IS NOT WRITTEN HERE
+ * WHY THE DENORMALIZED FIELDS ARE NOT WRITTEN HERE
  * ---------------------------------------------------------------------
  *
- *   `UpdateCityInput` does not carry `countryCode`, and this
- *   function does not set it. The field is derived from
- *   `countryId`, which is immutable (Guard 2) -- so `countryCode`
- *   is immutable too. There is nothing to update.
+ *   `UpdateCityInput` carries neither `countryCode` nor
+ *   `countryName`, and this function does not set them. Both are
+ *   derived from `countryId`, which is immutable (Guard 2) -- so
+ *   the denormalized values are immutable too. There is nothing to
+ *   update.
  *
- *   If a future client tries to send `countryCode` on the body, the
+ *   If a future client tries to send either field on the body, the
  *   Zod schema at the routes layer rejects it as an unknown field
- *   (Zod's default `.strict()` behavior). See the shared-types file
- *   header "countryCode IS DENORMALIZED AT WRITE TIME".
+ *   (Zod's default `.strict()` behavior). See the shared-types
+ *   file header.
  *
  * ---------------------------------------------------------------------
  * FIELD-BY-FIELD APPLICATION
@@ -579,8 +591,9 @@ export async function updateCity(
   // Build the $set payload field by field. Only fields present on
   // the body are written.
   //
-  // `countryCode` is intentionally absent from the writable set --
-  // see "WHY countryCode IS NOT WRITTEN HERE" above.
+  // `countryCode` and `countryName` are intentionally absent from
+  // the writable set -- see "WHY THE DENORMALIZED FIELDS ARE NOT
+  // WRITTEN HERE" above.
   const $set: Record<string, unknown> = {};
 
   if (input.name !== undefined) {

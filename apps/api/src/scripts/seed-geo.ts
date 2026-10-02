@@ -33,40 +33,54 @@
  * that into a clear error message at seed time instead.
  *
  * ─────────────────────────────────────────────────────────────────────────────
- * countryCode — WRITE-TIME DENORMALIZATION
+ * countryCode AND countryName — WRITE-TIME DENORMALIZATION
  * ─────────────────────────────────────────────────────────────────────────────
  *
- *   Each seeded City document now carries `countryCode` — the
- *   parent Country's ISO 3166-1 alpha-2 code, denormalized at write
- *   time. See `City.model.ts` "countryCode — WRITE-TIME
- *   DENORMALIZATION" for why the field exists (it is the sort key
- *   that makes the admin list group countries alphabetically) and
- *   why it is safe (Country.code is immutable, so the snapshot
- *   cannot go stale).
+ *   Each seeded City document now carries BOTH denormalized parent
+ *   fields:
  *
- *   WHY THE SEED NEEDS TO SET IT:
+ *     countryCode  — the parent Country's ISO 3166-1 alpha-2 code
+ *     countryName  — the parent Country's display name
+ *
+ *   See `City.model.ts` "countryCode AND countryName — WRITE-TIME
+ *   DENORMALIZATION" for why the fields exist (they are the sort key
+ *   that makes the admin list group countries alphabetically by NAME)
+ *   and why they are safe (Country.code is immutable; Country.name is
+ *   editable, a trade-off that the model header documents).
+ *
+ *   WHY THE SEED NEEDS TO SET BOTH:
  *
  *     Without this, a fresh DB seeded from scratch would produce
- *     cities WITHOUT `countryCode`, and the operator would have to
- *     remember to run `backfill-city-country-codes.ts` after every
+ *     cities WITHOUT either field, and the operator would have to
+ *     remember to run `backfill-city-country-fields.ts` after every
  *     `seed-geo`. That is fragile — the two scripts would drift out
  *     of sequence, and the symptom (cities sorted to the top of the
  *     admin list because the sort key is missing) is easy to
  *     misread as a bug in the sort.
  *
- *     Setting it here means a fresh seed produces a correct state
- *     in one command. The backfill script exists for databases that
- *     were seeded before this change.
+ *     Setting both fields here means a fresh seed produces a correct
+ *     state in one command. The backfill script exists for databases
+ *     that were seeded before this change.
  *
- *   WHY IT IS SAFE IN THE `$set` (NOT `$setOnInsert`):
+ *   WHY THEY ARE SAFE IN THE `$set` (NOT `$setOnInsert`):
  *
- *     The value comes from the seed data, and the seed data mirrors
- *     the parent Country's `code`, which is immutable. So on a
- *     re-run, `$set` writes the SAME value that is already present —
- *     a semantic no-op. Using `$setOnInsert` would be technically
- *     equivalent today but would silently preserve a WRONG value if
- *     a bug ever wrote one; the `$set` version makes the seed the
- *     authoritative source on every run.
+ *     The values come from the seed data, and the seed data mirrors
+ *     the parent Country's fields — the same parent that the seed
+ *     itself upserts. So on a re-run, `$set` writes the SAME values
+ *     that are already present — a semantic no-op. Using
+ *     `$setOnInsert` would be technically equivalent today but would
+ *     silently preserve a WRONG value if a bug ever wrote one; the
+ *     `$set` version makes the seed the authoritative source on
+ *     every run.
+ *
+ *   WHY THE PARENT OBJECT, NOT JUST THE ID:
+ *
+ *     An earlier revision of this script passed only `countryId` to
+ *     `upsertCity`, requiring a separate lookup for the parent's code
+ *     and name. The current shape passes the whole `{ id, name, code }`
+ *     record — one field more than the id, but it lets the write
+ *     block set all three denormalized values in one shot with no
+ *     second query. Same shape the create-time service uses.
  *
  * CACHE NOTE
  *
@@ -142,6 +156,22 @@ interface CitySeed {
   };
   readonly serviceRadiusKm: number;
   readonly timezone: string;
+}
+
+/**
+ * The resolved parent record for a city. Built once during the
+ * country-upsert loop and consumed by the city-upsert loop. Carries
+ * everything a city write needs to populate its denormalized parent
+ * fields -- `countryId`, `countryCode`, and `countryName`.
+ *
+ * See "countryCode AND countryName — WRITE-TIME DENORMALIZATION" in
+ * the file header for why a city stores all three, and why the loop
+ * passes the whole record instead of just the id.
+ */
+interface ParentRecord {
+  readonly id: Types.ObjectId;
+  readonly name: string;
+  readonly code: string;
 }
 
 const COUNTRIES: readonly CountrySeed[] = [
@@ -271,19 +301,29 @@ async function upsertCountry(seed: CountrySeed): Promise<Types.ObjectId> {
   return doc._id;
 }
 
+/**
+ * Upsert one city under the given parent.
+ *
+ * Writes BOTH denormalized parent fields on every run:
+ *
+ *   countryCode  -- the parent's ISO 3166-1 alpha-2 code
+ *   countryName  -- the parent's display name
+ *
+ * See "countryCode AND countryName — WRITE-TIME DENORMALIZATION" in
+ * the file header for the reasoning. Both fields come off the
+ * `parent` record, which was built during the country-upsert loop.
+ */
 async function upsertCity(
   seed: CitySeed,
-  countryId: Types.ObjectId,
+  parent: ParentRecord,
 ): Promise<Types.ObjectId> {
   const doc = await City.findOneAndUpdate(
-    { countryId, slug: seed.slug },
+    { countryId: parent.id, slug: seed.slug },
     {
       $set: {
-        countryId,
-        // Write-time denormalization of the parent's ISO code. See the
-        // file header "countryCode — WRITE-TIME DENORMALIZATION" for
-        // why the seed sets this and why it is safe in the `$set`.
-        countryCode: seed.countryCode,
+        countryId: parent.id,
+        countryCode: parent.code,
+        countryName: parent.name,
         name: seed.name,
         slug: seed.slug,
         center: {
@@ -303,7 +343,7 @@ async function upsertCity(
 
   if (!doc) {
     throw new Error(
-      `upsertCity returned null for slug=${seed.slug} in countryId=${countryId.toString()}`,
+      `upsertCity returned null for slug=${seed.slug} in countryId=${parent.id.toString()}`,
     );
   }
   return doc._id;
@@ -334,7 +374,7 @@ async function main(): Promise<void> {
   // `createIndexes()` is idempotent. Declared indexes:
   //   Country: code (unique), slug (unique), isActive
   //   City:    { countryId, slug } (unique), countryId, isActive,
-  //            center (2dsphere), { countryCode, isActive, name }
+  //            center (2dsphere), { countryName, isActive, name }
 
   try {
     await Country.createIndexes();
@@ -351,13 +391,22 @@ async function main(): Promise<void> {
   }
 
   // ── 3. Upsert countries ────────────────────────────────────────────────
+  //
+  // The map value carries the full parent record, not just the id --
+  // the city loop needs the name and code too, so the country loop
+  // stashes all three in one place. See "countryCode AND countryName
+  // — WRITE-TIME DENORMALIZATION" in the file header.
 
-  const countryIdByCode = new Map<string, Types.ObjectId>();
+  const countryByCode = new Map<string, ParentRecord>();
 
   for (const seed of COUNTRIES) {
     try {
       const id = await upsertCountry(seed);
-      countryIdByCode.set(seed.code, id);
+      countryByCode.set(seed.code, {
+        id,
+        name: seed.name,
+        code: seed.code,
+      });
       log('Country upserted', {
         code: seed.code,
         slug: seed.slug,
@@ -371,18 +420,19 @@ async function main(): Promise<void> {
   // ── 4. Upsert cities ───────────────────────────────────────────────────
 
   for (const seed of CITIES) {
-    const countryId = countryIdByCode.get(seed.countryCode);
-    if (!countryId) {
+    const parent = countryByCode.get(seed.countryCode);
+    if (!parent) {
       fail(
         `City slug=${seed.slug} references unknown country code=${seed.countryCode}. ` +
           'This is a bug in the seed data — the country must be in the COUNTRIES array above.',
       );
     }
     try {
-      const id = await upsertCity(seed, countryId);
+      const id = await upsertCity(seed, parent);
       log('City upserted', {
         slug: seed.slug,
-        countryCode: seed.countryCode,
+        countryCode: parent.code,
+        countryName: parent.name,
         id: id.toString(),
       });
     } catch (err) {
