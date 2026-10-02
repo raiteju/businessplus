@@ -66,59 +66,74 @@
  *   number of cities the platform operates in, not by user activity.
  *
  * ---------------------------------------------------------------------
- * SORT ORDER -- countryId ASC, isActive DESC, name ASC
+ * SORT ORDER -- countryCode ASC, isActive DESC, name ASC
+ * ---------------------------------------------------------------------
  *
  *   The intent is VISUAL CLUSTERING: cities in the same country sit
- *   next to each other on the list, so the operator's eye can scan
- *   "what does Germany have?" without jumping between interleaved
- *   rows. Within a country, active cities sort before inactive
- *   ones; within each status band, alphabetical by name.
+ *   next to each other on the list, AND the country GROUPS appear
+ *   in ALPHABETICAL order (Germany -> Nepal -> UAE -> US).
  *
- *   Why `countryId` and not `countryCode` (alphabetical by country):
+ *   `countryCode` is a WRITE-TIME denormalized field on the City
+ *   document -- see `City.model.ts` "countryCode -- WRITE-TIME
+ *   DENORMALIZATION" for why and how it is populated. It exists
+ *   precisely so this sort can be a plain indexed field sort rather
+ *   than requiring a join before the sort (which Mongo cannot
+ *   express in a single `.find()`).
  *
- *     `countryCode` is NOT a field on the City document. It is
- *     denormalized AFTER the query runs -- the repository fetches
- *     the page of cities, then does a second bounded query for the
- *     parents' names and codes, then merges in JS. Sorting on a
- *     field that does not exist on the document would silently
- *     produce arbitrary order, which is exactly the state this
- *     change is fixing.
+ *   Backed by the compound index `{ countryCode, isActive, name }`
+ *   declared on the City schema. Without it the sort runs in memory
+ *   once the collection outgrows a page; with it, the sort is an
+ *   indexed scan.
  *
- *     `countryId` IS on the document. Sorting by it groups cities
- *     correctly -- every city under Germany has the same
- *     `countryId`, every city under Nepal has a different one --
- *     but the COUNTRY-to-country order is by ObjectId, which is
- *     effectively random. The operator sees all Nepal cities
- *     together, all Germany cities together, etc., but "Germany"
- *     may appear before "Nepal" on one page and after on the next,
- *     because the group order is not derived from an alphabetical
- *     property.
+ *   HISTORY -- WHY NOT countryId:
  *
- *   TRACKED FOLLOW-UP (deferred):
+ *     An earlier version of this repository sorted by
+ *     `{ countryId: 1, isActive: -1, name: 1 }`. That clustered
+ *     cities correctly (all rows under the same parent were
+ *     adjacent) but ordered the GROUPS by ObjectId -- effectively
+ *     random. The operator saw all Nepal cities together and all
+ *     Germany cities together, but "Germany" could appear before
+ *     "Nepal" on one page load and after on the next. The alphabetical
+ *     `countryCode` sort replaces that.
  *
- *     Fully alphabetical country ordering requires `countryCode` to
- *     be a denormalized write-time field on the City document. That
- *     is a real slice:
+ *   TRANSITION-WINDOW FALLBACK:
  *
- *       - Add `countryCode: string` to `City.model.ts`.
- *       - Update `createCity` in `admin-city.service.ts` to set it
- *         (the service already fetches the parent, so the value is
- *         in hand at no extra cost).
- *       - Backfill existing City rows via a one-shot script.
- *       - Sort on `countryCode` here instead of `countryId`.
+ *     `City.countryCode` is currently OPTIONAL on the schema -- the
+ *     field was added after the collection already had rows, and a
+ *     backfill script (`backfill-city-country-codes.ts`) populates
+ *     the pre-existing ones. During the transition:
  *
- *     Four files, plus a backfill. Worth doing when the operator
- *     count or the city count makes "which country is this group?"
- *     a real navigation problem. Today, with 7 cities and 4
- *     countries, the country column on each row is enough context
- *     -- the grouping is the win, the alphabetical country order is
- *     not yet worth the schema churn.
+ *       - Backfilled rows have `countryCode` on the document.
+ *       - Un-backfilled rows have it missing.
+ *       - New rows have it set by `createCity`.
  *
- *   TRACKED DEBT (was already owed): the sort does NOT sort by
- *   `countryName`, which is the alphabetical axis an operator
- *   would naturally want. It also cannot -- see the countryCode
- *   note above. Both fixes land together if and when the
- *   denormalization slice ships.
+ *     A document with a MISSING sort key sorts to the FRONT of an
+ *     ascending sort in MongoDB (null/missing is the lowest value),
+ *     not the end. So an un-backfilled row would appear BEFORE
+ *     'AE' -- at the top of the list, ahead of every German city.
+ *     This is why the backfill must run BEFORE the sort change
+ *     deploys -- see `backfill-city-country-codes.ts` "ORDER OF
+ *     OPERATIONS FOR THE FULL SLICE".
+ *
+ *     Once the schema flips to `required: true`, the fallback stops
+ *     mattering -- but the code stays because the read-path
+ *     mapper's fallback (below) is what makes the transition safe.
+ *
+ * ---------------------------------------------------------------------
+ * READ-PATH FALLBACK FOR countryCode
+ * ---------------------------------------------------------------------
+ *
+ *   `enrichWithCountry` prefers the value stored on the City
+ *   document and falls back to the parent join's `code` when the
+ *   field is missing. This makes the read path correct even in the
+ *   narrow window where the sort change has deployed but a row
+ *   escaped the backfill -- the row renders with the right country
+ *   code, just possibly in the wrong position of the sort.
+ *
+ *   It also means a future schema migration that adds a NEW
+ *   denormalized field can ship safely: the read path tolerates
+ *   missing values everywhere, and the fallback is the parent
+ *   lookup that is already being performed for `countryName`.
  *
  * ---------------------------------------------------------------------
  * LEAN DOCS, NO HYDRATION
@@ -148,11 +163,12 @@
  * ---------------------------------------------------------------------
  *
  *   The service needs three fields of the parent country at create
- *   time: `name` (unused, but cheap), `code` (unused), `isActive`
- *   (the guard). It does NOT need the audit pair, the currency, or
- *   the slug -- and it should NOT depend on the shape of
- *   `AdminCountryRow` because that shape is owned by the country
- *   slice and may grow.
+ *   time: `name` (unused, but cheap), `code` (now USED -- see
+ *   `admin-city.service.ts` "WRITE-TIME DENORMALIZATION OF
+ *   countryCode"), `isActive` (the guard). It does NOT need the
+ *   audit pair, the currency, or the slug -- and it should NOT
+ *   depend on the shape of `AdminCountryRow` because that shape is
+ *   owned by the country slice and may grow.
  *
  *   Defining a narrow parent lookup HERE keeps the city slice's
  *   dependency on the country slice DOWN TO ZERO FILES. The only
@@ -200,8 +216,13 @@ export interface AdminCityFilter {
 /**
  * The raw lean shape of a City document as read from Mongo. Distinct
  * from `AdminCityRow` (below) because it does NOT carry the
- * denormalized parent fields -- those are added after the second
+ * read-time-joined parent fields -- those are added after the second
  * query resolves.
+ *
+ * `countryCode` IS on this type -- it is a WRITE-TIME denormalized
+ * field stored on the City document itself, not a read-time join.
+ * It is OPTIONAL because the transition window is still open; see
+ * "TRANSITION-WINDOW FALLBACK" in the file header.
  *
  * Kept non-exported: nothing outside this file has a reason to see
  * the pre-join intermediate.
@@ -209,6 +230,7 @@ export interface AdminCityFilter {
 interface RawCityLean {
   readonly _id: Types.ObjectId;
   readonly countryId: Types.ObjectId;
+  readonly countryCode?: string;
   readonly name: string;
   readonly slug: string;
   readonly center: {
@@ -227,9 +249,11 @@ interface RawCityLean {
  * field set `AdminCityView` carries, minus the ObjectId-to-string and
  * Date-to-ISO conversions the service performs.
  *
- * `countryName` and `countryCode` are the denormalized parent
- * fields. See "WHY THIS REPOSITORY IS BIGGER" in the file header for
- * how they are produced.
+ * `countryCode` is ALWAYS a string here -- the mapper resolves the
+ * fallback chain (raw field -> parent join -> empty string). See
+ * "READ-PATH FALLBACK FOR countryCode" in the file header.
+ *
+ * `countryName` is read-time-only and sourced from the parent join.
  */
 export interface AdminCityRow {
   readonly _id: Types.ObjectId;
@@ -305,7 +329,7 @@ function buildAdminCityFilter(
 }
 
 // -----------------------------------------------------------------------
-// Country denormalization (internal)
+// Country context (internal)
 // -----------------------------------------------------------------------
 
 /**
@@ -316,6 +340,17 @@ function buildAdminCityFilter(
  * The `_id IN (...)` clause is fully covered by the `_id` index. The
  * result set is bounded by the number of DISTINCT parents in the
  * page -- typically 1, occasionally a handful.
+ *
+ * USED FOR TWO PURPOSES:
+ *
+ *   - `name` supplies the read-time `countryName` on every row.
+ *     `Country.name` is EDITABLE, so it must be joined at read time
+ *     to reflect renames immediately.
+ *
+ *   - `code` is a FALLBACK for `countryCode` on rows that have not
+ *     yet been backfilled. Normally the code comes off the City
+ *     document itself. See "READ-PATH FALLBACK FOR countryCode" in
+ *     the file header.
  *
  * Missing parents (a countryId that no longer resolves) are simply
  * absent from the map. Callers handle the miss with a fallback --
@@ -343,7 +378,22 @@ async function loadCountryContext(
 }
 
 /**
- * Attach the denormalized parent fields to a raw lean city row.
+ * Attach the read-time parent context to a raw lean city row, with a
+ * fallback chain for `countryCode`.
+ *
+ * `countryCode` resolution:
+ *
+ *   1. `raw.countryCode` if present and non-empty (the write-time
+ *      denormalized value -- the normal case).
+ *   2. `ctx.code` from the parent join if the raw field is missing
+ *      (transition-window rows that escaped the backfill).
+ *   3. `''` if the parent does not resolve either (defensive; the
+ *      backfill script fails loudly if this state ever exists in
+ *      production).
+ *
+ * `countryName` resolution is unchanged -- always from the join,
+ * because it is a read-time field by design (see "SORT ORDER" in
+ * the file header for the asymmetry rationale).
  *
  * ---------------------------------------------------------------------
  * WHY THE FALLBACK IS A PLACEHOLDER, NOT AN ERROR
@@ -365,11 +415,19 @@ function enrichWithCountry(
   countryMap: Map<string, { name: string; code: string }>,
 ): AdminCityRow {
   const ctx = countryMap.get(raw.countryId.toString());
+
+  // Fallback chain for countryCode -- see "READ-PATH FALLBACK FOR
+  // countryCode" in the file header.
+  const resolvedCountryCode =
+    raw.countryCode !== undefined && raw.countryCode.length > 0
+      ? raw.countryCode
+      : (ctx?.code ?? '');
+
   return {
     _id: raw._id,
     countryId: raw.countryId,
     countryName: ctx?.name ?? '(unknown)',
-    countryCode: ctx?.code ?? '',
+    countryCode: resolvedCountryCode,
     name: raw.name,
     slug: raw.slug,
     center: raw.center,
@@ -406,9 +464,10 @@ export async function countAdminCities(
 
 /**
  * Paginated list read. Sorted by
- * `{ countryId: 1, isActive: -1, name: 1 }` -- see "SORT ORDER" in
- * the file header for the visual-clustering rationale and the
- * countryCode follow-up.
+ * `{ countryCode: 1, isActive: -1, name: 1 }` -- see "SORT ORDER" in
+ * the file header for the visual-clustering and alphabetical-group
+ * rationale, the transition-window fallback, and why `countryId` is
+ * no longer the sort key.
  *
  * Two sequential queries:
  *
@@ -419,6 +478,10 @@ export async function countAdminCities(
  * countryIds from the page). They cannot run in parallel the way
  * `countAdminCities` and `City.find` do -- the count does not depend
  * on the page, so it runs in `Promise.all` with the city query.
+ *
+ * The parent query still runs because `countryName` is joined at
+ * read time. `countryCode` normally comes off the City document
+ * itself; the join's `code` is a fallback for un-backfilled rows.
  *
  * A malformed `countryId` short-circuits to `{ items: [], total: 0 }`
  * without issuing any query.
@@ -439,7 +502,7 @@ export async function listAdminCities(
 
   const [rawItems, total] = await Promise.all([
     City.find(query)
-      .sort({ countryId: 1, isActive: -1, name: 1 })
+      .sort({ countryCode: 1, isActive: -1, name: 1 })
       .skip(skip)
       .limit(safeSize)
       .lean<RawCityLean[]>()
@@ -466,7 +529,7 @@ export async function listAdminCities(
 // -----------------------------------------------------------------------
 
 /**
- * Single-city read by _id, with the parent country denormalized.
+ * Single-city read by _id, with the parent country context attached.
  *
  * Returns null on:
  *   - a malformed id string (fails `Types.ObjectId.isValid`)
@@ -513,7 +576,7 @@ export async function findAdminCityById(
  * DIFFERENT countries may share a slug -- see the City model header.
  * The query therefore scopes by countryId first.
  *
- * Returns the FULL lean row (minus the parent denormalization --
+ * Returns the FULL lean row (minus the parent read-time context --
  * callers of this probe never render it). See "WHY
  * findCityByCountryAndSlug RETURNS THE FULL ROW" in the file header.
  *
@@ -543,9 +606,15 @@ export async function findCityByCountryAndSlug(
 // -----------------------------------------------------------------------
 
 /**
- * Narrow projection of a Country used ONLY to validate a city's
- * parent at create time. See "WHY findCountryParentById IS HERE" in
- * the file header.
+ * Narrow projection of a Country used at create time for two
+ * purposes:
+ *
+ *   1. Validate the parent (`isActive` guard; existence check).
+ *   2. Supply `code` for the new City's `countryCode` field. See
+ *      `admin-city.service.ts` "WRITE-TIME DENORMALIZATION OF
+ *      countryCode".
+ *
+ * See "WHY findCountryParentById IS HERE" in the file header.
  *
  * Returns null on a malformed id and on a well-formed id that
  * matches no document. The service maps both to `COUNTRY_NOT_FOUND`

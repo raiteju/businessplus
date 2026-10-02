@@ -32,6 +32,42 @@
  * would take the entire API down on the next request. The check turns
  * that into a clear error message at seed time instead.
  *
+ * ─────────────────────────────────────────────────────────────────────────────
+ * countryCode — WRITE-TIME DENORMALIZATION
+ * ─────────────────────────────────────────────────────────────────────────────
+ *
+ *   Each seeded City document now carries `countryCode` — the
+ *   parent Country's ISO 3166-1 alpha-2 code, denormalized at write
+ *   time. See `City.model.ts` "countryCode — WRITE-TIME
+ *   DENORMALIZATION" for why the field exists (it is the sort key
+ *   that makes the admin list group countries alphabetically) and
+ *   why it is safe (Country.code is immutable, so the snapshot
+ *   cannot go stale).
+ *
+ *   WHY THE SEED NEEDS TO SET IT:
+ *
+ *     Without this, a fresh DB seeded from scratch would produce
+ *     cities WITHOUT `countryCode`, and the operator would have to
+ *     remember to run `backfill-city-country-codes.ts` after every
+ *     `seed-geo`. That is fragile — the two scripts would drift out
+ *     of sequence, and the symptom (cities sorted to the top of the
+ *     admin list because the sort key is missing) is easy to
+ *     misread as a bug in the sort.
+ *
+ *     Setting it here means a fresh seed produces a correct state
+ *     in one command. The backfill script exists for databases that
+ *     were seeded before this change.
+ *
+ *   WHY IT IS SAFE IN THE `$set` (NOT `$setOnInsert`):
+ *
+ *     The value comes from the seed data, and the seed data mirrors
+ *     the parent Country's `code`, which is immutable. So on a
+ *     re-run, `$set` writes the SAME value that is already present —
+ *     a semantic no-op. Using `$setOnInsert` would be technically
+ *     equivalent today but would silently preserve a WRONG value if
+ *     a bug ever wrote one; the `$set` version makes the seed the
+ *     authoritative source on every run.
+ *
  * CACHE NOTE
  *
  *   If Redis is configured, this script logs a warning reminding you
@@ -244,6 +280,10 @@ async function upsertCity(
     {
       $set: {
         countryId,
+        // Write-time denormalization of the parent's ISO code. See the
+        // file header "countryCode — WRITE-TIME DENORMALIZATION" for
+        // why the seed sets this and why it is safe in the `$set`.
+        countryCode: seed.countryCode,
         name: seed.name,
         slug: seed.slug,
         center: {
@@ -294,7 +334,7 @@ async function main(): Promise<void> {
   // `createIndexes()` is idempotent. Declared indexes:
   //   Country: code (unique), slug (unique), isActive
   //   City:    { countryId, slug } (unique), countryId, isActive,
-  //            center (2dsphere)
+  //            center (2dsphere), { countryCode, isActive, name }
 
   try {
     await Country.createIndexes();

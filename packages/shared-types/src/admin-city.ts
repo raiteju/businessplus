@@ -29,7 +29,7 @@
  *
  *   Four fields are added on top of the public `City`:
  *
- *     countryName, countryCode  -- denormalized display context
+ *     countryName, countryCode  -- country display context
  *     createdAt, updatedAt      -- audit pair
  *
  *   `countryName` / `countryCode` are NOT on the public `City` type
@@ -37,15 +37,92 @@
  *   fetches cities grouped under their parent country and renders the
  *   country header exactly once. The admin list shows a FLAT table
  *   across every country, so each row must carry its own country
- *   context. The alternative -- a client-side join against a second
- *   fetch -- duplicates a foreign-key resolution the server already
- *   has in hand. This mirrors the precedent set by
+ *   context. This mirrors the precedent set by
  *   `AdminProviderSummary`, which carries `cityName` for the same
  *   reason.
  *
  *   `createdAt` / `updatedAt` are on no public view. Admin audit is
  *   an admin-only need, and widening a public contract for it is the
  *   wrong direction. Same decision as `AdminCountryView`.
+ *
+ * ---------------------------------------------------------------------
+ * countryCode IS DENORMALIZED AT WRITE TIME -- countryName IS NOT
+ * ---------------------------------------------------------------------
+ *
+ *   The two country-context fields have DIFFERENT sources, and the
+ *   asymmetry is deliberate.
+ *
+ *   countryCode (write-time denormalization):
+ *
+ *     Stored as a first-class field on the City document. Set exactly
+ *     once, at creation, from the parent country's `code`. IMMUTABLE
+ *     thereafter because `countryId` itself is immutable (see "countryId
+ *     IS IMMUTABLE AFTER CREATE" below) -- a city cannot change
+ *     parents, so its country code cannot change either.
+ *
+ *     WHY WRITE-TIME:
+ *
+ *       1. SORTING. The admin list groups cities by country, and the
+ *          operator wants the groups in ALPHABETICAL order (Germany,
+ *          Nepal, UAE, US). Sorting by `countryId` clusters cities
+ *          under the same country but orders the GROUPS by ObjectId --
+ *          effectively random. Sorting by a value that must be
+ *          derived per-query would require a join before the sort,
+ *          which Mongo cannot express in a single `.find()`.
+ *          Write-time denormalization makes the sort a plain field
+ *          sort on an indexed column.
+ *
+ *       2. IMMUTABILITY. `Country.code` is immutable (guarded by
+ *          `COUNTRY_CODE_IMMUTABLE` in `admin-country.service.ts`).
+ *          This is the precondition that makes write-time denormalization
+ *          SAFE -- a value that can be edited on the parent would
+ *          require a cascade rewrite on every child, which is exactly
+ *          the migration we are avoiding.
+ *
+ *       3. NO CACHE. Caching per-request would defer the join but not
+ *          eliminate it, and this endpoint is called a handful of
+ *          times per day by one admin. Denormalization at write time
+ *          is cheaper and simpler than any caching scheme.
+ *
+ *   countryName (read-time denormalization, unchanged):
+ *
+ *     NOT stored on the City document. Fetched at read time via a
+ *     bounded join against the parent `Country` row (see
+ *     `admin-city.repository.ts` `loadCountryContext`).
+ *
+ *     WHY STILL JOINED:
+ *
+ *       `Country.name` IS editable (see `UpdateCountryInput.name`).
+ *       If it were denormalized at write time, renaming a country
+ *       would leave every child city displaying the OLD name until
+ *       a backfill ran -- or worse, forever if a backfill were
+ *       forgotten. Read-time denormalization keeps display names
+ *       fresh the moment the parent is renamed.
+ *
+ *     The cost is one extra bounded query per page of cities
+ *     (typically 1-4 distinct parents). That is the correct trade
+ *     for keeping names accurate.
+ *
+ *   The asymmetry is the point: denormalize the field whose parent is
+ *   IMMUTABLE (code); join the field whose parent is EDITABLE (name).
+ *
+ *   ---------------------------------------------------------------------
+ *   WHY THE FIELD IS OPTIONAL ON THE SCHEMA TODAY
+ *   ---------------------------------------------------------------------
+ *
+ *     The City model declares `countryCode` as OPTIONAL (not
+ *     required). This is a transition state, not the target:
+ *
+ *       - The field was added after the collection already had rows.
+ *       - A backfill script populates existing rows.
+ *       - `createCity` populates new rows going forward.
+ *       - A follow-up slice flips the schema to `required: true`
+ *         once both populations are verified.
+ *
+ *     Making it required immediately would break `City.create` for
+ *     every request until the service update deployed in lockstep.
+ *     Optional-then-required is the standard zero-downtime sequence
+ *     for adding a non-null field to an existing collection.
  *
  * ---------------------------------------------------------------------
  * WHY THERE IS NO AdminCitySummary / AdminCityView SPLIT
@@ -82,6 +159,10 @@
  *   correct operation is: deactivate the old city, create a new one
  *   under the target country, and (out of band) migrate the provider
  *   profiles. There is no one-click path, and there should not be.
+ *
+ *   The immutability of `countryId` is what makes `countryCode`
+ *   safely denormalizable at write time -- see "countryCode IS
+ *   DENORMALIZED AT WRITE TIME" above.
  *
  * ---------------------------------------------------------------------
  * slug IS UNIQUE PER COUNTRY, NOT GLOBALLY
@@ -153,23 +234,45 @@ import type { City, GeoPoint } from './geo';
  * A city as rendered on `/admin/cities` and `/admin/cities/[id]`.
  *
  * Built as an intersection of the public wire `City` type with the
- * denormalized country context and the two audit fields the admin
- * console needs. See the file header for why these four fields are
- * added and why the type is not split into a Summary / View pair.
+ * country display context and the two audit fields the admin console
+ * needs. See the file header for why these four fields are added and
+ * why the type is not split into a Summary / View pair.
  */
 export type AdminCityView = City & {
   /**
-   * Display name of the parent country, denormalized at read time.
-   * Sourced from the joined `Country` document; NOT stored on the
-   * `City` document itself.
+   * Display name of the parent country.
+   *
+   * READ-TIME DENORMALIZED -- sourced from the joined `Country`
+   * document on every admin read, NOT stored on the `City` document.
+   * The join is bounded by page size (1-4 distinct parents per page
+   * in practice).
+   *
+   * Deliberately NOT write-time denormalized because `Country.name`
+   * is EDITABLE (see `UpdateCountryInput.name` in `./admin-country`).
+   * A write-time snapshot would go stale the moment a country was
+   * renamed. See the file header "countryCode IS DENORMALIZED AT
+   * WRITE TIME -- countryName IS NOT" for the full asymmetry.
    */
   readonly countryName: string;
 
   /**
    * ISO 3166-1 alpha-2 code of the parent country, uppercase.
-   * Denormalized at read time. Useful for the list row's country
-   * chip and for building the `?countryId=` filter link from the
-   * country detail page.
+   *
+   * WRITE-TIME DENORMALIZED -- stored on the `City` document itself
+   * as a first-class field (`City.countryCode`), set once at create
+   * from the parent country's `code`, and immutable thereafter
+   * because `countryId` is immutable. See the file header
+   * "countryCode IS DENORMALIZED AT WRITE TIME" for why.
+   *
+   * PRIMARY USE: the admin list groups cities by country, and the
+   * operator wants the groups sorted ALPHABETICALLY. Sorting by
+   * `countryId` clusters cities correctly but orders the GROUPS by
+   * ObjectId -- effectively random. `countryCode` is the sort key
+   * that makes "Germany → Nepal → UAE → US" possible in a single
+   * `.find()`.
+   *
+   * SECONDARY USES: the country chip on each list row, and building
+   * the `?countryId=` filter link from the country detail page.
    */
   readonly countryCode: string;
 
@@ -195,12 +298,20 @@ export type AdminCityView = City & {
  *
  * `center` is a `GeoPoint` -- `[longitude, latitude]` in that order.
  * See the file header for the ordering trap.
+ *
+ * NOTE: `countryCode` is NOT a field on this input. It is derived
+ * server-side from `countryId` -- the service already fetches the
+ * parent country to run its create-time guards, and reads `code`
+ * from that same lookup at no extra cost. Making it a client input
+ * would create a spoofing surface (a malicious caller could send a
+ * code that disagrees with the referenced country).
  */
 export interface CreateCityInput {
   /**
    * Mongo ObjectId string of the parent country. The target country
    * MUST be active -- see the file header for the `COUNTRY_NOT_ACTIVE`
-   * guard.
+   * guard. The service derives `countryCode` for the new city from
+   * this parent lookup.
    */
   readonly countryId: string;
 
@@ -238,6 +349,12 @@ export interface CreateCityInput {
  * DIFFERING `countryId` produces `CITY_COUNTRY_IMMUTABLE`. If we
  * simply omitted `countryId`, a client that tried to re-parent a
  * city would silently succeed with no visible change.
+ *
+ * NOTE: `countryCode` is NOT a field on this input. It is
+ * denormalized at write time from `countryId`, and because
+ * `countryId` is immutable, `countryCode` is immutable too -- there
+ * is nothing for an update to change. Sending the field would be a
+ * no-op at best and would create a spoofing surface at worst.
  */
 export interface UpdateCityInput {
   /**
