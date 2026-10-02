@@ -1,0 +1,398 @@
+/*
+ * AdminMediaList.module.css
+ *
+ * Companion stylesheet for `AdminMediaList.tsx`. Every class used in
+ * that file must exist here -- the codebase relies on Next's CSS
+ * Modules compile step to fail loudly on a missing class reference,
+ * and a class silently dropped here is a runtime console warning.
+ *
+ * ---------------------------------------------------------------------
+ * PALETTE
+ * ---------------------------------------------------------------------
+ *
+ *   Grey scale (chrome + secondary text):
+ *     #0f172a  near-black  -- primary text
+ *     #334155  slate       -- secondary text
+ *     #64748b  muted       -- tertiary text (relative times, dots)
+ *     #cbd5e1  border      -- input/card hairline
+ *     #e2e8f0  border-soft -- divider lines
+ *     #f1f5f9  surface     -- card background, thumbnail fallback bg
+ *     #f8fafc  surface-2   -- page-level surface, thumbnail bg
+ *
+ *   Semantic:
+ *     #059669  green       -- success / active / "live"
+ *     #d97706  amber       -- attention / draft / "in-progress"
+ *     #dc2626  red         -- destructive / error
+ *     #2563eb  accent      -- link primary
+ *     #7c3aed  purple      -- reserved (feature chips on pricing)
+ *
+ *   Same palette as `PricingDetailPanel.module.css` and
+ *   `page.module.css` in the admin pricing tree. Keep in sync when
+ *   either drifts.
+ *
+ * ---------------------------------------------------------------------
+ * CLASS HIERARCHY (top → bottom)
+ * ---------------------------------------------------------------------
+ *
+ *   .grid              -- the outer <ul>, responsive card grid
+ *   .card              -- one asset's <li>
+ *     .thumb           -- the square preview area
+ *       .thumbImage    -- the <img> inside (image assets)
+ *       .thumbFallback -- the neutral panel for video/raw
+ *         .thumbFallbackText   -- "VIDEO" / "FILE"
+ *         .thumbFallbackFormat -- "MP4" / "PDF" / etc
+ *     .meta            -- text block under the thumb
+ *       .name          -- originalName
+ *       .owner         -- ownerName ?? ownerEmail
+ *       .facts         -- format · size · time line
+ *         .format, .dot
+ *     .deletedStrip    -- shown when item.deletedAt !== null
+ *       .deletedBadge, .deletedTime
+ *     .confirmStrip    -- shown while confirming a delete
+ *       .confirmText
+ *       .confirmActions
+ *         .confirmDanger, .confirmCancel
+ *     .actionRow       -- default (live, not confirming)
+ *       .deleteButton, .detailLink
+ *     .errorText       -- inline error from a failed delete
+ *   .emptyState        -- zero results
+ *     .emptyText
+ *
+ * Every class in this list appears in `AdminMediaList.tsx`. Removing
+ * one without removing its TSX consumer is a dead reference -- grep
+ * first (see codebase rule 6.4).
+ */
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Grid
+ * ───────────────────────────────────────────────────────────────────── */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Card
+ *
+ * One asset. Vertical stack: thumb / meta / action-or-state.
+ * The `border` is explicit (not a shadow) so the grid reads as
+ * tiled, not floating. Same visual language as the pricing row.
+ * ───────────────────────────────────────────────────────────────────── */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  overflow: hidden;
+  transition: border-color 0.12s ease;
+}
+
+.card:hover {
+  border-color: #cbd5e1;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Thumbnail
+ *
+ * Square via the aspect-ratio property. `overflow: hidden` clips
+ * the image to the square frame.
+ * ───────────────────────────────────────────────────────────────────── */
+
+.thumb {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+  overflow: hidden;
+}
+
+.thumbImage {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Thumbnail fallback (video / raw)
+ *
+ * The asset has no visual preview we can render without a Cloudinary
+ * transform. We show a neutral panel with the class token and the
+ * file format so the card still communicates "what is this?".
+ * ───────────────────────────────────────────────────────────────────── */
+
+.thumbFallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: #f1f5f9;
+}
+
+.thumbFallbackText {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #475569;
+}
+
+.thumbFallbackFormat {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Meta block
+ * ───────────────────────────────────────────────────────────────────── */
+
+.meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px 8px;
+}
+
+.name {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f172a;
+  line-height: 1.35;
+  /* Ellipsis on overflow so a long originalName does not push the
+   * card height. `title` attribute on the element provides the full
+   * name on hover. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.owner {
+  margin: 0;
+  font-size: 12px;
+  color: #334155;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.facts {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: #64748b;
+  line-height: 1.4;
+}
+
+.format {
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #475569;
+}
+
+.dot {
+  color: #cbd5e1;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Deleted strip
+ *
+ * Renders in place of the action row for soft-deleted assets.
+ * Amber, not red -- the operator is looking at the audit view, not
+ * an error. Same amber the draft badge uses on the pricing list.
+ * ───────────────────────────────────────────────────────────────────── */
+
+.deletedStrip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #fef3c7;
+  border-top: 1px solid #fde68a;
+}
+
+.deletedBadge {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #92400e;
+}
+
+.deletedTime {
+  font-size: 11px;
+  color: #92400e;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Confirm strip
+ *
+ * Shown in place of the action row while the operator confirms a
+ * delete. Red-tinted to mark the destructive context. Same pattern
+ * as `PricingDetailPanel`'s activate-confirm strip.
+ * ───────────────────────────────────────────────────────────────────── */
+
+.confirmStrip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #fef2f2;
+  border-top: 1px solid #fecaca;
+}
+
+.confirmText {
+  margin: 0;
+  font-size: 12px;
+  color: #991b1b;
+  line-height: 1.45;
+}
+
+.confirmActions {
+  display: flex;
+  gap: 6px;
+}
+
+.confirmDanger,
+.confirmCancel {
+  /* Explicit border per codebase rule 6.9. Removing `border` from a
+   * button leaves the UA-default 2px outset border, which looks
+   * broken on a flat surface. */
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.1s ease, border-color 0.1s ease;
+}
+
+.confirmDanger {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #ffffff;
+}
+
+.confirmDanger:hover:not(:disabled) {
+  background: #b91c1c;
+  border-color: #b91c1c;
+}
+
+.confirmCancel {
+  background: #ffffff;
+  border-color: #e2e8f0;
+  color: #334155;
+}
+
+.confirmCancel:hover:not(:disabled) {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.confirmDanger:disabled,
+.confirmCancel:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Action row (default state: live, not confirming)
+ * ───────────────────────────────────────────────────────────────────── */
+
+.actionRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px 10px;
+  margin-top: auto;
+  /* `margin-top: auto` pushes the action row to the bottom of the
+   * card when the meta block is short. Keeps the buttons aligned
+   * across cards of different content heights. */
+}
+
+.deleteButton {
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #b91c1c;
+  background: #ffffff;
+  cursor: pointer;
+  transition: background 0.1s ease, border-color 0.1s ease;
+}
+
+.deleteButton:hover:not(:disabled) {
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.deleteButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.detailLink {
+  font-size: 12px;
+  font-weight: 500;
+  color: #2563eb;
+  text-decoration: none;
+}
+
+.detailLink:hover {
+  text-decoration: underline;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Inline error (CLOUDINARY_* failures)
+ * ───────────────────────────────────────────────────────────────────── */
+
+.errorText {
+  margin: 0;
+  padding: 8px 12px 10px;
+  font-size: 12px;
+  color: #991b1b;
+  background: #fef2f2;
+  border-top: 1px solid #fecaca;
+  line-height: 1.45;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Empty state
+ *
+ * Rendered by `<EmptyState />` when `visibleItems.length === 0`.
+ * Note: a NON-empty `items` prop can still lead here if all rows
+ * were locally hidden (the `MEDIA_NOT_FOUND` stale-row case). The
+ * copy is neutral -- "no assets match the current filters" -- so it
+ * reads correctly in both the "server returned nothing" and the
+ * "server returned rows we just hid" cases.
+ * ───────────────────────────────────────────────────────────────────── */
+
+.emptyState {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 16px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.emptyText {
+  margin: 0;
+  font-size: 13px;
+  color: #64748b;
+}

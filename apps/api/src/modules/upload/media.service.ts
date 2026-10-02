@@ -38,6 +38,39 @@
  *   the sibling. When a THIRD consumer appears, extract to a shared
  *   util then -- not before.
  *
+ * WHY `destroyOnCloudinary` IS EXPORTED (the admin console consumer)
+ *
+ *   The admin `/admin/media` slice deletes assets platform-wide --
+ *   the same destroy-then-soft-delete operation this file performs
+ *   on the caller's own assets, just with a different ownership
+ *   predicate (no `ownerId` filter instead of `ownerId: caller`).
+ *
+ *   Two choices were available: duplicate the helper, or export it.
+ *   The `computeSignature` precedent above ("duplicate for a second
+ *   consumer") was deliberately NOT followed here, because the two
+ *   cases are not equivalent:
+ *
+ *     - `computeSignature` is 4 lines of pure math. Duplicating it
+ *       costs a maintainer five seconds of reading, and the risk of
+ *       divergence is bounded by the algorithm being frozen by
+ *       Cloudinary.
+ *
+ *     - `destroyOnCloudinary` is 100+ lines of I/O with an error
+ *       taxonomy (config missing / network unreachable / non-2xx /
+ *       non-JSON body / unexpected result token) and a load-bearing
+ *       semantic (`result: 'not found'` → success, per the file
+ *       header below). A duplicate would drift the moment either
+ *       consumer's error taxonomy changed, and the divergence would
+ *       be silent until a production incident made it loud.
+ *
+ *   The export is the smaller surface change: one keyword, plus this
+ *   note. The function's contract is now stable for two callers.
+ *
+ *   A future THIRD consumer would still be the extraction threshold
+ *   -- into a `shared/cloudinary/` util module that both services
+ *   import. Not yet: two consumers is the natural limit of a service
+ *   export.
+ *
  * WHY DELETE CALLS CLOUDINARY SYNCHRONOUSLY (NOT VIA A JOB)
  *
  *   The alternative -- soft-delete now, queue a background destroy --
@@ -232,7 +265,7 @@ function toWire(doc: MediaAssetDoc): MediaAsset {
 }
 
 // ─────────────────────────────────────────────────────────────
-// Cloudinary destroy -- module-private
+// Cloudinary destroy -- shared with the admin console slice
 // ─────────────────────────────────────────────────────────────
 
 /**
@@ -273,6 +306,14 @@ interface CloudinaryDestroyResponse {
 /**
  * Destroy the bytes at Cloudinary for a given publicId + resourceType.
  *
+ * EXPORTED for the admin `/admin/media` slice, which performs the
+ * same destroy-then-soft-delete operation platform-wide. See the
+ * file header "WHY `destroyOnCloudinary` IS EXPORTED" for why this
+ * is a shared export and not a duplication. The function's contract
+ * is stable across both callers: a resolved promise means the bytes
+ * are gone (or were already gone); a thrown `ApiError` means they
+ * might still exist.
+ *
  * Throws `ApiError.internal` if Cloudinary credentials are missing
  * (same boundary rule as `upload.service.ts:signUpload`), and
  * `ApiError.badGateway` if Cloudinary's response is anything other
@@ -290,7 +331,7 @@ interface CloudinaryDestroyResponse {
  * any additional param in the body would require signing it, and we
  * send none.
  */
-async function destroyOnCloudinary(
+export async function destroyOnCloudinary(
   publicId: string,
   resourceType: MediaResourceType,
 ): Promise<void> {

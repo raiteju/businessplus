@@ -1,0 +1,185 @@
+/*
+ * page.module.css
+ *
+ * Companion stylesheet for `/admin/media/page.tsx`. Every class used
+ * in that file must exist here -- the codebase relies on Next's CSS
+ * Modules compile step to fail loudly on a missing class reference,
+ * and a class silently dropped here is a runtime console warning.
+ *
+ * ---------------------------------------------------------------------
+ * PALETTE
+ * ---------------------------------------------------------------------
+ *
+ *   Same palette as `AdminMediaList.module.css` and
+ *   `admin/pricing/page.module.css`. Keep in sync when either drifts.
+ *
+ *     #0f172a  near-black  -- primary text
+ *     #334155  slate       -- secondary text
+ *     #64748b  muted       -- tertiary text
+ *     #cbd5e1  border      -- hairline borders
+ *     #e2e8f0  border-soft -- divider lines
+ *     #f1f5f9  surface     -- tab hover bg
+ *     #f8fafc  surface-2   -- page-level surface
+ *     #2563eb  accent      -- active tab + link
+ *
+ * ---------------------------------------------------------------------
+ * CLASS HIERARCHY
+ * ---------------------------------------------------------------------
+ *
+ *   .container          -- the outer wrapper (max-width, padding)
+ *   .header             -- title + subtitle block
+ *     .title            -- <h1>
+ *     .subtitle         -- muted line under the h1
+ *   .tabs               -- the <nav> holding the three status tabs
+ *     .tab              -- one tab <Link>, default state
+ *     .tabActive        -- the current tab (aria-current="page")
+ *   .pagination         -- the footer nav (prev / status / next)
+ *     .paginationLink   -- enabled prev/next <Link>
+ *     .paginationDisabled -- disabled prev/next <span>
+ *     .paginationStatus -- "Page N of M" text
+ *
+ * All eleven classes are referenced in `page.tsx`.
+ */
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Container
+ *
+ * The AdminShell owns the outer chrome (sidebar + top bar). This
+ * container fills the main content slot with a comfortable reading
+ * width for a grid of tiles.
+ * ───────────────────────────────────────────────────────────────────── */
+
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 1200px;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Header
+ * ───────────────────────────────────────────────────────────────────── */
+
+.header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+.subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: #64748b;
+  line-height: 1.4;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Status tabs
+ *
+ * Horizontal row of three tabs. Bottom-bordered to match the
+ * `/admin/users` tab strip and `/admin/providers` tab strip --
+ * consistent chrome across the admin console.
+ * ───────────────────────────────────────────────────────────────────── */
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid #e2e8f0;
+  margin: 0;
+  padding: 0;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #64748b;
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  /* `margin-bottom: -1px` lifts the tab's border-bottom over the
+   * container's 1px hairline, so the active tab's underline sits
+   * flush against the row's bottom edge. Classic tab-strip trick. */
+  margin-bottom: -1px;
+  transition: color 0.1s ease, border-color 0.1s ease;
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: #334155;
+}
+
+.tabActive {
+  color: #2563eb;
+  border-bottom-color: #2563eb;
+}
+
+.tabActive:hover {
+  /* No color shift on hover for the active tab -- it is already the
+   * current page; changing its color on hover would suggest it is
+   * clickable to somewhere new (it is, to itself, but that is a
+   * no-op). */
+  color: #2563eb;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Pagination footer
+ *
+ * Three-part row: prev link / "Page N of M" / next link. Aligned to
+ * the horizontal edges so the operator's eye finds prev on the left
+ * and next on the right.
+ * ───────────────────────────────────────────────────────────────────── */
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  margin-top: 4px;
+}
+
+.paginationLink {
+  font-size: 13px;
+  font-weight: 500;
+  color: #2563eb;
+  text-decoration: none;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  transition: background 0.1s ease, border-color 0.1s ease;
+}
+
+.paginationLink:hover {
+  background: #f1f5f9;
+  border-color: #e2e8f0;
+}
+
+/* Rendered as a <span>, not a <Link> -- an unavailable page is not
+ * a navigable resource, and shipping a disabled-looking <Link> would
+ * be either a dead click or a "clickable to nowhere" UI lie. */
+.paginationDisabled {
+  font-size: 13px;
+  font-weight: 500;
+  color: #cbd5e1;
+  padding: 6px 12px;
+  cursor: not-allowed;
+  user-select: none;
+}
+
+.paginationStatus {
+  font-size: 12px;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}

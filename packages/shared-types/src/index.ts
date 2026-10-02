@@ -56,6 +56,52 @@
  *   its own -- requires confirming the existing union shape in
  *   `provider.ts` and is owed as a follow-up. It is NOT done here.
  *
+ * NO COLLISION FOR `./admin-media`
+ *
+ *   `./admin-media` exports exactly five names -- `AdminMediaStatusFilter`,
+ *   `AdminMediaAssetSummary`, `AdminMediaAssetView`,
+ *   `AdminMediaListQuery`, `AdminMediaDeleteResult`. None of them
+ *   collide with any other module in this barrel:
+ *
+ *     - `AdminMediaStatusFilter`     -- unique three-state union
+ *                                       ('live' | 'deleted' | 'all').
+ *                                       No other module declares a
+ *                                       status filter of this shape.
+ *
+ *     - `AdminMediaAssetSummary`     -- distinct from
+ *                                       `AdminProviderSummary`,
+ *                                       `AdminUserSummary`, and
+ *                                       `AdminPricingCountrySummary`.
+ *                                       The "Media" prefix names the
+ *                                       entity type.
+ *
+ *     - `AdminMediaAssetView`        -- distinct from `AdminCityView`,
+ *                                       `AdminCountryView`,
+ *                                       `AdminProviderView`,
+ *                                       `AdminUserView`, and
+ *                                       `AdminPricingCatalogView`.
+ *
+ *     - `AdminMediaListQuery`        -- distinct from
+ *                                       `MediaAssetListQuery` (which
+ *                                       lives in `./media` for the
+ *                                       user-scoped list). The
+ *                                       `Admin` prefix disambiguates
+ *                                       the two query shapes.
+ *
+ *     - `AdminMediaDeleteResult`     -- unique. The user-scoped
+ *                                       delete in `./media` does not
+ *                                       have a named result type
+ *                                       (it inlines `{ id }`), so no
+ *                                       collision is possible.
+ *
+ *   NOTE: `./admin-media` IMPORTS `MediaResourceType` from
+ *   `./media`. That is a regular `import type`, not a re-export --
+ *   so it does NOT double-export through the barrel. `./media`
+ *   remains the canonical source of `MediaResourceType`.
+ *
+ *   Therefore `./admin-media` ships as a plain `export *`, matching
+ *   the discipline of every module that has no collision.
+ *
  * NO COLLISION FOR `./admin-city`
  *
  *   `./admin-city` exports exactly three names -- `AdminCityView`,
@@ -140,28 +186,48 @@
  *
  * ALPHABETICAL NOTE FOR `./admin-country`
  *
- *   `./admin-country` sorts BEFORE `./admin-pricing` ("admin-country"
- *   < "admin-pricing" -- compare character by character after the
- *   shared "admin-c" / "admin-p" divergence: 'c' (99) < 'p' (112)
- *   at position 7). It also sorts before `./api` for the same reason
- *   all `./admin-*` entries do ('d' (100) < 'p' (112) after the
- *   shared leading 'a'). The line is placed after `./admin-city` and
- *   before `./admin-pricing` to keep the alphabetical discipline
- *   this header promises.
+ *   `./admin-country` sorts AFTER `./admin-city` and BEFORE
+ *   `./admin-media`:
+ *
+ *     "admin-city" vs "admin-country" -- shared "admin-c" prefix,
+ *     then position 7 differs: 'i' (105) < 'o' (111) -> "admin-city"
+ *     < "admin-country".
+ *
+ *     "admin-country" vs "admin-media" -- position 7 differs: 'c'
+ *     (99) < 'm' (109) -> "admin-country" < "admin-media".
+ *
+ *   The line is placed after `./admin-city` and before
+ *   `./admin-media` to keep the alphabetical discipline this header
+ *   promises.
+ *
+ * ALPHABETICAL NOTE FOR `./admin-media`
+ *
+ *   `./admin-media` sorts AFTER `./admin-country` and BEFORE
+ *   `./admin-pricing`:
+ *
+ *     "admin-country" vs "admin-media" -- position 7: 'c' (99) <
+ *     'm' (109) -> "admin-country" < "admin-media".
+ *
+ *     "admin-media" vs "admin-pricing" -- position 7: 'm' (109) <
+ *     'p' (112) -> "admin-media" < "admin-pricing".
+ *
+ *   The line is placed after `./admin-country` and before
+ *   `./admin-pricing` to keep the alphabetical discipline this
+ *   header promises.
  *
  * ALPHABETICAL NOTE FOR `./admin-pricing`
  *
- *   `./admin-pricing` sorts AFTER `./admin-country` and BEFORE
+ *   `./admin-pricing` sorts AFTER `./admin-media` and BEFORE
  *   `./admin-provider`:
  *
- *     "admin-country" vs "admin-pricing" -- 'c' (99) < 'p' (112) at
- *     position 7, so "admin-country" < "admin-pricing".
+ *     "admin-media" vs "admin-pricing" -- position 7: 'm' (109) <
+ *     'p' (112) -> "admin-media" < "admin-pricing".
  *
  *     "admin-pricing" vs "admin-provider" -- shared "admin-pr"
  *     prefix, then position 9 differs: 'i' (105) in "pricing" < 'o'
  *     (111) in "provider", so "admin-pricing" < "admin-provider".
  *
- *   The line is placed after `./admin-country` and before the
+ *   The line is placed after `./admin-media` and before the
  *   selective re-export of `./admin-provider` to keep the
  *   alphabetical discipline this header promises.
  *
@@ -215,6 +281,7 @@
 
 export * from './admin-city';
 export * from './admin-country';
+export * from './admin-media';
 export * from './admin-pricing';
 
 // Selective re-export -- see "COLLISION RESOLUTION FOR

@@ -35,10 +35,10 @@
  *
  *   The admin services (`admin-city.service.ts`,
  *   `admin-country.service.ts`, `admin-user.service.ts`,
- *   `admin-provider.service.ts`, `admin-pricing.service.ts`) throw
- *   DOMAIN ERRORS — custom classes that extend `Error` and carry a
- *   machine-readable `code` union alongside the human-readable
- *   `message`:
+ *   `admin-provider.service.ts`, `admin-pricing.service.ts`,
+ *   `admin-media.service.ts`) throw DOMAIN ERRORS — custom classes
+ *   that extend `Error` and carry a machine-readable `code` union
+ *   alongside the human-readable `message`:
  *
  *     export class AdminCityError extends Error {
  *       public readonly code: AdminCityErrorCode;
@@ -73,8 +73,35 @@
  *   The map below is the SINGLE SOURCE OF TRUTH for domain error
  *   code -> HTTP status in this API. Every service-layer error
  *   code must appear here. Codes from the handoff's wire contract
- *   tables for admin countries, cities, users, providers, and
- *   pricing are included.
+ *   tables for admin countries, cities, users, providers, pricing,
+ *   and media are included.
+ *
+ * ---------------------------------------------------------------------
+ * MEDIA CODES -- WHY THEY ARE HERE (EVEN THOUGH media.ts ALSO HAS THEM)
+ * ---------------------------------------------------------------------
+ *
+ *   The user-scoped media slice (`media.service.ts`) throws
+ *   `INVALID_PAGE` and `INVALID_PAGE_SIZE` via `ApiError` — those
+ *   instances carry `statusCode: 422` directly and never reach the
+ *   domain-error branch (see `normalizeToApiError` order: ApiError
+ *   passthrough runs first).
+ *
+ *   The admin media slice (`admin-media.service.ts`) throws the SAME
+ *   two code STRINGS via `AdminMediaError` — a domain error with no
+ *   `statusCode` field. Without the entries below, those throws
+ *   would fall through to the "unmapped domain error" fallback: 500
+ *   with a loud warn.
+ *
+ *   The two paths agree by construction on the WIRE (both produce a
+ *   422 for a bad page), but they arrive via different routes. The
+ *   map entries below are what makes the admin path agree with the
+ *   user path.
+ *
+ *   MEDIA_NOT_FOUND is admin-only today. The user-scoped delete
+ *   throws `ApiError.notFound('Media asset not found', { code:
+ *   'MEDIA_NOT_FOUND' })` — an `ApiError` instance, which also
+ *   bypasses this map. The admin delete throws `AdminMediaError`
+ *   with the same code, so it needs the mapping entry.
  *
  * ---------------------------------------------------------------------
  * UNKNOWN-CODES FALLBACK -- 500 + A LOUD WARN
@@ -99,13 +126,13 @@
  *
  *   The cleaner long-term shape is for `AdminCityError`,
  *   `AdminCountryError`, `AdminUserError`, `AdminProviderError`,
- *   and `AdminPricingError` to extend `ApiError` directly — each
- *   instance carrying its own `statusCode` at throw time, no map
- *   needed.
+ *   `AdminPricingError`, and `AdminMediaError` to extend `ApiError`
+ *   directly — each instance carrying its own `statusCode` at throw
+ *   time, no map needed.
  *
  *   That migration is NOT done here because:
  *
- *     1. It touches five service files, each with many throw sites.
+ *     1. It touches six service files, each with many throw sites.
  *
  *     2. It entangles the service layer with the transport layer,
  *        which the current architecture deliberately separates.
@@ -238,6 +265,17 @@ const DOMAIN_ERROR_STATUS: Readonly<Record<string, number>> = {
   PRICING_CATALOG_ALREADY_ACTIVE: 400,
   PRICING_CATALOG_NOT_ACTIVE: 400,
   PRICING_VALIDATION_ERROR: 400,
+
+  // ── Admin: Media (admin-media.service.ts) ───────────────────────
+  //
+  // See "MEDIA CODES -- WHY THEY ARE HERE" in the file header.
+  // `INVALID_PAGE` and `INVALID_PAGE_SIZE` reuse the code strings
+  // the user-scoped `media.service.ts` throws via `ApiError` -- the
+  // two paths agree on the wire, they just arrive via different
+  // branches of `normalizeToApiError`.
+  MEDIA_NOT_FOUND: 404,
+  INVALID_PAGE: 422,
+  INVALID_PAGE_SIZE: 422,
 };
 
 /**

@@ -20,6 +20,7 @@
  *   Live (href points at a real route):
  *     Dashboard      -> /admin
  *     Pages          -> /admin/pages
+ *     Media          -> /admin/media
  *     Users          -> /admin/users
  *     Providers      -> /admin/providers
  *     Countries      -> /admin/countries
@@ -27,7 +28,7 @@
  *     Pricing        -> /admin/pricing
  *
  *   Soon (href: undefined; disabled chip):
- *     Media, Moderation, Platform config
+ *     Moderation, Platform config
  *
  *   The `href: undefined` convention IS the "soon" signal. Adding a
  *   live route means changing one line of the NAV_SECTIONS array --
@@ -39,6 +40,10 @@
  *
  *   Pricing shipped live in the Pricing Management slice (Session D
  *   backend + Session E UI). Same one-line flip, same convention.
+ *
+ *   Media shipped live in the Admin Media Console slice -- the
+ *   platform-wide asset viewer/manager, backed by `/admin/media`
+ *   (list / detail / delete). Same one-line flip.
  *
  * ---------------------------------------------------------------------
  * WHY A CLIENT COMPONENT
@@ -161,7 +166,7 @@
  * WHY THE "SOON" CHIP ALSO HIDES WHEN COLLAPSED
  * ---------------------------------------------------------------------
  *
- *   The "Soon" chip next to Media, Moderation, Platform config is a
+ *   The "Soon" chip next to Moderation and Platform config is a
  *   horizontal affordance -- it sits to the right of the label. In
  *   a 64px rail there is no room. The chip hides, and the icon's
  *   greyed color alone signals "this is a placeholder".
@@ -234,7 +239,7 @@ const NAV_SECTIONS: readonly NavSection[] = [
       },
       {
         label: 'Media',
-        href: undefined,
+        href: '/admin/media',
         icon: <MediaIcon />,
       },
     ],

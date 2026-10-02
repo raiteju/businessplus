@@ -73,6 +73,7 @@
  *   /api/v1/admin/city-catalog/* -> adminCityCatalogRouter (Phase 13 admin catalog search)
  *   /api/v1/admin/countries/* -> adminCountryRouter    (Phase 13 admin country management)
  *   /api/v1/admin/matching/* -> matchingAdminRouter    (Phase 8.3 rerun)
+ *   /api/v1/admin/media/*   -> adminMediaRouter        (Admin media console)
  *   /api/v1/admin/pages/*   -> adminPageRouter         (Content CMS admin CRUD)
  *   /api/v1/admin/pricing/* -> adminPricingRouter      (Phase 13 admin pricing management)
  *   /api/v1/admin/providers/* -> adminProviderRouter   (Phase 13 admin provider verification)
@@ -103,7 +104,10 @@
  *   slice as a companion READ-ONLY reference surface. Admin PRICING
  *   management (`/admin/pricing`) is the eighth, shipped in the
  *   pricing editor slice -- the operator console for the per-country
- *   price books that gate premium monetization.
+ *   price books that gate premium monetization. Admin MEDIA
+ *   management (`/admin/media`) is the ninth -- the platform-wide
+ *   asset console, shipped as the first slice after the pricing
+ *   version-history work.
  *
  *   Phase 13 will continue to grow the admin surface substantially
  *   (moderation queue, platform-config). Each will be its own router
@@ -234,13 +238,21 @@
  *     deactivate  active      -> draft   (preserves version)
  *     update      draft       -> draft   (PATCH edits, draft-only)
  *
- *   WHY PATCH IS DRAFT-ONLY: the version-snapshot mechanism
- *   (`Order.pricingCatalogVersion`) is NOT wired yet. Editing a
- *   live subscription price in place would affect every existing
- *   subscriber on their next renewal -- a trust violation. The
- *   admin must deactivate first, edit, and reactivate. Once the
- *   snapshot field ships, this restriction can be relaxed. See
- *   `admin-pricing.service.ts` "WHY PATCH IS DRAFT-ONLY".
+ *   WHY PATCH IS DRAFT-ONLY: a live catalog is an AGREEMENT with
+ *   every customer who has already accepted it. Editing it in place
+ *   would retroactively rewrite that agreement, and every version
+ *   number would stop meaning anything. The admin must deactivate
+ *   first, edit, and reactivate -- which forces a version bump. The
+ *   discipline matches Stripe (you cannot edit a live Price) and
+ *   Shopify Markets. See `admin-pricing.service.ts` "WHY PATCH IS
+ *   DRAFT-ONLY".
+ *
+ *   VERSION HISTORY: every activation pushes a snapshot of the
+ *   promoted state into `PricingCatalog.versions[]`. The `Order`
+ *   model snapshots `pricingCatalogVersion` at checkout, so any
+ *   historical order resolves to the exact price book it was priced
+ *   against. See `PricingCatalog.model.ts` "WHY VERSION HISTORY
+ *   LIVES EMBEDDED".
  *
  *   THE LIST READ IS COUNTRY-DRIVEN: `GET /admin/pricing` returns
  *   EVERY country in the platform (including `not_enabled` ones),
@@ -257,6 +269,31 @@
  *   in a currency without plans is a valid admin action, but
  *   providers see the "finalizing" state until plans ship. The two
  *   gates are independent by design.
+ *
+ * ADMIN MEDIA MANAGEMENT
+ *
+ *   `adminMediaRouter` at `/admin/media` -- ADMIN media console.
+ *   Three endpoints (list, detail, delete). Every route is behind
+ *   `authenticate + authorize('admin')`.
+ *
+ *   NO RESTORE, NO PURGE. The delete endpoint destroys the bytes on
+ *   Cloudinary (irreversible) and soft-deletes the Mongo row. A
+ *   worker sweep hard-deletes the row past a grace window. Exposing
+ *   a manual "purge" to the console would let an operator skip the
+ *   audit trail -- not built.
+ *
+ *   THE USER-SCOPED SIBLING: `/uploads/*` (see the UPLOADS note
+ *   below) serves "show me MY assets"; `/admin/media/*` serves
+ *   "show me ANYONE'S assets". Same collection, different ownership
+ *   predicate -- and the ONLY thing distinguishing them at the
+ *   boundary is the admin role.
+ *
+ *   THE STATUS FILTER IS THREE-VALUED: live | deleted | all. A
+ *   boolean `includeDeleted` would collapse the last two and lose
+ *   the "show me only the trash" workflow that operators run before
+ *   a purge sweep or a GDPR response. See
+ *   `shared-types/src/admin-media.ts` "STATUS FILTER -- THREE
+ *   STATES, NOT TWO".
  *
  * PROVIDER ROUTER SCOPE
  *
@@ -294,7 +331,12 @@
  * UPLOADS - CROSS-CUTTING, ANY AUTHENTICATED ROLE (PHASE 14 SLICE B)
  *
  *   `uploadRouter` is mounted at `/uploads/*` and exposes
- *   `POST /uploads/sign`.
+ *   `POST /uploads/sign`, `POST /uploads/record`, `GET /uploads/mine`,
+ *   and `DELETE /uploads/:id`. The delete destroys the bytes on
+ *   Cloudinary and soft-deletes the row -- the same operation the
+ *   admin media console exposes platform-wide; the two share the
+ *   `destroyOnCloudinary` helper. See `media.service.ts` "WHY
+ *   `destroyOnCloudinary` IS EXPORTED".
  *
  * NOTIFICATIONS - PHASE 12 EMAIL + V20 IN-APP INBOX
  *
@@ -313,6 +355,7 @@ import { addressRouter } from '../modules/address/address.routes';
 import { adminCityRouter } from '../modules/admin/admin-city.routes';
 import { adminCityCatalogRouter } from '../modules/admin/admin-city-catalog.routes';
 import { adminCountryRouter } from '../modules/admin/admin-country.routes';
+import { adminMediaRouter } from '../modules/admin/admin-media.routes';
 import { adminPageRouter } from '../modules/admin/admin-page.routes';
 import { adminPricingRouter } from '../modules/admin/admin-pricing.routes';
 import { adminProviderRouter } from '../modules/admin/admin-provider.routes';
@@ -399,7 +442,11 @@ routes.use('/provider', providerRouter);
 // activate, deactivate).
 //   -- no delete; deactivation is the terminal operation.
 //   -- three-state machine: not_enabled | draft | active.
-//   -- PATCH is draft-only until Order.pricingCatalogVersion ships.
+//   -- PATCH is draft-only; version history is embedded.
+// Admin MEDIA management surface (list, detail, delete).
+//   -- no restore, no purge; delete is soft on our side and hard on
+//      Cloudinary's side.
+//   -- three-state status filter: live | deleted | all.
 // Phase 13 will add /admin/moderation, /admin/platform-config, etc.
 // as sibling mounts under `/admin`. Each admin concern mounts at its
 // own sub-prefix -- additions are strictly additive, no relocation of
@@ -408,6 +455,7 @@ routes.use('/admin/cities', adminCityRouter);
 routes.use('/admin/city-catalog', adminCityCatalogRouter);
 routes.use('/admin/countries', adminCountryRouter);
 routes.use('/admin/matching', matchingAdminRouter);
+routes.use('/admin/media', adminMediaRouter);
 routes.use('/admin/pages', adminPageRouter);
 routes.use('/admin/pricing', adminPricingRouter);
 routes.use('/admin/providers', adminProviderRouter);
@@ -429,9 +477,13 @@ routes.use('/payments', paymentRouter);
 // `/reviews/me` from matching the param route - see review.routes.ts.
 routes.use('/reviews', reviewRouter);
 
-// Phase 14 Slice B - Uploads (Cloudinary signature generation).
-// Cross-cutting, any authenticated role - see the UPLOADS note in the
-// file header for why this is not nested under a feature prefix.
+// Phase 14 Slice B - Uploads (Cloudinary signature generation +
+// user-scoped registry). Cross-cutting, any authenticated role - see
+// the UPLOADS note in the file header for why this is not nested
+// under a feature prefix.
+//
+// The matching ADMIN media console router (`adminMediaRouter`) is
+// mounted under `/admin/media` in the ADMIN NAMESPACE section above.
 routes.use('/uploads', uploadRouter);
 
 // Phase 12 email + v20 in-app inbox - Notifications.
