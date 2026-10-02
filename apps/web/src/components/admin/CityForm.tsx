@@ -30,8 +30,8 @@
  *   an INPUT METHOD for the form's fields -- the operator picks a
  *   catalog entry, and the form fields populate. Co-locating the
  *   search with the field state means `onSelect` calls the existing
- *   `setName`, `setSlug`, `setLng`, `setLat`, and `setTimezone`
- *   setters DIRECTLY.
+ *   `setName`, `setSlug`, `setLng`, `setLat`, `setTimezone`, and
+ *   `setServiceRadiusKm` setters DIRECTLY.
  *
  * ---------------------------------------------------------------------
  * WHY THE CATALOG SEARCH IS CREATE-MODE ONLY
@@ -57,39 +57,62 @@
  *     Springfield, IL (admin1Code: 'IL')  ->  springfield-il
  *     Springfield, MO (admin1Code: 'MO')  ->  springfield-mo
  *     Munich, BY (admin1Code: '02')       ->  munich      (numeric skipped)
- *     Kathmandu (admin1Code: '3')         ->  kathmandu   (numeric skipped)
  *
- *   WHY NUMERIC CODES ARE SKIPPED:
+ *   Numeric codes are skipped because GeoNames uses them internally
+ *   for many non-English-speaking countries; `munich-02` reads worse
+ *   than `munich` and disambiguates nothing a user recognizes.
  *
- *     GeoNames uses numeric admin1 codes internally for many
- *     non-English-speaking countries (Germany's codes are '01'
- *     through '16', Nepal's are '1' through '5'). Appending those
- *     produces `munich-02`, which disambiguates nothing a user
- *     recognizes and reads worse than `munich`. The heuristic
- *     therefore appends only when `admin1Code` is purely alphabetic
- *     -- which covers US states, Canadian provinces, and the
- *     handful of other countries that use alphabetic region codes.
+ * ---------------------------------------------------------------------
+ * RADIUS SUGGESTION FROM POPULATION
+ * ---------------------------------------------------------------------
  *
- *   WHY THIS IS A FORM-LEVEL FIX, NOT A SERVICE-LEVEL FIX:
+ *   When the operator picks a catalog entry, the form prefills
+ *   `serviceRadiusKm` from the entry's population band:
  *
- *     A service-level auto-suffix -- "on slug collision, silently
- *     write `springfield-2`" -- was considered and rejected. It is
- *     bad UX: the operator types one slug and the server writes a
- *     different one. The uniqueness constraint should reject the
- *     collision; the disambiguation belongs at the point where the
- *     operator is choosing, not after they have submitted.
+ *     >= 5M      ->  120 km
+ *     1M - 5M    ->   90 km
+ *     250k - 1M  ->   60 km
+ *     50k - 250k ->   40 km
+ *     < 50k      ->   25 km
+ *     null       ->  (left empty)
  *
- *     The service still enforces uniqueness (see
- *     `admin-city.service.ts`), and its conflict message is
- *     actionable. But the common case -- "I picked Springfield
- *     twice" -- is now prevented UP FRONT by this form.
+ *   WHY THESE NUMBERS:
  *
- *   WHY THE RESULT IS STILL OVERRIDABLE:
+ *     They mirror the manually-tuned radii in `seed-geo.ts`:
+ *     Dubai 60, Abu Dhabi 90, Kathmandu 25, NYC 50. The bands
+ *     interpolate those reference values by population. A larger
+ *     city naturally has a larger commute radius before the market
+ *     stops being "local"; a dense small city has a tight radius.
  *
- *     The generated slug lands in the form's `slug` state and is
- *     fully editable. The operator can accept `springfield-il`, or
- *     change it to `springfield-illinois` or `springfield-central`
- *     or anything else matching the slug rule.
+ *   WHY THIS IS ONLY A SUGGESTION:
+ *
+ *     Population is a PROXY for geographic spread, not a measurement
+ *     of it. Kathmandu (1.4M) sits in a valley ~25 km wide; its
+ *     suggested tier (90) would overshoot. Abu Dhabi (1.5M) sprawls
+ *     across ~90 km; its suggested tier (90) matches. The operator
+ *     knows the local geography; the tier gives them a starting
+ *     point, not an authority.
+ *
+ *     The value lands in the `serviceRadiusKm` state, is submitted
+ *     as a normal text input, and is validated by the same
+ *     client-side and server-side rules as a manually-typed radius.
+ *     Nothing downstream knows it was suggested.
+ *
+ *   WHY (a) -- PREFILL UNCONDITIONALLY -- AND NOT (b):
+ *
+ *     The catalog pick is a "start from a known city" action. The
+ *     operator expects the whole form to populate, not "some fields
+ *     populate if other fields happened to be empty." A conditional
+ *     prefill makes the form's behavior depend on invisible state
+ *     (whether the radius was already filled) and is harder to
+ *     reason about. If the operator wants a different radius, they
+ *     edit the field -- a one-second action with a pre-filled
+ *     starting point beats a blank field every time.
+ *
+ *     (b) was considered: prefill only when the radius is empty.
+ *     Rejected because it produces an inconsistent mental model and
+ *     solves a non-problem -- the operator picks a catalog entry
+ *     once, at the start, before typing any other field.
  *
  * ---------------------------------------------------------------------
  * WHY THE VALIDATION ERRORS ARE VISIBLE
@@ -100,10 +123,9 @@
  *   out "Create city" button. Three parts:
  *
  *     1. PER-FIELD BLURRED TRACKING -- errors appear only after a
- *        field has been blurred AND is invalid, so a pristine form
- *        does not show red.
+ *        field has been blurred AND is invalid.
  *     2. INLINE ERROR MESSAGES -- each invalid field gets a
- *        specific message, not a generic "invalid input".
+ *        specific message.
  *     3. FORM SUMMARY -- a single line above the action buttons.
  *
  * ---------------------------------------------------------------------
@@ -142,8 +164,7 @@
  *
  *   The parent page's `key={city.id:city.updatedAt}` forces a
  *   remount when server state changes, re-running every initializer
- *   with fresh data. A `useEffect` re-sync would fight React's
- *   reconciliation and produce render-then-update flashes.
+ *   with fresh data.
  */
 
 import { useRouter } from 'next/navigation';
@@ -197,6 +218,31 @@ const LNG_MIN = -180;
 const LNG_MAX = 180;
 const LAT_MIN = -90;
 const LAT_MAX = 90;
+
+/**
+ * Population band -> suggested service radius, in DESCENDING order
+ * of the population threshold. `suggestRadiusForPopulation` walks
+ * this array top-down and returns the first band whose threshold is
+ * met.
+ *
+ * The numbers mirror the tuned radii in `seed-geo.ts` -- see "RADIUS
+ * SUGGESTION FROM POPULATION" in the file header for the rationale.
+ *
+ * Kept as a const array (not a Map) because the iteration order is
+ * load-bearing: the FIRST matching threshold wins, and a Map's
+ * iteration order does not communicate "descending" as clearly as an
+ * ordered array does.
+ */
+const SUGGESTED_RADIUS_TIERS: readonly {
+  readonly minPopulation: number;
+  readonly radiusKm: number;
+}[] = [
+  { minPopulation: 5_000_000, radiusKm: 120 },
+  { minPopulation: 1_000_000, radiusKm: 90 },
+  { minPopulation: 250_000, radiusKm: 60 },
+  { minPopulation: 50_000, radiusKm: 40 },
+  { minPopulation: 0, radiusKm: 25 },
+];
 
 // -----------------------------------------------------------------------------
 // Blurred-field tracking shape
@@ -347,14 +393,13 @@ export function CityForm(props: CityFormProps) {
   /**
    * Prefill the form from a catalog entry the operator picked.
    *
-   * The slug is generated by `slugifyForCity`, which appends the
-   * entry's alphabetic `admin1Code` when one is present -- see
-   * "SLUG DISAMBIGUATION FROM admin1Code" in the file header.
+   * The slug is generated by `slugifyForCity` (admin1Code-aware); the
+   * radius is generated by `suggestRadiusForPopulation`. Both are
+   * fully overridable -- see the file header for the reasoning.
    *
    * Fields DELIBERATELY NOT filled:
-   *   serviceRadiusKm -- the operator chooses it.
-   *   isActive        -- create default (true) is correct.
-   *   countryId       -- already selected.
+   *   isActive  -- create default (true) is correct.
+   *   countryId -- already selected.
    */
   function handleCatalogSelect(entry: CityCatalogEntry): void {
     setName(entry.name);
@@ -362,6 +407,15 @@ export function CityForm(props: CityFormProps) {
     setLng(String(entry.center[0]));
     setLat(String(entry.center[1]));
     setTimezone(entry.timezone ?? '');
+
+    // Radius prefill -- only when population is known. A null
+    // population leaves the field unchanged (typically empty on a
+    // fresh create form), matching the pre-item-#3 behavior for
+    // that edge case.
+    const suggestedRadius = suggestRadiusForPopulation(entry.population);
+    if (suggestedRadius !== null) {
+      setServiceRadiusKm(String(suggestedRadius));
+    }
   }
 
   async function handleSubmit(
@@ -648,6 +702,8 @@ export function CityForm(props: CityFormProps) {
           <p className={styles.fieldHint}>
             Radius within which providers are considered local to
             this city. Whole number from {RADIUS_MIN} to {RADIUS_MAX}.
+            Suggested from population when a catalog entry is picked;
+            override freely.
           </p>
         )}
       </div>
@@ -769,10 +825,6 @@ function slugify(input: string): string {
  * See "SLUG DISAMBIGUATION FROM admin1Code" in the file header for
  * the full heuristic and the reasoning behind the alphabetic-only
  * rule.
- *
- * The result is validated against SLUG_REGEX; if the suffix would
- * somehow produce an invalid slug (defensive -- should not happen
- * with well-formed admin1Codes), the base slug is returned instead.
  */
 function slugifyForCity(
   name: string,
@@ -797,4 +849,42 @@ function slugifyForCity(
   // to the base. In practice every alphabetic admin1Code produces a
   // valid hyphen-suffixed slug.
   return SLUG_REGEX.test(candidate) ? candidate : base;
+}
+
+/**
+ * Suggest a service radius from a city's population band.
+ *
+ * Walks `SUGGESTED_RADIUS_TIERS` in descending order and returns the
+ * first band whose `minPopulation` the input meets. Returns `null`
+ * when `population` is `null` -- the caller decides whether to leave
+ * the field unchanged (it does) or produce a default (it does not).
+ *
+ * See "RADIUS SUGGESTION FROM POPULATION" in the file header for the
+ * tier values, the reference points they interpolate, and the
+ * reasoning about why this is only a suggestion.
+ *
+ * The last tier has `minPopulation: 0`, so any non-negative number
+ * matches at least that band. A negative population is a data error
+ * (GeoNames never emits one, and the model's `min: 0` validator would
+ * reject one on write); returning `null` for a negative value is the
+ * honest response -- it means "this is not a valid input for a
+ * suggestion."
+ */
+function suggestRadiusForPopulation(
+  population: number | null,
+): number | null {
+  if (population === null || population < 0) {
+    return null;
+  }
+
+  for (const tier of SUGGESTED_RADIUS_TIERS) {
+    if (population >= tier.minPopulation) {
+      return tier.radiusKm;
+    }
+  }
+
+  // Unreachable: the last tier's `minPopulation` is 0, so any
+  // non-negative population matches it. Kept as an explicit return
+  // for type-narrowing clarity.
+  return null;
 }
