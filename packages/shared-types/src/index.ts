@@ -63,16 +63,16 @@
  *   any other module in this barrel:
  *
  *     - `AdminCityView`  -- distinct from `AdminCountryView`,
- *                           `AdminProviderView`, `AdminUserView`.
- *                           The `City` / `Country` distinction is in
- *                           the name itself, so a future contributor
- *                           reading the export list sees at a glance
- *                           which entity each view describes.
+ *                           `AdminProviderView`, `AdminUserView`,
+ *                           `AdminPricingCountrySummary`, and
+ *                           `AdminPricingCatalogView`. The `City` /
+ *                           `Country` / `Pricing` distinctions are
+ *                           all in the names themselves.
  *
- *     - `CreateCityInput` -- distinct from `CreateCountryInput`. Same
- *                            naming discipline as the country slice.
+ *     - `CreateCityInput` -- distinct from `CreateCountryInput`.
  *
- *     - `UpdateCityInput` -- distinct from `UpdateCountryInput`. Same.
+ *     - `UpdateCityInput` -- distinct from `UpdateCountryInput` and
+ *                            `UpdatePricingCatalogInput`.
  *
  *   `./geo` DOES export a public `City` type, but that name is not
  *   re-exported here under an alias -- it lives on its own and the
@@ -80,57 +80,53 @@
  *   (`City`, `AdminCityView`) are distinct symbols in distinct
  *   modules, so no barrel-level collision arises.
  *
- *   Therefore `./admin-city` ships as a plain `export *`, matching
- *   the discipline of every module that has no collision. If a
- *   future module introduces a name that collides -- say a
- *   hypothetical `CityView` in `./geo` -- this line gets the same
- *   selective-export treatment as `./admin-provider`, and the
- *   collision resolution goes in a new header note here.
- *
  * NO COLLISION FOR `./admin-country`
  *
- *   `./admin-country` exports exactly four names -- `AdminCountryView`,
- *   `CreateCountryInput`, `UpdateCountryInput`, and (transitively,
- *   via `export type` on the `import` in the source file, none).
- *   None of them collide with any other module in this barrel.
+ *   `./admin-country` exports five names -- `AdminCountryView`,
+ *   `CreateCountryInput`, `UpdateCountryInput`,
+ *   `AdminCountryPickerEntry`, `EnableCountryInput`. None of them
+ *   collide with any other module in this barrel.
  *
- *   Therefore `./admin-country` ships as a plain `export *`,
+ * NO COLLISION FOR `./admin-pricing`
+ *
+ *   `./admin-pricing` exports exactly four names --
+ *   `AdminPricingState`, `AdminPricingCountrySummary`,
+ *   `AdminPricingCatalogView`, `UpdatePricingCatalogInput`. None of
+ *   them collide with any other module in this barrel:
+ *
+ *     - `AdminPricingState`          -- unique identifier across the
+ *                                       whole package. No other
+ *                                       module declares a "state"
+ *                                       union of this shape.
+ *
+ *     - `AdminPricingCountrySummary` -- distinct from
+ *                                       `AdminProviderSummary` and
+ *                                       `AdminUserSummary`. The
+ *                                       "Pricing" / "Provider" /
+ *                                       "User" prefix makes the
+ *                                       entity type explicit.
+ *
+ *     - `AdminPricingCatalogView`    -- distinct from
+ *                                       `AdminCityView`,
+ *                                       `AdminCountryView`,
+ *                                       `AdminProviderView`, and
+ *                                       `AdminUserView`. The
+ *                                       "PricingCatalog" infix
+ *                                       names the exact resource.
+ *
+ *     - `UpdatePricingCatalogInput`  -- distinct from
+ *                                       `UpdateCountryInput`,
+ *                                       `UpdateCityInput`, and
+ *                                       `UpdateUserInput`.
+ *
+ *   NOTE: `./admin-pricing` IMPORTS `CreditPackOption`,
+ *   `SubscriptionTierPricing`, and `TaxConfiguration` from
+ *   `./pricing`. These are regular `import type` statements, not
+ *   re-exports -- so they do NOT double-export through the barrel.
+ *   The public pricing module remains the canonical source.
+ *
+ *   Therefore `./admin-pricing` ships as a plain `export *`,
  *   matching the discipline of every module that has no collision.
- *   If a future module introduces a name that collides -- say a
- *   hypothetical `CountryView` in `./geo` -- this line gets the
- *   same selective-export treatment as `./admin-provider`, and the
- *   collision resolution goes in a new header note here.
- *
- * NO COLLISION FOR `./city-catalog`
- *
- *   `./city-catalog` exports exactly three names --
- *   `CityCatalogEntry`, `CityCatalogSearchParams`,
- *   `CityCatalogSearchResult`. None of them collide with any other
- *   module in this barrel:
- *
- *     - `CityCatalogEntry`        -- distinct from the public `City`
- *                                    (in `./geo`) and from
- *                                    `AdminCityView` (in
- *                                    `./admin-city`). The "Catalog"
- *                                    infix makes the entity type
- *                                    self-describing: a CANDIDATE
- *                                    place sourced from GeoNames,
- *                                    not an adopted market.
- *
- *     - `CityCatalogSearchParams` -- distinct from every other
- *                                    `*Params` type in the barrel.
- *                                    There is no other
- *                                    `CityCatalogSearchParams`.
- *
- *     - `CityCatalogSearchResult` -- distinct from every other
- *                                    `*Result` type. Its
- *                                    autocomplete-specific shape
- *                                    (no pagination cursor, has
- *                                    `total`) is unique to this
- *                                    module.
- *
- *   Therefore `./city-catalog` ships as a plain `export *`, matching
- *   the discipline of every module that has no collision.
  *
  * ALPHABETICAL NOTE FOR `./admin-city`
  *
@@ -144,22 +140,39 @@
  *
  * ALPHABETICAL NOTE FOR `./admin-country`
  *
- *   `./admin-country` sorts BEFORE `./admin-provider` ("admin-country"
- *   < "admin-provider" -- compare character by character after the
- *   shared "admin-" prefix: 'c' (99) < 'p' (112)). It also sorts
- *   before `./api` for the same reason both `./admin-*` entries do
- *   ('d' (100) < 'p' (112) after the shared leading 'a'). The line
- *   is placed after `./admin-city` and before `./admin-provider` to
- *   keep the alphabetical discipline this header promises.
+ *   `./admin-country` sorts BEFORE `./admin-pricing` ("admin-country"
+ *   < "admin-pricing" -- compare character by character after the
+ *   shared "admin-c" / "admin-p" divergence: 'c' (99) < 'p' (112)
+ *   at position 7). It also sorts before `./api` for the same reason
+ *   all `./admin-*` entries do ('d' (100) < 'p' (112) after the
+ *   shared leading 'a'). The line is placed after `./admin-city` and
+ *   before `./admin-pricing` to keep the alphabetical discipline
+ *   this header promises.
+ *
+ * ALPHABETICAL NOTE FOR `./admin-pricing`
+ *
+ *   `./admin-pricing` sorts AFTER `./admin-country` and BEFORE
+ *   `./admin-provider`:
+ *
+ *     "admin-country" vs "admin-pricing" -- 'c' (99) < 'p' (112) at
+ *     position 7, so "admin-country" < "admin-pricing".
+ *
+ *     "admin-pricing" vs "admin-provider" -- shared "admin-pr"
+ *     prefix, then position 9 differs: 'i' (105) in "pricing" < 'o'
+ *     (111) in "provider", so "admin-pricing" < "admin-provider".
+ *
+ *   The line is placed after `./admin-country` and before the
+ *   selective re-export of `./admin-provider` to keep the
+ *   alphabetical discipline this header promises.
  *
  * ALPHABETICAL NOTE FOR `./admin-provider`
  *
  *   `./admin-provider` sorts BEFORE `./admin-user` ("admin-provider"
- *   < "admin-user" -- compare character by character after the shared
- *   "admin-" prefix: 'p' (112) < 'u' (117)). It also sorts before
- *   `./api` for the same reason `./admin-user` does. The line is
- *   placed after `./admin-country` and before `./admin-user` to keep
- *   the alphabetical discipline this header promises.
+ *   < "admin-user" -- compare character by character after the
+ *   shared "admin-" prefix: 'p' (112) < 'u' (117)). It also sorts
+ *   before `./api` for the same reason `./admin-user` does. The line
+ *   is placed after `./admin-pricing` and before `./admin-user` to
+ *   keep the alphabetical discipline this header promises.
  *
  * ALPHABETICAL NOTE FOR `./admin-user`
  *
@@ -170,7 +183,7 @@
  *
  * ALPHABETICAL NOTE FOR `./city-catalog`
  *
- *   `./city-catalog` sorts AFTER `./catalog` and BEFORE `./currency`.
+ *   `./city-catalog` sorts AFTER `./catalog` and BEFORE `./currency`:
  *
  *     "cart" vs "catalog" -- shared "ca" prefix, then position 3
  *     differs: 'r' (114) < 't' (116) -> "cart" < "catalog".
@@ -202,6 +215,7 @@
 
 export * from './admin-city';
 export * from './admin-country';
+export * from './admin-pricing';
 
 // Selective re-export -- see "COLLISION RESOLUTION FOR
 // ./admin-provider" above. `ProviderStatus` is intentionally omitted

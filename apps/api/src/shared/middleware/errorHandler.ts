@@ -34,10 +34,11 @@
  * ---------------------------------------------------------------------
  *
  *   The admin services (`admin-city.service.ts`,
- *   `admin-country.service.ts`, and the sibling user / provider
- *   slices) throw DOMAIN ERRORS — custom classes that extend
- *   `Error` and carry a machine-readable `code` union alongside the
- *   human-readable `message`:
+ *   `admin-country.service.ts`, `admin-user.service.ts`,
+ *   `admin-provider.service.ts`, `admin-pricing.service.ts`) throw
+ *   DOMAIN ERRORS — custom classes that extend `Error` and carry a
+ *   machine-readable `code` union alongside the human-readable
+ *   `message`:
  *
  *     export class AdminCityError extends Error {
  *       public readonly code: AdminCityErrorCode;
@@ -72,8 +73,8 @@
  *   The map below is the SINGLE SOURCE OF TRUTH for domain error
  *   code -> HTTP status in this API. Every service-layer error
  *   code must appear here. Codes from the handoff's wire contract
- *   tables for admin countries, cities, users, and providers are
- *   included.
+ *   tables for admin countries, cities, users, providers, and
+ *   pricing are included.
  *
  * ---------------------------------------------------------------------
  * UNKNOWN-CODES FALLBACK -- 500 + A LOUD WARN
@@ -97,14 +98,14 @@
  * ---------------------------------------------------------------------
  *
  *   The cleaner long-term shape is for `AdminCityError`,
- *   `AdminCountryError`, and the sibling admin error classes to
- *   extend `ApiError` directly — each instance carrying its own
- *   `statusCode` at throw time, no map needed.
+ *   `AdminCountryError`, `AdminUserError`, `AdminProviderError`,
+ *   and `AdminPricingError` to extend `ApiError` directly — each
+ *   instance carrying its own `statusCode` at throw time, no map
+ *   needed.
  *
  *   That migration is NOT done here because:
  *
- *     1. It touches three or more service files (city, country,
- *        user, provider), each with eight-plus throw sites.
+ *     1. It touches five service files, each with many throw sites.
  *
  *     2. It entangles the service layer with the transport layer,
  *        which the current architecture deliberately separates.
@@ -113,7 +114,7 @@
  *        admin error status.
  *
  *   The migration is worth revisiting when the count of admin
- *   services grows past five, or when a service needs to emit a
+ *   services grows past eight, or when a service needs to emit a
  *   status that does not fit the semantic-code model (e.g. 429
  *   with a `Retry-After` header — an ApiError feature, not a code).
  */
@@ -228,6 +229,15 @@ const DOMAIN_ERROR_STATUS: Readonly<Record<string, number>> = {
   CANNOT_ACT_ON_SELF: 400,
   ALREADY_VERIFIED: 400,
   ALREADY_REJECTED: 400,
+
+  // ── Admin: Pricing (admin-pricing.service.ts) ───────────────────
+  PRICING_COUNTRY_NOT_FOUND: 404,
+  PRICING_CATALOG_NOT_FOUND: 404,
+  PRICING_CATALOG_ALREADY_EXISTS: 409,
+  PRICING_CATALOG_NOT_DRAFT: 400,
+  PRICING_CATALOG_ALREADY_ACTIVE: 400,
+  PRICING_CATALOG_NOT_ACTIVE: 400,
+  PRICING_VALIDATION_ERROR: 400,
 };
 
 /**
