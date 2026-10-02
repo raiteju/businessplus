@@ -93,7 +93,7 @@
  *   -- this schema allows that without a migration.
  *
  * ─────────────────────────────────────────────────────────────────
- * WHY `version` IS A MONOTONIC INTEGER
+ * WHY `version` IS A MONOTONIC INTEGER, AND WHY HISTORY IS EMBEDDED
  * ─────────────────────────────────────────────────────────────────
  *
  *   When an admin changes Full tier from AED 99 to AED 129, existing
@@ -101,25 +101,76 @@
  *   New subscribers pay AED 129.
  *
  *   The mechanism: every `Order` snapshots the catalog's `version` at
- *   CHECKOUT time (`Order.pricingCatalogVersion`, a future field).
- *   When the webhook fulfils a subscription, it reads the version
- *   from the Order, looks up that historical version, and bills
- *   against the snapshotted price.
+ *   CHECKOUT time (`Order.pricingCatalogVersion`). When support asks
+ *   "what price did this customer agree to?", the version number is
+ *   the reference that answers the question.
  *
- *   This schema enforces only that `version` is a positive integer
- *   and monotonically increasing (via the admin console, not via
- *   schema validation -- Mongo cannot express "greater than the
- *   previous version" declaratively). The service layer treats it
- *   as an immutable counter: bump on every activation, never
- *   decrement.
+ *   A version NUMBER alone is useless without a version STORE. If
+ *   the catalog only ever held the current price book, an order at
+ *   v3 could not be reconstructed once v4 shipped. So this schema
+ *   carries BOTH:
  *
- *   The alternative design -- a `pricing_history` collection with one
- *   row per activation -- is equally valid and may be adopted later.
- *   This schema is compatible with both approaches: the wire
- *   contract only promises that a `version` number exists and is
- *   monotonic, not where the historical versions are stored. If the
- *   history collection is adopted later, this field stays as the
- *   "current version" pointer.
+ *     - `version` -- the current version, a monotonic counter
+ *     - `versions[]` -- the complete history, one entry per
+ *                       activation, indexed by the `version` field
+ *                       inside each entry
+ *
+ *   The invariant the service layer maintains:
+ *
+ *     - `versions[]` contains exactly one entry per version number
+ *       that has ever been ACTIVE for this catalog.
+ *     - The entry with `version === this.version` (i.e. the last
+ *       element of the array, by construction) has contents that
+ *       MATCH the current top-level fields while the catalog is
+ *       active.
+ *     - Draft edits do NOT touch `versions[]`. A draft is an
+ *       uncommitted proposal; only ACTIVATION writes a new entry.
+ *       Deactivate-edit-reactivate therefore produces exactly one
+ *       new entry per activation -- which is the whole point of the
+ *       PATCH-draft-only restriction documented in
+ *       `admin-pricing.service.ts`.
+ *
+ *   WHY EMBEDDED (NOT A SEPARATE `pricing_catalog_versions` COLLECTION)
+ *
+ *     Every historical version is read TOGETHER with its parent
+ *     catalog. The only query is "give me version N of catalog X" --
+ *     and X is already loaded because the caller found the catalog by
+ *     countryId first. Embedding collapses that to zero extra reads.
+ *
+ *     A separate collection would add:
+ *
+ *       1. A cross-collection consistency invariant: the parent's
+ *          `version` field and the child's max `version` must agree,
+ *          forever, across every code path that touches either.
+ *       2. A two-document write on every activation (parent updated +
+ *          child inserted), which cannot be atomic without a
+ *          transaction and would introduce a window where the parent
+ *          points at a version the child does not yet have.
+ *       3. A new collection to migrate, index, seed, and monitor for
+ *          a shape that will accumulate at most a few dozen rows per
+ *          country over the platform's lifetime.
+ *
+ *     The size argument (16 MB document cap) is not a real
+ *     constraint at this scale: each version sub-document is roughly
+ *     400 bytes, so a country would need tens of thousands of
+ *     activations to approach the limit. If that ever became true
+ *     (it will not), older versions could be pruned to a cold
+ *     collection without changing the wire contract -- the contract
+ *     promises only that a version NUMBER exists, not where history
+ *     is stored.
+ *
+ *     This matches the industry pattern (Stripe Prices, Shopify
+ *     Markets): history lives attached to the current record because
+ *     the two are always read together and always changed together.
+ *
+ *   NULLABILITY / LEGACY ROWS
+ *
+ *     Catalogs created before `versions[]` shipped will have an
+ *     empty array. A one-shot backfill script
+ *     (`backfill-pricing-catalog-versions.ts`) seeds each existing
+ *     catalog with a single entry representing its current state at
+ *     its current version. After the backfill, the invariant holds
+ *     for every document.
  *
  * ─────────────────────────────────────────────────────────────────
  * WHY `isActive` AND `activatedAt` (DRAFT VS LIVE)
@@ -215,6 +266,11 @@
  *                               have an active catalog?"; also used
  *                               by any batch operation that iterates
  *                               live catalogs.
+ *
+ *   NO INDEX on `versions[]`. Historical lookups are sub-array scans
+ *   on an already-loaded document, not cross-document queries. The
+ *   array is bounded by activation count (single digits per year for
+ *   a mature market) so a linear scan is faster than an index seek.
  *
  *   Built explicitly by `seed-pricing.ts` via
  *   `PricingCatalog.createIndexes()`. With `autoIndex: false` in
@@ -411,6 +467,116 @@ const taxConfigurationSchema = new Schema<TaxConfigurationSubdoc>(
 );
 
 // ─────────────────────────────────────────────────────────────────
+// Sub-schema: PricingCatalogVersion
+//
+// Value object -- no identity. `_id: false`.
+//
+// One entry per ACTIVATION. Written by the service layer in
+// `admin-pricing.service.activateCatalog`, immediately before the
+// top-level `version` is bumped and `isActive` is flipped to true.
+//
+// WHY THIS EXISTS
+//
+//   `Order.pricingCatalogVersion` is a reference, not a source of
+//   truth. Without a stored snapshot per version, the reference
+//   points at nothing once the catalog has moved on. This
+//   sub-schema is what makes the reference resolvable, forever.
+//
+// WHY THE CONTENTS ARE A FULL COPY (not a diff)
+//
+//   A diff would require replaying every prior version to
+//   reconstruct version N, which is brittle (a corrupted middle
+//   version breaks every later lookup) and slow (N reads to answer
+//   one question). A full snapshot is a self-contained record: the
+//   entry with `version === N` fully describes the price book at
+//   version N, with no dependency on any other entry.
+//
+// WHY `activatedAt` IS REQUIRED HERE (not nullable like the parent's)
+//
+//   The parent's `activatedAt` is null while the catalog is in
+//   DRAFT. But a version entry only ever exists for a version that
+//   WAS active -- if it was never activated, there is nothing to
+//   snapshot. So by construction, every entry in this array has a
+//   real activation timestamp.
+// ─────────────────────────────────────────────────────────────────
+
+export interface PricingCatalogVersionSubdoc {
+  /** The version number this snapshot represents. Starts at 1. */
+  readonly version: number;
+
+  /**
+   * When this version went live. Non-null by construction -- see the
+   * sub-schema header "WHY `activatedAt` IS REQUIRED HERE".
+   */
+  readonly activatedAt: Date;
+
+  /** Snapshot of `creditPurchaseEnabled` as of this activation. */
+  readonly creditPurchaseEnabled: boolean;
+
+  /** Snapshot of `subscriptionEnabled` as of this activation. */
+  readonly subscriptionEnabled: boolean;
+
+  /**
+   * Full copy of the credit packs as of this activation. Uses the
+   * same `creditPackSchema` as the parent so a pack definition can
+   * never drift between "current" and "historical" shapes.
+   */
+  readonly creditPacks: CreditPackSubdoc[];
+
+  /**
+   * Full copy of the subscription tiers as of this activation. Same
+   * schema-sharing rationale as `creditPacks`.
+   */
+  readonly subscriptions: SubscriptionTierSubdoc[];
+
+  /**
+   * Snapshot of the tax configuration as of this activation. Tax
+   * rates are legally part of what the customer agreed to pay, so
+   * historical accuracy matters here as much as for prices.
+   */
+  readonly tax: TaxConfigurationSubdoc;
+}
+
+const pricingCatalogVersionSchema = new Schema<PricingCatalogVersionSubdoc>(
+  {
+    version: {
+      type: Number,
+      required: [true, 'version entry must carry its version number'],
+      min: [1, 'version entry must be >= 1'],
+      validate: {
+        validator: (v: number): boolean => Number.isInteger(v),
+        message: 'version entry must be an integer',
+      },
+    },
+    activatedAt: {
+      type: Date,
+      required: [true, 'version entry must carry its activation date'],
+    },
+    creditPurchaseEnabled: {
+      type: Boolean,
+      required: true,
+    },
+    subscriptionEnabled: {
+      type: Boolean,
+      required: true,
+    },
+    creditPacks: {
+      type: [creditPackSchema],
+      default: [],
+    },
+    subscriptions: {
+      type: [subscriptionTierSchema],
+      default: [],
+    },
+    tax: {
+      type: taxConfigurationSchema,
+      required: true,
+    },
+  },
+  { _id: false },
+);
+
+// ─────────────────────────────────────────────────────────────────
 // Document interface
 // ─────────────────────────────────────────────────────────────────
 
@@ -480,9 +646,27 @@ export interface PricingCatalogSchema {
    * for the initial seed. Bumped by the admin console on every
    * activation. Orders snapshot this value at checkout time so a
    * mid-flight price change never rewrites an existing agreement.
-   * See the file header "WHY `version` IS A MONOTONIC INTEGER".
+   * See the file header "WHY `version` IS A MONOTONIC INTEGER, AND
+   * WHY HISTORY IS EMBEDDED".
    */
   version: number;
+
+  /**
+   * Complete activation history, one entry per version that has ever
+   * been ACTIVE for this catalog. The last entry (by construction)
+   * matches the current top-level fields while the catalog is
+   * active; earlier entries are immutable snapshots.
+   *
+   * Draft edits do NOT touch this array -- only activation writes a
+   * new entry. This is what makes `Order.pricingCatalogVersion`
+   * resolvable: the caller reads the Order, gets an integer N, and
+   * looks up `versions.find(v => v.version === N)` on the parent
+   * catalog.
+   *
+   * See the file header for the full rationale, including why this
+   * is embedded rather than a separate collection.
+   */
+  versions: PricingCatalogVersionSubdoc[];
 
   /**
    * When the current version went live. `null` while the catalog is
@@ -577,6 +761,10 @@ const pricingCatalogSchema = new Schema<PricingCatalogSchema>(
         validator: (v: number): boolean => Number.isInteger(v),
         message: 'version must be an integer',
       },
+    },
+    versions: {
+      type: [pricingCatalogVersionSchema],
+      default: [],
     },
     activatedAt: {
       type: Date,

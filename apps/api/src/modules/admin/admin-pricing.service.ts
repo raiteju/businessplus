@@ -27,10 +27,10 @@
  *       -- the draft-edit PATCH. Rejects live catalogs.
  *
  *     activateCatalog(countryId, actorUserId)
- *       -- draft → active. Bumps version. Validates publishability.
+ *       -- draft → active. Bumps version, pushes a history snapshot.
  *
  *     deactivateCatalog(countryId, actorUserId)
- *       -- active → draft. Preserves version.
+ *       -- active → draft. Preserves version, does NOT touch history.
  *
  *   NO DELETE. Catalogs are NEVER deleted. See "WHAT THIS FILE
  *   DOES NOT DO" below.
@@ -47,7 +47,8 @@
  *              │                  │
  *              │ activateCatalog()│ updateDraftCatalog()
  *              │ (validate +      │ (edit content)
- *              │  bump version)   │
+ *              │  bump version +  │
+ *              │  push snapshot)  │
  *              ▼                  │
  *           [active] ─────────────┘
  *              │
@@ -81,27 +82,39 @@
  *       - catalog must be active       → PRICING_CATALOG_NOT_ACTIVE
  *
  * ─────────────────────────────────────────────────────────────────
- * WHY PATCH IS DRAFT-ONLY (the load-bearing decision)
+ * WHY PATCH IS DRAFT-ONLY (the load-bearing policy)
  * ─────────────────────────────────────────────────────────────────
  *
  *   `updateDraftCatalog` refuses to write to a LIVE catalog. The
  *   admin must deactivate first, edit the resulting draft, and
  *   reactivate. The version bumps on reactivation.
  *
- *   WHY -- THE VERSION SNAPSHOT IS NOT WIRED YET:
+ *   WHY -- VERSION DISCIPLINE:
  *
- *     The pricing model documents a version-snapshot pattern
- *     (`Order.pricingCatalogVersion`) where each order records the
- *     catalog version at checkout, and webhook fulfillment reads
- *     prices from that snapshot. That field is NOT shipped -- the
- *     model header explicitly calls it "a future field".
+ *     `Order.pricingCatalogVersion` records the catalog version that
+ *     priced each order (see `payment.service.ts` "PRICING CATALOG
+ *     VERSION" and `Order.model.ts` "PRICING SNAPSHOT"). For that
+ *     reference to be meaningful, every ACTIVATION must produce
+ *     exactly ONE new price book, and every live catalog must be
+ *     immutable for the duration of its active period.
  *
- *     Without it, editing a live subscription price in place would
- *     affect EVERY existing subscriber on their next renewal. For
- *     credits (one-time) it would be harmless; for subscriptions
- *     (recurring) it is a trust violation.
+ *     If live PATCH were allowed without a version bump, two Orders
+ *     could carry the same `pricingCatalogVersion` while having
+ *     different `items[].unitPrice` values. The version number would
+ *     become a lie -- it claims to identify "the price book", but no
+ *     single price book produces both orders. Support would lose the
+ *     ability to say "this customer bought at v5" and have that mean
+ *     anything.
  *
- *   WHY -- EVERY MATURE BILLING SYSTEM DOES THIS:
+ *     If live PATCH were allowed WITH an auto-bump on every write,
+ *     every typo fix and label tweak would consume a version number.
+ *     The history would fill with noise, and "which version was this
+ *     order priced at?" would stop being a useful signal.
+ *
+ *     Draft-edit-reactivate forces every price change to be a
+ *     deliberate, versioned release. That is the intended shape.
+ *
+ *   WHY -- THE INDUSTRY PATTERN:
  *
  *     Stripe: you cannot edit a live Price. You archive it and
  *     create a new one.
@@ -113,13 +126,58 @@
  *     every customer who has already accepted it. Editing it in
  *     place retroactively rewrites that agreement.
  *
- *   WHEN ORDER SNAPSHOTS SHIP:
+ *   WHEN (IF EVER) TO RELAX:
  *
- *     Once `Order.pricingCatalogVersion` lands and webhook
- *     fulfillment reads from snapshots, this restriction can be
- *     relaxed -- editing a live catalog becomes safe because
- *     historical orders would still bill against their original
- *     version. That is a follow-up slice.
+ *     A future slice could allow live PATCH on catalogs whose
+ *     country has zero live subscriptions and zero unsettled credit
+ *     orders. That would be a policy change, not a technical one --
+ *     `versions[]` now makes the technical side safe, but the
+ *     discipline is still preferable. Default: keep the restriction
+ *     until a real workflow demands otherwise.
+ *
+ * ─────────────────────────────────────────────────────────────────
+ * VERSION HISTORY -- WHAT ACTIVATE WRITES
+ * ─────────────────────────────────────────────────────────────────
+ *
+ *   `PricingCatalog.versions[]` is an append-only log with one entry
+ *   per version that has ever been LIVE. See
+ *   `PricingCatalog.model.ts` "WHY VERSION HISTORY LIVES EMBEDDED"
+ *   for the schema-side rationale.
+ *
+ *   WHO WRITES:
+ *
+ *     Only `activateCatalog` appends to it. It builds the snapshot
+ *     from the freshly-validated draft state, TAGS it with the NEW
+ *     version number (not the current one), and passes it through
+ *     `setActiveState` as `versionSnapshot`. The repository performs
+ *     the append in the same atomic document update that flips
+ *     `isActive` -- so there is no window where the catalog is live
+ *     but its current version is absent from the history.
+ *
+ *     `deactivateCatalog` does NOT write. Deactivation preserves the
+ *     version; producing a new history entry would be a lie (nothing
+ *     new went live).
+ *
+ *     `enablePricingForCountry` and `updateDraftCatalog` do NOT
+ *     write. A draft is an uncommitted proposal; the history reflects
+ *     only states that were actually LIVE.
+ *
+ *   WHO READS:
+ *
+ *     The repository's `findCatalogByCountryId` includes `versions[]`
+ *     on the read row. Nothing in this file consumes it after the
+ *     write -- the wire view (`AdminPricingCatalogView`) does not
+ *     expose history yet. See "TRACKED FOLLOW-UPS".
+ *
+ *   THE ORDER-OFF-BY-ONE HAZARD:
+ *
+ *     The pushed snapshot MUST carry the version it is BECOMING, not
+ *     the version it currently IS. A catalog at `version: 2` that we
+ *     are about to promote to `v3` pushes a snapshot labeled `v3`.
+ *     Getting this backwards would make every historical lookup off
+ *     by one -- an Order at v3 would resolve to the v2 price book.
+ *     `setActiveState` carries a matching integrity guard that
+ *     throws when `versionSnapshot.version !== state.version`.
  *
  * ─────────────────────────────────────────────────────────────────
  * WHY ENABLE CREATES A DRAFT (not a live catalog)
@@ -225,13 +283,14 @@
  * VERSION SEMANTICS -- ACTIVATION BUMPS BY 1
  * ─────────────────────────────────────────────────────────────────
  *
- *   Every `activateCatalog` call writes `version = current + 1`.
+ *   Every `activateCatalog` call writes `version = current + 1` AND
+ *   appends a snapshot of the state being promoted into
+ *   `versions[]` -- both in the same atomic write.
  *
  *   This produces the invariant: any two LIVE catalogs for the same
  *   country, at different points in time, have different version
- *   numbers. It is what lets `Order.pricingCatalogVersion` (once
- *   shipped) unambiguously reference the exact price book the
- *   customer accepted.
+ *   numbers, and each version number resolves to exactly one
+ *   snapshot in the history.
  *
  *   CONSEQUENCE -- the first activation of a console-created draft
  *   lands at v2, not v1. The v1 slot is reserved for seed-created
@@ -240,13 +299,15 @@
  *   an acceptable asymmetry -- the version's PURPOSE is
  *   distinguishing snapshots, not producing a specific number.
  *
- *   DEACTIVATION DOES NOT BUMP. The version reflects "the last
- *   published price book", not "how many state transitions have
- *   happened". A deactivated draft at v2 re-activates to v3 (with
- *   the new content the admin edited while it was a draft).
+ *   DEACTIVATION DOES NOT BUMP AND DOES NOT SNAPSHOT. The version
+ *   reflects "the last published price book". A deactivated draft
+ *   at v2 re-activates to v3 (with the new content the admin edited
+ *   while it was a draft), and the v3 snapshot captures that new
+ *   content.
  *
  *   See `PricingCatalog.model.ts` "WHY `version` IS A MONOTONIC
- *   INTEGER" for the storage-side rationale.
+ *   INTEGER, AND WHY HISTORY IS EMBEDDED" for the storage-side
+ *   rationale.
  *
  * ─────────────────────────────────────────────────────────────────
  * WHY THE UPDATE PATH USES upsertCatalog, NOT applyCatalogPatch
@@ -310,33 +371,43 @@
  *   strings and Dates to ISO strings. This is the same boundary the
  *   sibling admin services own.
  *
+ *   `versions[]` is deliberately NOT part of the wire view today.
+ *   The admin reads history through the model, not through the API.
+ *   See "TRACKED FOLLOW-UPS".
+ *
  * ─────────────────────────────────────────────────────────────────
  * TRACKED FOLLOW-UPS
  * ─────────────────────────────────────────────────────────────────
  *
- *   1. `apps/api/src/shared/middleware/errorHandler.ts` must add
- *      the seven PRICING_* codes to its DOMAIN_ERROR_STATUS map.
- *      Until then, an AdminPricingError falls through to the loud
- *      500 + "Unmapped domain error code" warn path -- which is the
- *      correct failure mode (visible immediately) but not the
- *      target status.
- *
- *   2. `admin-pricing.repository.ts`'s `applyCatalogPatch` should
+ *   1. `admin-pricing.repository.ts`'s `applyCatalogPatch` should
  *      take an `actorUserId` parameter and write `updatedBy`, so
  *      the update path can use it directly instead of the
  *      full-replace `upsertCatalog`. Mechanical.
  *
- *   3. Once `Order.pricingCatalogVersion` ships, the "PATCH is
- *      draft-only" restriction can be relaxed -- see "WHY PATCH IS
- *      DRAFT-ONLY".
+ *   2. The frontend has no view of `versions[]` yet. Once a
+ *      support workflow needs "show me what vN priced", expose a
+ *      read on `AdminPricingCatalogView` and render it on the
+ *      detail page. Not urgent -- the history is stored and
+ *      queryable today.
+ *
+ *   3. Run `backfill-pricing-catalog-versions.ts` once, after this
+ *      slice ships, BEFORE the admin console is used to edit any
+ *      pre-existing catalog. The script seeds each catalog's
+ *      current state as a single entry at its current version.
+ *      Until it runs, an activate of an un-backfilled catalog
+ *      would push a snapshot but the catalog's PRIOR version
+ *      would remain absent from history. The script is the bridge
+ *      from "history starts today" to "history goes back to the
+ *      last activation".
  *
  * ─────────────────────────────────────────────────────────────────
  * WHAT THIS FILE DOES NOT DO
  * ─────────────────────────────────────────────────────────────────
  *
  *   - NO DELETE. Catalogs are never deleted. Deleting would orphan
- *     every historical order that snapshotted a version (once that
- *     field ships). Deactivation is the terminal operation.
+ *     every historical order that snapshotted a version. There is
+ *     no delete path in this file, in the repository, or in the
+ *     controller. Deactivation is the terminal operation.
  *
  *   - NO cross-country operations. Every function operates on ONE
  *     country. Bulk-activating all countries is not a workflow the
@@ -354,6 +425,10 @@
  *     country is a visible change (new purchase buttons appear) but
  *     not announced. A future slice can add a "Premium is here"
  *     notification job; not this one.
+ *
+ *   - NO history read API. `versions[]` is written by this file and
+ *     read by the backfill script and (future) admin history viewer,
+ *     but is not surfaced on the wire today.
  */
 
 import type {
@@ -377,6 +452,7 @@ import {
 
 import type {
   CreditPackSubdoc,
+  PricingCatalogVersionSubdoc,
   SubscriptionTierSubdoc,
 } from '../../shared/models/PricingCatalog.model';
 
@@ -485,6 +561,11 @@ function toAdminPricingCountrySummary(
  * fallback here mirrors `admin-city.repository.ts`'s
  * `enrichWithCountry`: `''` for the code, `'(unknown)'` for the
  * name.
+ *
+ * Deliberately does NOT surface `versions[]` on the wire -- see
+ * "TRACKED FOLLOW-UPS" in the file header. The row carries it
+ * because the write paths need it in-hand after a mutation; the
+ * wire view drops it.
  */
 function toAdminPricingCatalogView(
   row: AdminPricingCatalogRow,
@@ -590,6 +671,8 @@ export async function getCatalogByCountryId(
  *   - tax:             DEFAULT_NEW_CATALOG_TAX (see file header)
  *   - isActive:        false
  *   - version:         INITIAL_DRAFT_VERSION (1)
+ *   - versions:        [] (a draft has no history -- see "VERSION
+ *                       HISTORY -- WHAT ACTIVATE WRITES")
  *   - activatedAt:     null
  *   - updatedBy:       the acting admin's User id
  *
@@ -639,6 +722,9 @@ export async function enablePricingForCountry(
 
   // Compose the wire view directly from the written doc + the
   // Country we already have in hand. No second fetch needed.
+  //
+  // `versions` is supplied to satisfy the row type; the wire mapper
+  // drops it (see the mapper JSDoc).
   return toAdminPricingCatalogView({
     _id: written._id,
     countryId: written.countryId,
@@ -652,6 +738,7 @@ export async function enablePricingForCountry(
     tax: written.tax,
     isActive: written.isActive,
     version: written.version,
+    versions: written.versions,
     activatedAt: written.activatedAt,
     updatedBy: written.updatedBy,
     createdAt: written.createdAt,
@@ -677,6 +764,10 @@ export async function enablePricingForCountry(
  *
  * Tax semantics: whole-object replacement. Sending `tax` writes all
  * three sub-fields together; sending nothing leaves it unchanged.
+ *
+ * Does NOT touch `versions[]` -- the repository's write paths are
+ * blind to it by construction, and a draft edit is not a live
+ * event. See "VERSION HISTORY -- WHAT ACTIVATE WRITES".
  *
  * @param countryId    - the Country's Mongo ObjectId as a string.
  * @param input        - the partial patch. Empty `{}` is a legal no-op.
@@ -737,6 +828,10 @@ export async function updateDraftCatalog(
   // the same as the last writer, we still write -- updating
   // `updatedBy` to the current actor is correct because "the last
   // touch was by this admin" is the honest answer.
+  //
+  // `versions` is not part of the write input -- the repository's
+  // `$set` clause ignores it, so any existing history survives
+  // untouched.
   const written = await upsertCatalog({
     countryId: existing.countryId.toString(),
     currency: existing.currency,
@@ -764,6 +859,7 @@ export async function updateDraftCatalog(
     tax: written.tax,
     isActive: written.isActive,
     version: written.version,
+    versions: written.versions,
     activatedAt: written.activatedAt,
     updatedBy: written.updatedBy,
     createdAt: written.createdAt,
@@ -772,8 +868,9 @@ export async function updateDraftCatalog(
 }
 
 /**
- * Transition a DRAFT catalog to ACTIVE. Bumps the version and sets
- * `activatedAt` to now.
+ * Transition a DRAFT catalog to ACTIVE. Bumps the version, sets
+ * `activatedAt` to now, and appends a snapshot of the promoted state
+ * into `versions[]` -- all in a single atomic document write.
  *
  * GUARDS:
  *   1. Catalog must exist         → PRICING_CATALOG_NOT_FOUND
@@ -786,6 +883,14 @@ export async function updateDraftCatalog(
  * that AT LEAST ONE feature (credits or subscriptions) be enabled.
  * See "WHY PATCH AND ACTIVATE VALIDATE DIFFERENTLY" in the file
  * header.
+ *
+ * SNAPSHOT ORDERING -- THE OFF-BY-ONE HAZARD:
+ *
+ *   The snapshot is tagged with the version it is BECOMING
+ *   (`newVersion`), not the version the catalog currently holds.
+ *   See "VERSION HISTORY -- WHAT ACTIVATE WRITES" in the file
+ *   header for the full rationale. The repository carries a
+ *   matching integrity guard that throws on mismatch.
  *
  * @param countryId    - the Country's Mongo ObjectId as a string.
  * @param actorUserId  - the acting admin User's _id as a string.
@@ -827,11 +932,34 @@ export async function activateCatalog(
   const newVersion = existing.version + 1;
   const now = new Date();
 
+  // Build the snapshot of the state being promoted to live.
+  //
+  // Ordering note: the snapshot is tagged with `newVersion`, not
+  // `existing.version`. See the file header's "VERSION HISTORY --
+  // WHAT ACTIVATE WRITES" section for the off-by-one hazard.
+  //
+  // The spread operators on `creditPacks` and `subscriptions` are
+  // required, not cosmetic: the row type carries them as `readonly
+  // T[]` (see Lesson 420) and the subdoc type requires `T[]`. A
+  // shallow copy also decouples the snapshot from any future
+  // mutation of the array reference -- we are not mutating them, but
+  // the pattern is defensive.
+  const snapshot: PricingCatalogVersionSubdoc = {
+    version: newVersion,
+    activatedAt: now,
+    creditPurchaseEnabled: existing.creditPurchaseEnabled,
+    subscriptionEnabled: existing.subscriptionEnabled,
+    creditPacks: [...existing.creditPacks],
+    subscriptions: [...existing.subscriptions],
+    tax: existing.tax,
+  };
+
   const written = await setActiveState(countryId, {
     isActive: true,
     activatedAt: now,
     version: newVersion,
     updatedBy: actorUserId,
+    versionSnapshot: snapshot,
   });
 
   if (written === null) {
@@ -859,6 +987,7 @@ export async function activateCatalog(
     tax: written.tax,
     isActive: written.isActive,
     version: written.version,
+    versions: written.versions,
     activatedAt: written.activatedAt,
     updatedBy: written.updatedBy,
     createdAt: written.createdAt,
@@ -868,7 +997,7 @@ export async function activateCatalog(
 
 /**
  * Transition an ACTIVE catalog back to DRAFT. Preserves the version.
- * Clears `activatedAt`.
+ * Clears `activatedAt`. Does NOT append to `versions[]`.
  *
  * GUARDS:
  *   1. Catalog must exist        → PRICING_CATALOG_NOT_FOUND
@@ -876,10 +1005,12 @@ export async function activateCatalog(
  *
  * Deactivation is the "I need to change these prices" first step.
  * The admin follows with edits and a reactivation, which bumps the
- * version.
+ * version AND snapshots the new content.
  *
- * The version is PRESERVED (not reset, not bumped) -- see "VERSION
- * SEMANTICS -- ACTIVATION BUMPS BY 1" in the file header.
+ * The version is PRESERVED (not reset, not bumped) and the history
+ * is UNTOUCHED -- nothing new went live. See "VERSION SEMANTICS --
+ * ACTIVATION BUMPS BY 1" and "VERSION HISTORY -- WHAT ACTIVATE
+ * WRITES" in the file header.
  *
  * @param countryId    - the Country's Mongo ObjectId as a string.
  * @param actorUserId  - the acting admin User's _id as a string.
@@ -911,6 +1042,8 @@ export async function deactivateCatalog(
     activatedAt: null,
     version: existing.version,   // preserved
     updatedBy: actorUserId,
+    // No `versionSnapshot` on the deactivate path -- see the file
+    // header "VERSION HISTORY -- WHAT ACTIVATE WRITES".
   });
 
   if (written === null) {
@@ -934,6 +1067,7 @@ export async function deactivateCatalog(
     tax: written.tax,
     isActive: written.isActive,
     version: written.version,
+    versions: written.versions,
     activatedAt: written.activatedAt,
     updatedBy: written.updatedBy,
     createdAt: written.createdAt,

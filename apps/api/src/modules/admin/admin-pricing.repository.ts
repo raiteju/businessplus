@@ -119,6 +119,54 @@
  *   The service merges the two halves into the wire view.
  *
  * ─────────────────────────────────────────────────────────────────
+ * VERSION HISTORY -- WHO WRITES, WHO READS
+ * ─────────────────────────────────────────────────────────────────
+ *
+ *   `PricingCatalog.versions[]` is the activation snapshot store --
+ *   one entry per version that has ever been LIVE. See
+ *   `PricingCatalog.model.ts` "WHY VERSION HISTORY LIVES EMBEDDED"
+ *   for the schema-side rationale.
+ *
+ *   WRITES:
+ *
+ *     Only `setActiveState` may append to `versions[]`. It does so
+ *     via an optional `versionSnapshot` field on its input, which
+ *     the service populates on the activate transition and omits on
+ *     the deactivate transition.
+ *
+ *     `upsertCatalog` deliberately does NOT touch `versions[]`. Its
+ *     `$set` clause lists every field the service can change during
+ *     a draft edit -- `versions` is not among them, so an existing
+ *     history survives untouched when the draft-edit path writes
+ *     through this function.
+ *
+ *     `applyCatalogPatch` likewise ignores `versions[]`; its `$set`
+ *     is built from a closed `CatalogPatch` shape that has no
+ *     `versions` member. There is no code path that edits history.
+ *
+ *   READS:
+ *
+ *     `findCatalogByCountryId` includes `versions` in its `$project`
+ *     so the service can read a catalog's full history in the same
+ *     round-trip that loads the current state. Used by the backfill
+ *     script and, in the future, by an admin history viewer.
+ *
+ *     `listCountryRows` does NOT include `versions` -- the list view
+ *     renders only the current version number as a badge, so
+ *     shipping the full history for every row would be pure
+ *     bandwidth waste.
+ *
+ *   INTEGRITY:
+ *
+ *     `setActiveState` asserts that `versionSnapshot.version` matches
+ *     `state.version` when both are present. A mismatch means the
+ *     caller is confused about which version they are snapshotting,
+ *     and would silently corrupt history (an entry labeled v3 whose
+ *     contents are the v2 price book, or vice versa). Throwing here
+ *     surfaces the bug at the first occurrence, not after the first
+ *     support investigation.
+ *
+ * ─────────────────────────────────────────────────────────────────
  * WHAT THIS FILE DOES NOT DO
  * ─────────────────────────────────────────────────────────────────
  *
@@ -133,8 +181,9 @@
  *
  *   - No DELETE. Catalogs are deactivated, never deleted -- the
  *     version history is a business record. Deleting a catalog would
- *     orphan every historical Order that snapshotted it (once
- *     `Order.pricingCatalogVersion` ships).
+ *     orphan every historical Order that snapshotted a version from
+ *     it. There is no delete path in this file, in the service, or
+ *     in the controller.
  *
  *   - No cross-collection writes. This repo writes ONLY to
  *     `pricing_catalogs`. It does not touch `countries`.
@@ -147,6 +196,7 @@ import { PricingCatalog } from '../../shared/models/PricingCatalog.model';
 
 import type {
   CreditPackSubdoc,
+  PricingCatalogVersionSubdoc,
   SubscriptionTierSubdoc,
   TaxConfigurationSubdoc,
 } from '../../shared/models/PricingCatalog.model';
@@ -168,6 +218,10 @@ import type { CurrencyCode } from '@businessplus/shared-types';
  * The catalog-* fields are `null` (not `undefined`) when no catalog
  * exists. This is guaranteed by the `$ifNull` wrappers in the
  * `listCountryRows` pipeline -- see the file header.
+ *
+ * Deliberately omits `versions` -- the list view renders only the
+ * current version number as a badge. See "VERSION HISTORY -- WHO
+ * WRITES, WHO READS" in the file header.
  */
 export interface AdminPricingCountryRow {
   /** Country's MongoDB primary key. */
@@ -210,6 +264,10 @@ export interface AdminPricingCountryRow {
 /**
  * One country's pricing catalog, enriched with the parent country's
  * display fields. Returned by `findCatalogByCountryId`.
+ *
+ * Includes `versions` so the service can load a catalog's full
+ * activation history in the same round-trip as its current state.
+ * See "VERSION HISTORY -- WHO WRITES, WHO READS" in the file header.
  */
 export interface AdminPricingCatalogRow {
   /** Catalog's MongoDB primary key. */
@@ -235,6 +293,15 @@ export interface AdminPricingCatalogRow {
 
   readonly isActive: boolean;
   readonly version: number;
+
+  /**
+   * Full activation history, one entry per version that has ever
+   * been LIVE for this catalog. See `PricingCatalog.model.ts` for
+   * the schema and the "VERSION HISTORY -- WHO WRITES, WHO READS"
+   * section of this file's header for who touches it.
+   */
+  readonly versions: readonly PricingCatalogVersionSubdoc[];
+
   readonly activatedAt: Date | null;
   readonly updatedBy: string | null;
 
@@ -260,6 +327,11 @@ export interface PricingCountryLean {
  * The raw lean catalog shape returned by the write functions. Does
  * NOT carry the joined parent fields -- the service already has
  * those in hand.
+ *
+ * Includes `versions` because `findOneAndUpdate({ new: true })`
+ * returns the complete updated document, and a caller that wants to
+ * inspect the newly-appended snapshot (e.g. a future test) can do so
+ * without a second round-trip.
  */
 export interface RawCatalogLean {
   readonly _id: Types.ObjectId;
@@ -272,6 +344,7 @@ export interface RawCatalogLean {
   readonly tax: TaxConfigurationSubdoc;
   readonly isActive: boolean;
   readonly version: number;
+  readonly versions: readonly PricingCatalogVersionSubdoc[];
   readonly activatedAt: Date | null;
   readonly updatedBy: string | null;
   readonly createdAt: Date;
@@ -284,8 +357,15 @@ export interface RawCatalogLean {
 
 /**
  * The complete catalog payload for `upsertCatalog`. Used by the
- * "enable pricing" action (create the initial draft) and by any
- * future full-replace path.
+ * "enable pricing" action (create the initial draft) and by the
+ * draft-edit path in the service.
+ *
+ * Deliberately omits `versions`: the upsert path is used for both
+ * initial creation (where `versions` defaults to `[]`) and for
+ * draft edits (where history must survive untouched). Callers never
+ * supply `versions` directly -- only `setActiveState` appends to
+ * history. See "VERSION HISTORY -- WHO WRITES, WHO READS" in the
+ * file header.
  */
 export interface UpsertPricingCatalogInput {
   readonly countryId: string;
@@ -304,6 +384,8 @@ export interface UpsertPricingCatalogInput {
 /**
  * The partial patch shape for `applyCatalogPatch`. Only the fields
  * the admin can edit through the draft-edit form.
+ *
+ * Deliberately omits `versions` -- see `UpsertPricingCatalogInput`.
  */
 export interface CatalogPatch {
   readonly creditPurchaseEnabled?: boolean;
@@ -317,12 +399,34 @@ export interface CatalogPatch {
  * The activation-state write shape for `setActiveState`. The service
  * computes `version` and `activatedAt` -- this file writes them
  * verbatim.
+ *
+ * `versionSnapshot` is set ONLY on the activate transition (when
+ * `isActive: true`). It carries the full state being promoted to
+ * live, tagged with the version it is becoming. The repository
+ * appends it to `versions[]` in the same atomic document update
+ * that flips `isActive`, so there is no window where the catalog is
+ * live but its current version is absent from the history.
+ *
+ * On the deactivate transition, `versionSnapshot` is omitted --
+ * deactivation preserves the version and does not produce a new
+ * history entry.
  */
 export interface CatalogActiveStateUpdate {
   readonly isActive: boolean;
   readonly activatedAt: Date | null;
   readonly version: number;
   readonly updatedBy: string | null;
+
+  /**
+   * The activation snapshot to append to `versions[]`. Present when
+   * `isActive: true` (activate transition); absent when
+   * `isActive: false` (deactivate transition).
+   *
+   * MUST carry `version === state.version`. Enforced here as a
+   * defensive guard -- see "VERSION HISTORY -- WHO WRITES, WHO
+   * READS" in the file header.
+   */
+  readonly versionSnapshot?: PricingCatalogVersionSubdoc;
 }
 
 // ─────────────────────────────────────────────────────────────────
@@ -442,6 +546,11 @@ export async function findCountryById(
  * (`payment/pricing.repository.findActiveByCountryId`) filters on
  * `isActive: true`; this function deliberately does NOT, because
  * the admin must see drafts.
+ *
+ * `versions` is included in the projection so the service can read
+ * a catalog's full activation history in the same round-trip as its
+ * current state. See "VERSION HISTORY -- WHO WRITES, WHO READS" in
+ * the file header.
  */
 export async function findCatalogByCountryId(
   countryId: string,
@@ -480,6 +589,7 @@ export async function findCatalogByCountryId(
         tax: 1,
         isActive: 1,
         version: 1,
+        versions: 1,
         activatedAt: 1,
         updatedBy: 1,
         createdAt: 1,
@@ -500,6 +610,12 @@ export async function findCatalogByCountryId(
  * database level (upsert keyed on the `{ countryId }` unique index).
  *
  * Returns the raw written document.
+ *
+ * Deliberately does NOT touch `versions[]`. The `$set` clause lists
+ * every field this path may change; `versions` is not among them.
+ * On insert, `versions` defaults to `[]`. On update (draft edit),
+ * the existing history survives untouched. See "VERSION HISTORY --
+ * WHO WRITES, WHO READS" in the file header.
  */
 export async function upsertCatalog(
   input: UpsertPricingCatalogInput,
@@ -542,6 +658,10 @@ export async function upsertCatalog(
  *
  * The service is responsible for enforcing that the target catalog
  * is a DRAFT (`isActive: false`).
+ *
+ * Cannot modify `versions[]` -- the patch shape is closed and has no
+ * member that maps to it. See "VERSION HISTORY -- WHO WRITES, WHO
+ * READS" in the file header.
  */
 export async function applyCatalogPatch(
   countryId: string,
@@ -592,6 +712,25 @@ export async function applyCatalogPatch(
  * writes them verbatim.
  *
  * Used by both the activate and deactivate paths.
+ *
+ * On ACTIVATE (`isActive: true`), the caller supplies a
+ * `versionSnapshot` carrying the full state being promoted to live.
+ * This function appends it to `versions[]` in the same `findOneAndUpdate`
+ * that flips `isActive` -- one atomic document write, so there is no
+ * window where the catalog is live but its current version is absent
+ * from the history. See "VERSION HISTORY -- WHO WRITES, WHO READS"
+ * in the file header.
+ *
+ * On DEACTIVATE (`isActive: false`), `versionSnapshot` is omitted and
+ * `versions[]` is untouched -- deactivation preserves the version
+ * and does not produce a new history entry.
+ *
+ * Integrity guard: when `versionSnapshot` is present, its `version`
+ * field MUST match `state.version`. A mismatch means the caller is
+ * confused about which version they are snapshotting and would
+ * silently corrupt history (an entry labeled v3 whose contents are
+ * the v2 price book). Throwing here surfaces the bug at first
+ * occurrence.
  */
 export async function setActiveState(
   countryId: string,
@@ -601,16 +740,34 @@ export async function setActiveState(
     return null;
   }
 
+  if (
+    state.versionSnapshot !== undefined &&
+    state.versionSnapshot.version !== state.version
+  ) {
+    throw new Error(
+      `admin-pricing.repository.setActiveState: versionSnapshot.version ` +
+        `(${state.versionSnapshot.version}) does not match state.version ` +
+        `(${state.version}). The snapshot would be filed under the wrong ` +
+        `version, corrupting history for country '${countryId}'.`,
+    );
+  }
+
+  const update: Record<string, unknown> = {
+    $set: {
+      isActive: state.isActive,
+      activatedAt: state.activatedAt,
+      version: state.version,
+      updatedBy: state.updatedBy,
+    },
+  };
+
+  if (state.versionSnapshot !== undefined) {
+    update.$push = { versions: state.versionSnapshot };
+  }
+
   const doc = await PricingCatalog.findOneAndUpdate(
     { countryId: new Types.ObjectId(countryId) },
-    {
-      $set: {
-        isActive: state.isActive,
-        activatedAt: state.activatedAt,
-        version: state.version,
-        updatedBy: state.updatedBy,
-      },
-    },
+    update,
     { new: true, runValidators: true, lean: true },
   ).exec();
 
