@@ -1,0 +1,394 @@
+/*
+ * @businessplus/web -- /admin/pricing list styles
+ *
+ * Companion module for app/(marketing)/admin/pricing/page.tsx.
+ * Every class referenced in the TSX is defined here; nothing else
+ * is exported.
+ *
+ * Palette matches the rest of the admin console
+ * (PageForm.module.css, admin/countries/page.module.css,
+ * admin/cities/page.module.css): near-black text, gray-200 borders,
+ * white surface, blue focus rings. Literal hex values, per the
+ * palette note in PageForm.module.css.
+ *
+ * -----------------------------------------------------------------------
+ * STRUCTURE -- SIMPLER THAN THE SIBLING LISTS
+ * -----------------------------------------------------------------------
+ *
+ *   The pricing list has NO filter tabs and NO pagination (see the
+ *   page header for both decisions). The layout is therefore just:
+ *
+ *     [container]
+ *       [header: title + subtitle]
+ *       [list: <ul> of <li> rows]
+ *
+ *   Every row is a single <Link> that routes to the detail page.
+ *   The row is a horizontal flex with three logical clusters:
+ *
+ *     rowMain     -- country name + code + currency (left)
+ *     rowChips    -- credits / subscriptions / version (center)
+ *     rowMeta     -- state badge + last-updated time (right)
+ *
+ *   On narrow viewports the chips cluster hides first (it is
+ *   supplementary), then the time; the name and state badge never
+ *   truncate.
+ *
+ * -----------------------------------------------------------------------
+ * WHY THE ROW IS A <Link> WRAPPER, NOT A LINK INSIDE A ROW
+ * -----------------------------------------------------------------------
+ *
+ *   The sibling admin lists (users, providers, cities) render a
+ *   single-column link inside a row that also carries meta info:
+ *
+ *     <li>
+ *       <div className="rowMain">
+ *         <Link className="rowName">{name}</Link>
+ *         <span className="rowEmail">{email}</span>
+ *       </div>
+ *       <div className="rowMeta">...</div>
+ *     </li>
+ *
+ *   The pricing list instead wraps the WHOLE row in one <Link>.
+ *   Reason: this list has no per-row interactive elements besides
+ *   navigation. There is no email to copy, no inline action to
+ *   click, no badge that is itself interactive. The whole row IS
+ *   the affordance. Wrapping the whole row keeps the hit target
+ *   large and the markup flat.
+ *
+ *   If a future slice adds a per-row action (e.g. a quick "Enable
+ *   pricing" button for not_enabled rows), this shape has to change
+ *   -- a button cannot nest inside a link. At that point the row
+ *   reverts to the sibling shape: one link inside a row that also
+ *   carries the action. See the page header "NO INLINE ACTIONS".
+ */
+
+/* ----------------------------------------------------------------------- */
+/* Container                                                                */
+/* ----------------------------------------------------------------------- */
+
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px 0;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Header                                                                   */
+/* ----------------------------------------------------------------------- */
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: #111827;
+}
+
+.subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+/* ----------------------------------------------------------------------- */
+/* List                                                                     */
+/* ----------------------------------------------------------------------- */
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.row {
+  /*
+   * No padding on the <li> itself -- the child <Link> carries the
+   * padding so the entire row area is a click target. If the <li>
+   * carried the padding, the clickable region would be inset.
+   */
+  border-bottom: 1px solid #f3f4f6;
+}
+
+.row:last-child {
+  border-bottom: none;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Row link -- the whole row is one anchor                                  */
+/* ----------------------------------------------------------------------- */
+
+.rowLink {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+  text-decoration: none;
+  color: inherit;
+  transition: background-color 120ms ease;
+}
+
+.rowLink:hover {
+  background: #f9fafb;
+}
+
+.rowLink:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: -2px;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Row -- identity cluster (name + code + currency)                         */
+/* ----------------------------------------------------------------------- */
+
+.rowMain {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.rowIdentity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rowName {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #111827;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*
+ * Country code pill. Byte-identical treatment to the country list's
+ * .rowCode -- the ISO alpha-2 code as a monospace identifier.
+ */
+.rowCode {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #4b5563;
+  background: #f3f4f6;
+  border: 1px solid #e5e7eb;
+  flex-shrink: 0;
+}
+
+/*
+ * Currency code. Muted, monospace -- reads as a small identifier,
+ * distinct from the country code pill (which is bold + bordered).
+ * The distinction matters: the country code is the market's name;
+ * the currency is what its prices are denominated in.
+ */
+.rowCurrency {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 500;
+  color: #6b7280;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Row -- context chips                                                     */
+/*                                                                          */
+/* Optional chips that only render when a catalog exists. See the           */
+/* page header "WHAT THE ROW SHOWS" for why they are absent on              */
+/* not_enabled rows.                                                        */
+/* ----------------------------------------------------------------------- */
+
+.rowChips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  justify-content: center;
+  min-width: 0;
+}
+
+@media (max-width: 720px) {
+  .rowChips {
+    display: none;
+  }
+}
+
+.featureChip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #1d4ed8;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  white-space: nowrap;
+}
+
+.versionChip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #6b7280;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  white-space: nowrap;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Row -- meta cluster (state badge + timestamp)                            */
+/* ----------------------------------------------------------------------- */
+
+.rowMeta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.rowTime {
+  font-size: 12px;
+  color: #6b7280;
+  white-space: nowrap;
+  min-width: 64px;
+  text-align: right;
+}
+
+/*
+ * Placeholder for not_enabled rows that have no `updatedAt`. Keeps
+ * the meta cluster width stable so the state badges align vertically
+ * across rows regardless of whether a timestamp exists.
+ */
+.rowTimePlaceholder {
+  display: inline-block;
+  width: 64px;
+  min-height: 1em;
+}
+
+/* ----------------------------------------------------------------------- */
+/* State badges                                                             */
+/*                                                                          */
+/* Three states:                                                            */
+/*   Not enabled (grey)  -- no catalog; the natural starting state           */
+/*   Draft (amber)       -- catalog exists but is not live                   */
+/*   Active (green)      -- catalog is live; providers can purchase          */
+/*                                                                          */
+/* Grey for Not enabled is deliberate -- see the page header "WHY           */
+/* THE STATE BADGE IS THE PRIMARY SIGNAL".                                  */
+/* ----------------------------------------------------------------------- */
+
+.stateBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.stateBadgeNotEnabled {
+  background: #f3f4f6;
+  color: #6b7280;
+  border-color: #e5e7eb;
+}
+
+.stateBadgeDraft {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #fde68a;
+}
+
+.stateBadgeActive {
+  background: #dcfce7;
+  color: #166534;
+  border-color: #bbf7d0;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Empty state                                                              */
+/* ----------------------------------------------------------------------- */
+
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 48px 24px;
+  border: 1px dashed #e5e7eb;
+  border-radius: 8px;
+  background: #fafafa;
+}
+
+.emptyText {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #6b7280;
+  text-align: center;
+}
+
+.emptyCta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 14px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: #ffffff;
+  background: #111827;
+  border: 1px solid #111827;
+  text-decoration: none;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.emptyCta:hover {
+  background: #1f2937;
+  border-color: #1f2937;
+}
+
+.emptyCta:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}

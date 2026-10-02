@@ -1,0 +1,150 @@
+/*
+ * @businessplus/web -- /admin/pricing/[countryId] detail styles
+ *
+ * Companion module for
+ * app/(marketing)/admin/pricing/[countryId]/page.tsx. Covers ONLY the
+ * route-level chrome: wrapper, header, back link, and the identity
+ * cluster (country name + code pill + currency).
+ *
+ * The detail panel (PricingDetailPanel) has its own module -- this
+ * file does NOT style anything inside it. See the page header for
+ * "WHY THE HEADER IS MINIMAL".
+ *
+ * Palette matches the rest of the admin console (PageForm.module.css,
+ * admin/providers/[id]/page.module.css, admin/countries/[id]/page.module.css):
+ * near-black text, gray-200 borders, white surface. Literal hex
+ * values, per the palette note in PageForm.module.css.
+ *
+ * -----------------------------------------------------------------------
+ * STRUCTURAL PARALLEL TO /admin/countries/[id]
+ * -----------------------------------------------------------------------
+ *
+ *   The wrapper / header / backLink / identity / title / identityMeta
+ *   / codeBadge rules are byte-identical to their equivalents in the
+ *   country detail page's module. Duplicated rather than extracted,
+ *   per the codebase's CSS Module scoping convention -- extract when
+ *   a third route needs the same six rules.
+ *
+ * -----------------------------------------------------------------------
+ * .currency -- A NEW CHIP STYLE
+ * -----------------------------------------------------------------------
+ *
+ *   The header's identity-meta row carries the country code pill AND
+ *   the country's pricing currency. The code pill reuses the exact
+ *   .codeBadge treatment used everywhere (monospace, bordered,
+ *   grey). The currency is a SECOND chip with a slightly different
+ *   treatment:
+ *
+ *     - Weight: 500 (vs. the code pill's 600) -- the code is the
+ *       primary identifier, the currency is context.
+ *     - No background -- transparent, just the monospace text. Reads
+ *       as "attribute of the country" rather than "discrete chip".
+ *
+ *   This lets the two sit side by side without competing: the code
+ *   reads as a small badge; the currency reads as a monospace
+ *   annotation next to it.
+ */
+
+/* ----------------------------------------------------------------------- */
+/* Wrapper                                                                  */
+/* ----------------------------------------------------------------------- */
+
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 24px 0;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Header                                                                   */
+/* ----------------------------------------------------------------------- */
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  font-size: 13px;
+  font-weight: 500;
+  color: #6b7280;
+  text-decoration: none;
+  transition: color 120ms ease;
+}
+
+.backLink:hover {
+  color: #111827;
+}
+
+.backLink:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Identity cluster (name + code + currency)                                */
+/* ----------------------------------------------------------------------- */
+
+.identity {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: #111827;
+  word-break: break-word;
+}
+
+.identityMeta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/*
+ * ISO code pill. Byte-identical to the country detail page's
+ * .codeBadge -- monospace, small, bordered.
+ */
+.codeBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: #4b5563;
+  background: #f3f4f6;
+  border: 1px solid #e5e7eb;
+}
+
+/*
+ * Currency annotation. Slightly quieter than the code pill -- see
+ * ".currency -- A NEW CHIP STYLE" in the file header.
+ */
+.currency {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #6b7280;
+  letter-spacing: 0.03em;
+}
