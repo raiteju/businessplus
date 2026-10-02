@@ -1,0 +1,746 @@
+/*
+ * @businessplus/web -- PricingDetailPanel styles
+ *
+ * Companion module for components/admin/PricingDetailPanel.tsx.
+ * Every class referenced in the TSX is defined here; nothing else
+ * is exported.
+ *
+ * Palette matches the rest of the admin console (PageForm.module.css,
+ * CityForm.module.css, ProviderActionsPanel.module.css,
+ * admin/pricing/page.module.css): near-black text, gray-200 borders,
+ * white surface, blue focus rings, red/amber/green state family.
+ * Literal hex values, per the palette note in PageForm.module.css.
+ *
+ * -----------------------------------------------------------------------
+ * STRUCTURE -- THREE STATES, ONE SECTION SHELL
+ * -----------------------------------------------------------------------
+ *
+ *   The panel renders one of three views (not_enabled, draft, active),
+ *   each wrapped in a `<section className={styles.section}>`. The
+ *   three views differ only in what is INSIDE the section:
+ *
+ *     not_enabled  -> header + prose + Enable button + confirm
+ *     active       -> header + meta grid + notice + Deactivate button
+ *     draft        -> header + toggles + packs + tiers + tax + actions
+ *
+ *   The `.section` class is the shared shell for all three: white
+ *   surface, gray-200 border, rounded corners, padded interior. The
+ *   same treatment every admin console section uses.
+ *
+ * -----------------------------------------------------------------------
+ * THE FIELDSET PATTERN (draft state only)
+ * -----------------------------------------------------------------------
+ *
+ *   The draft edit form uses three `<fieldset>` elements (credit
+ *   packs, subscription tiers, tax). Fieldsets give free semantic
+ *   grouping and disabled-state propagation via the `disabled`
+ *   attribute on the parent.
+ *
+ *   Styling note: fieldsets have browser-default styles that need
+ *   resetting (border, padding, margin). The `.fieldset` rule
+ *   resets those and applies the codebase's standard section
+ *   treatment -- a light-bordered box with a title/legend at the
+ *   top.
+ *
+ *   `.fieldset:disabled` is not used -- disabled state is
+ *   inherited by the inputs inside, not applied to the fieldset
+ *   chrome. The chrome stays visually present so the operator sees
+ *   what they cannot edit.
+ *
+ * -----------------------------------------------------------------------
+ * WHY THE PACK CARDS ARE CARDS
+ * -----------------------------------------------------------------------
+ *
+ *   Each credit pack is a small bordered card with header (title +
+ *   remove button), body (size + price inputs side by side), and
+ *   footer (popular checkbox). A table would need five columns of
+ *   which two are always empty for a 3-pack catalog.
+ *
+ *   Cards also read as an ordered list: the operator sees
+ *   [1][2][3] top to bottom and can reorder by editing the array
+ *   via drag in a future slice. A table row does not carry that
+ *   affordance naturally.
+ *
+ * -----------------------------------------------------------------------
+ * STATE BADGE -- SAME FAMILY AS THE LIST PAGE
+ * -----------------------------------------------------------------------
+ *
+ *   The three state badges (not_enabled / draft / active) are
+ *   visually identical to the equivalents in
+ *   admin/pricing/page.module.css. Duplicated for CSS Modules
+ *   scoping -- extract when a THIRD consumer needs the same three
+ *   colors.
+ *
+ *   The panel reuses the same three-color semantics as every other
+ *   admin state machine:
+ *
+ *     not_enabled  grey    (neutral -- no action taken)
+ *     draft        amber   (in-progress -- needs attention)
+ *     active       green   (positive terminal state)
+ */
+
+/* ----------------------------------------------------------------------- */
+/* Section shell                                                            */
+/* ----------------------------------------------------------------------- */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 24px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+
+/* ----------------------------------------------------------------------- */
+/* State header                                                             */
+/* ----------------------------------------------------------------------- */
+
+.stateHeader {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #111827;
+  flex: 1 1 auto;
+}
+
+.versionChip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #6b7280;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  white-space: nowrap;
+}
+
+/* ----------------------------------------------------------------------- */
+/* State badges                                                             */
+/* ----------------------------------------------------------------------- */
+
+.stateBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.stateBadgeNotEnabled {
+  background: #f3f4f6;
+  color: #6b7280;
+  border-color: #e5e7eb;
+}
+
+.stateBadgeDraft {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #fde68a;
+}
+
+.stateBadgeActive {
+  background: #dcfce7;
+  color: #166534;
+  border-color: #bbf7d0;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Prose                                                                    */
+/* ----------------------------------------------------------------------- */
+
+.prose {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #4b5563;
+}
+
+.prose strong {
+  color: #111827;
+  font-weight: 600;
+}
+
+.prose em {
+  font-style: italic;
+  color: #6b7280;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Error banner                                                             */
+/* ----------------------------------------------------------------------- */
+
+.banner {
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #991b1b;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Action button row                                                        */
+/* ----------------------------------------------------------------------- */
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #e5e7eb;
+  flex-wrap: wrap;
+}
+
+.dirtyHint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #92400e;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Buttons                                                                  */
+/* ----------------------------------------------------------------------- */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 14px;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: #111827;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.button:hover:not(:disabled) {
+  background: #f9fafb;
+  border-color: #9ca3af;
+}
+
+.button:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.buttonPrimary {
+  color: #ffffff;
+  background: #111827;
+  border-color: #111827;
+}
+
+.buttonPrimary:hover:not(:disabled) {
+  background: #1f2937;
+  border-color: #1f2937;
+}
+
+.buttonDanger {
+  color: #ffffff;
+  background: #b91c1c;
+  border-color: #b91c1c;
+}
+
+.buttonDanger:hover:not(:disabled) {
+  background: #991b1b;
+  border-color: #991b1b;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Confirmation panel                                                       */
+/* ----------------------------------------------------------------------- */
+
+.confirmPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 8px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+}
+
+.confirmText {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #7f1d1d;
+}
+
+.confirmText strong {
+  color: #991b1b;
+  font-weight: 600;
+}
+
+.confirmActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Meta grid (active state)                                                 */
+/* ----------------------------------------------------------------------- */
+
+.metaGrid {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 24px;
+  margin: 0;
+}
+
+.metaRow {
+  display: contents;
+}
+
+.metaLabel {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #6b7280;
+  line-height: 1.5;
+}
+
+.metaValue {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #111827;
+  word-break: break-word;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Edit notice (active state)                                               */
+/* ----------------------------------------------------------------------- */
+
+.editNotice {
+  padding: 12px 14px;
+  border-radius: 6px;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+}
+
+.editNotice p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #075985;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Feature toggles (draft state)                                            */
+/* ----------------------------------------------------------------------- */
+
+.toggleGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fafafa;
+}
+
+.toggleRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.toggleRow:hover {
+  background: #ffffff;
+}
+
+.checkbox {
+  width: 16px;
+  height: 16px;
+  margin: 3px 0 0;
+  cursor: pointer;
+  accent-color: #2563eb;
+  flex-shrink: 0;
+}
+
+.checkbox:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.toggleText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.toggleLabel {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #111827;
+}
+
+.toggleHint {
+  font-size: 12px;
+  line-height: 1.4;
+  color: #6b7280;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Fieldset                                                                 */
+/* ----------------------------------------------------------------------- */
+
+.fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #ffffff;
+  min-width: 0;
+}
+
+.fieldsetTitle {
+  padding: 0 6px;
+  margin-left: -6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6b7280;
+}
+
+.disabledNote {
+  margin: 0;
+  padding: 8px 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #9ca3af;
+  font-style: italic;
+}
+
+.emptyNote {
+  margin: 0;
+  padding: 8px 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+.helpNote {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Credit pack cards                                                        */
+/* ----------------------------------------------------------------------- */
+
+.packList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.packCard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  background: #fafafa;
+}
+
+.packHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.packCardTitle {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6b7280;
+}
+
+.packRemove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 4px;
+  font-size: 18px;
+  line-height: 1;
+  color: #6b7280;
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
+}
+
+.packRemove:hover:not(:disabled) {
+  background: #fef2f2;
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+.packRemove:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.packRemove:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.packFields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+@media (max-width: 480px) {
+  .packFields {
+    grid-template-columns: 1fr;
+  }
+}
+
+.packPopularRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #4b5563;
+  cursor: pointer;
+  user-select: none;
+  align-self: flex-start;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Add button (secondary action inside a fieldset)                          */
+/* ----------------------------------------------------------------------- */
+
+.addButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  padding: 8px 14px;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: #1d4ed8;
+  background: #eff6ff;
+  border: 1px dashed #93c5fd;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.addButton:hover:not(:disabled) {
+  background: #dbeafe;
+  border-color: #60a5fa;
+}
+
+.addButton:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.addButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Subscription tier row                                                    */
+/* ----------------------------------------------------------------------- */
+
+.tierRow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid #f3f4f6;
+}
+
+.tierRow:first-of-type {
+  border-top: none;
+  padding-top: 0;
+}
+
+.tierLabel {
+  font-size: 13px;
+  font-weight: 600;
+  color: #111827;
+}
+
+.tierPrices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 640px) {
+  .tierPrices {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ----------------------------------------------------------------------- */
+/* Tax grid                                                                 */
+/* ----------------------------------------------------------------------- */
+
+.taxGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 720px) {
+  .taxGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ----------------------------------------------------------------------- */
+/* Field group -- label + input + optional hint                             */
+/* ----------------------------------------------------------------------- */
+
+.fieldGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.fieldLabel {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #4b5563;
+}
+
+.fieldHint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #6b7280;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Inputs and selects                                                       */
+/* ----------------------------------------------------------------------- */
+
+.input,
+.select {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.3;
+  color: #111827;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  outline: none;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+  box-sizing: border-box;
+}
+
+.input::placeholder {
+  color: #9ca3af;
+}
+
+.input:hover:not(:disabled),
+.select:hover:not(:disabled) {
+  border-color: #9ca3af;
+}
+
+.input:focus,
+.select:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+.input:disabled,
+.select:disabled {
+  color: #6b7280;
+  background: #f9fafb;
+  border-color: #e5e7eb;
+  cursor: not-allowed;
+}
+
+.select {
+  cursor: pointer;
+  appearance: auto;
+}
+
+/* Monospace variant for price/credit inputs. */
+.inputMono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  letter-spacing: 0.01em;
+}

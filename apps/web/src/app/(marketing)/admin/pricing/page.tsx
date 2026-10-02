@@ -141,10 +141,7 @@ import { formatRelativeTime } from '../../../../lib/format-time';
 
 import styles from './page.module.css';
 
-import type {
-  AdminPricingCountrySummary,
-  AdminPricingState,
-} from '@businessplus/shared-types';
+import type { AdminPricingState } from '@businessplus/shared-types';
 
 // -----------------------------------------------------------------------------
 // Metadata

@@ -24,9 +24,10 @@
  *     Providers      -> /admin/providers
  *     Countries      -> /admin/countries
  *     Cities         -> /admin/cities
+ *     Pricing        -> /admin/pricing
  *
  *   Soon (href: undefined; disabled chip):
- *     Media, Pricing, Moderation, Platform config
+ *     Media, Moderation, Platform config
  *
  *   The `href: undefined` convention IS the "soon" signal. Adding a
  *   live route means changing one line of the NAV_SECTIONS array --
@@ -35,6 +36,9 @@
  *   Cities shipped live in the City CRUD slice. It previously sat
  *   with the "Soon" group and was flipped in one line -- the
  *   convention working exactly as documented.
+ *
+ *   Pricing shipped live in the Pricing Management slice (Session D
+ *   backend + Session E UI). Same one-line flip, same convention.
  *
  * ---------------------------------------------------------------------
  * WHY A CLIENT COMPONENT
@@ -157,7 +161,7 @@
  * WHY THE "SOON" CHIP ALSO HIDES WHEN COLLAPSED
  * ---------------------------------------------------------------------
  *
- *   The "Soon" chip next to Media, Pricing, Moderation, etc. is a
+ *   The "Soon" chip next to Media, Moderation, Platform config is a
  *   horizontal affordance -- it sits to the right of the label. In
  *   a 64px rail there is no room. The chip hides, and the icon's
  *   greyed color alone signals "this is a placeholder".
@@ -265,7 +269,7 @@ const NAV_SECTIONS: readonly NavSection[] = [
     items: [
       {
         label: 'Pricing',
-        href: undefined,
+        href: '/admin/pricing',
         icon: <PriceTagIcon />,
       },
       {
