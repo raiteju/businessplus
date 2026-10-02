@@ -96,6 +96,31 @@
  *   Same pattern as `COUNTRY_SLUG_CONFLICT`.
  *
  * ---------------------------------------------------------------------
+ * WHY THE CITY_SLUG_CONFLICT MESSAGE IS ACTIONABLE
+ * ---------------------------------------------------------------------
+ *
+ *   The form (see `CityForm.tsx` "SLUG DISAMBIGUATION FROM
+ *   admin1Code") auto-suffixes the generated slug with the picked
+ *   catalog entry's alphabetic admin1Code. That prevents the common
+ *   collision -- two Springfields in the US -- BEFORE the request
+ *   ever reaches this service.
+ *
+ *   When this guard fires now, the operator is in one of two rare
+ *   situations:
+ *
+ *     (a) They manually typed or edited a slug that collides with
+ *         an existing city in the same country.
+ *
+ *     (b) Two catalog entries with the same name AND no useful
+ *         admin1Code (or a numeric one) were both adopted, and the
+ *         form produced the same base slug for both.
+ *
+ *   In both cases, the operator's fix is the same: pick a more
+ *   specific slug. The message therefore names the collision and
+ *   suggests the fix, rather than just asserting the rule. Same
+ *   posture as `COUNTRY_SLUG_CONFLICT`.
+ *
+ * ---------------------------------------------------------------------
  * THE ERROR CLASS
  * ---------------------------------------------------------------------
  *
@@ -366,6 +391,10 @@ export async function createCity(
   }
 
   // Guard 3: slug uniqueness within the parent country.
+  //
+  // The message is ACTIONABLE -- it names the collision and suggests
+  // a fix. See "WHY THE CITY_SLUG_CONFLICT MESSAGE IS ACTIONABLE"
+  // in the file header.
   const slugOwner = await findCityByCountryAndSlug(
     input.countryId,
     normalizedSlug,
@@ -373,7 +402,9 @@ export async function createCity(
   if (slugOwner !== null) {
     throw new AdminCityError(
       'CITY_SLUG_CONFLICT',
-      `A city with slug '${normalizedSlug}' already exists in this country.`,
+      `A city with slug '${normalizedSlug}' already exists in this ` +
+        `country (currently used by '${slugOwner.name}'). Try a more ` +
+        `specific slug, such as '${normalizedSlug}-${deriveSuggestedSuffix(parent.code)}'.`,
     );
   }
 
@@ -506,6 +537,9 @@ export async function updateCity(
       // probe when the slug is actually changing. The parent
       // country cannot have changed (Guard 2), so the probe can
       // safely reuse `existing.countryId`.
+      //
+      // The message is ACTIONABLE -- it names the collision and
+      // suggests a fix. Same posture as the create path.
       const slugOwner = await findCityByCountryAndSlug(
         existing.countryId.toString(),
         normalizedSlug,
@@ -513,7 +547,9 @@ export async function updateCity(
       if (slugOwner !== null && slugOwner._id.toString() !== id) {
         throw new AdminCityError(
           'CITY_SLUG_CONFLICT',
-          `A city with slug '${normalizedSlug}' already exists in this country.`,
+          `A city with slug '${normalizedSlug}' already exists in this ` +
+            `country (currently used by '${slugOwner.name}'). Try a more ` +
+            `specific slug, such as '${normalizedSlug}-${deriveSuggestedSuffix(existing.countryCode)}'.`,
         );
       }
       $set.slug = normalizedSlug;
@@ -545,8 +581,7 @@ export async function updateCity(
   // Re-fetch with denormalized parent context. The parent is
   // guaranteed unchanged (countryId is immutable), but re-fetching
   // is the same one-line read as on the create path and keeps the
-  // boundary clean -- see "WHY CREATE AND UPDATE RE-FETCH AFTER
-  // WRITING" in the file header.
+  // boundary clean.
   const enriched = await findAdminCityById(id);
   if (enriched === null) {
     throw new AdminCityError(
@@ -556,4 +591,36 @@ export async function updateCity(
   }
 
   return toAdminCityView(enriched);
+}
+
+// -----------------------------------------------------------------------
+// Message helpers (module-private)
+// -----------------------------------------------------------------------
+
+/**
+ * Produce a plausible suffix the operator could use to disambiguate
+ * a colliding slug. The suffix is only used in the error message --
+ * this function does not generate or write a slug.
+ *
+ * The heuristic: lowercase the parent country's alpha-2 code. That
+ * produces a stable, well-formed slug segment (`springfield-ae`,
+ * `springfield-us`, `springfield-np`) which, while not perfectly
+ * memorable, is at least consistent and valid.
+ *
+ * The better suffix is the admin1Code (the form generates it
+ * automatically -- see `CityForm.tsx` "SLUG DISAMBIGUATION FROM
+ * admin1Code"). But the service does not have access to the
+ * colliding row's admin1Code without a second query, and the
+ * message is a suggestion, not a mandatory fix. The country code is
+ * good enough for a hint.
+ *
+ * If the parent country code is shorter than 2 chars (malformed --
+ * should not happen given the schema's `minlength: 2`), the function
+ * returns a bare "alt" suffix so the message still reads sensibly.
+ */
+function deriveSuggestedSuffix(countryCode: string): string {
+  if (countryCode.length < 2) {
+    return 'alt';
+  }
+  return countryCode.toLowerCase();
 }

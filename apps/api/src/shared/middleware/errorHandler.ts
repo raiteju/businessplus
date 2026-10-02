@@ -8,7 +8,8 @@
  * Responsibilities:
  *   1. Guard against double-response when headers are already sent.
  *   2. Classify raw throws into ApiError (ApiError passthrough,
- *      body-parser detection, generic unknown wrap).
+ *      body-parser detection, DOMAIN-ERROR mapping, generic unknown
+ *      wrap).
  *   3. Log at the appropriate level (warn for 4xx, error for 5xx).
  *   4. Apply production masking for non-operational errors.
  *   5. Serialize to the ApiErrorResponse wire shape.
@@ -27,6 +28,94 @@
  *   The response body is exactly ApiErrorResponse:
  *     { success: false, data: null, message: string, errors?: string[] }
  *   No extra fields. No `code` on the wire (that's server-side only).
+ *
+ * ---------------------------------------------------------------------
+ * WHY DOMAIN ERRORS NEED A MAPPING TABLE HERE
+ * ---------------------------------------------------------------------
+ *
+ *   The admin services (`admin-city.service.ts`,
+ *   `admin-country.service.ts`, and the sibling user / provider
+ *   slices) throw DOMAIN ERRORS — custom classes that extend
+ *   `Error` and carry a machine-readable `code` union alongside the
+ *   human-readable `message`:
+ *
+ *     export class AdminCityError extends Error {
+ *       public readonly code: AdminCityErrorCode;
+ *       constructor(code, message) {
+ *         super(message);
+ *         this.name = 'AdminCityError';
+ *         this.code = code;
+ *       }
+ *     }
+ *
+ *   These are deliberately NOT `ApiError` subclasses: `ApiError` is
+ *   a TRANSPORT-layer type (it knows about HTTP status codes,
+ *   production masking, and the wire response shape), and the
+ *   services are supposed to be transport-agnostic. The mapping
+ *   from a service's semantic code to an HTTP status is a
+ *   CONTROLLER-layer concern.
+ *
+ *   Every controller in the admin console relies on this file to
+ *   perform that mapping. Without the domain-error branch below,
+ *   an `AdminCityError` falls through to
+ *   `ApiError.fromUnknown(err)` — a generic 500 with a masked
+ *   message. The operator sees "An unexpected error occurred"
+ *   instead of "A city with slug 'x' already exists in this
+ *   country."
+ *
+ *   This branch was added after a real bug: a `CITY_SLUG_CONFLICT`
+ *   guard fired correctly in the service, but the browser received
+ *   a generic 500 with no actionable detail. Every domain error
+ *   from every admin service had been silently 500'ing since the
+ *   slices shipped.
+ *
+ *   The map below is the SINGLE SOURCE OF TRUTH for domain error
+ *   code -> HTTP status in this API. Every service-layer error
+ *   code must appear here. Codes from the handoff's wire contract
+ *   tables for admin countries, cities, users, and providers are
+ *   included.
+ *
+ * ---------------------------------------------------------------------
+ * UNKNOWN-CODES FALLBACK -- 500 + A LOUD WARN
+ * ---------------------------------------------------------------------
+ *
+ *   If a domain error arrives with a code NOT in the map (a new
+ *   service shipped a guard and forgot to add its status here), the
+ *   handler falls back to 500 AND logs a warning that names the
+ *   unmapped code:
+ *
+ *     "Unmapped domain error code 'FOO_BAR' -- falling back to 500.
+ *      Add it to DOMAIN_ERROR_STATUS in errorHandler.ts."
+ *
+ *   This is deliberate. Silently 500'ing is what caused the bug this
+ *   branch fixes; the loud warn makes the next omission visible on
+ *   the very first request that triggers it, instead of after a
+ *   report from an operator.
+ *
+ * ---------------------------------------------------------------------
+ * TRACKED FOLLOW-UP -- MIGRATE DOMAIN ERRORS TO EXTEND ApiError
+ * ---------------------------------------------------------------------
+ *
+ *   The cleaner long-term shape is for `AdminCityError`,
+ *   `AdminCountryError`, and the sibling admin error classes to
+ *   extend `ApiError` directly — each instance carrying its own
+ *   `statusCode` at throw time, no map needed.
+ *
+ *   That migration is NOT done here because:
+ *
+ *     1. It touches three or more service files (city, country,
+ *        user, provider), each with eight-plus throw sites.
+ *
+ *     2. It entangles the service layer with the transport layer,
+ *        which the current architecture deliberately separates.
+ *
+ *     3. The map is audit-friendly: one file to read to know every
+ *        admin error status.
+ *
+ *   The migration is worth revisiting when the count of admin
+ *   services grows past five, or when a service needs to emit a
+ *   status that does not fit the semantic-code model (e.g. 429
+ *   with a `Retry-After` header — an ApiError feature, not a code).
  */
 
 import type { ErrorRequestHandler } from 'express';
@@ -83,19 +172,158 @@ function bodyParserToApiError(err: BodyParserErrorLike): ApiError {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Domain-error detection + code -> status mapping
+//
+// See "WHY DOMAIN ERRORS NEED A MAPPING TABLE HERE" in the file header
+// for the full reasoning.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The mapping from a service-layer error code to the HTTP status the
+ * client receives.
+ *
+ * Every service-layer error code shipped by the admin console MUST
+ * appear here. A code that is not in the map falls back to 500 with a
+ * loud warning — see "UNKNOWN-CODES FALLBACK" in the file header.
+ *
+ * Ordering within the map is grouped by feature so a reader can
+ * confirm coverage by scanning a section. The map is `Record<string,
+ * number>` rather than a union-typed key set because the code unions
+ * live in each service's source file, and this middleware cannot
+ * import them without creating a circular dependency (services
+ * import ApiError; ApiError's middleware would import services).
+ * Adding a code to the wrong service without adding it here is
+ * caught by the fallback warning.
+ */
+const DOMAIN_ERROR_STATUS: Readonly<Record<string, number>> = {
+  // ── Admin: Countries (admin-country.service.ts) ─────────────────
+  COUNTRY_NOT_FOUND: 404,
+  COUNTRY_CODE_IMMUTABLE: 400,
+  COUNTRY_CURRENCY_IMMUTABLE: 400,
+  COUNTRY_CODE_CONFLICT: 409,
+  COUNTRY_SLUG_CONFLICT: 409,
+  COUNTRY_NOT_IN_ISO_LIST: 400,
+  COUNTRY_CURRENCY_UNSUPPORTED: 400,
+  COUNTRY_ALREADY_ACTIVE: 400,
+
+  // ── Admin: Cities (admin-city.service.ts) ───────────────────────
+  CITY_NOT_FOUND: 404,
+  CITY_COUNTRY_IMMUTABLE: 400,
+  CITY_SLUG_CONFLICT: 409,
+  PARENT_COUNTRY_NOT_FOUND: 404,
+  PARENT_COUNTRY_NOT_ACTIVE: 400,
+
+  // ── Admin: Users (admin-user.service.ts) ────────────────────────
+  USER_NOT_FOUND: 404,
+  USER_DELETED: 400,
+  ALREADY_SUSPENDED: 400,
+  NOT_SUSPENDED: 400,
+  ROLE_UNCHANGED: 400,
+  CANNOT_SUSPEND_SELF: 400,
+  CANNOT_CHANGE_OWN_ROLE: 400,
+  LAST_ADMIN: 400,
+
+  // ── Admin: Providers (admin-provider.service.ts) ────────────────
+  PROVIDER_NOT_FOUND: 404,
+  CANNOT_ACT_ON_SELF: 400,
+  ALREADY_VERIFIED: 400,
+  ALREADY_REJECTED: 400,
+};
+
+/**
+ * Narrow type guard: does this error look like a domain error?
+ *
+ * The check is deliberately structural rather than `instanceof`. The
+ * services' error classes (`AdminCityError`, `AdminCountryError`,
+ * etc.) do not share a base class today, and importing each one here
+ * would couple this middleware to every service. A class instance
+ * with a string `code` property is the contract.
+ */
+function isDomainError(
+  err: unknown,
+): err is { readonly code: string; readonly message: string } & Error {
+  if (err === null || typeof err !== 'object') {
+    return false;
+  }
+  const candidate = err as { code?: unknown; message?: unknown };
+  return (
+    typeof candidate.code === 'string' &&
+    candidate.code.length > 0 &&
+    typeof candidate.message === 'string'
+  );
+}
+
+/**
+ * Convert a domain error into an `ApiError`. The original error is
+ * preserved as `cause` so `logError` below surfaces its stack rather
+ * than this wrapper's.
+ *
+ * An unmapped code produces a 500 with a warn log naming the code —
+ * see "UNKNOWN-CODES FALLBACK" in the file header.
+ */
+function domainErrorToApiError(
+  err: { readonly code: string; readonly message: string } & Error,
+  req: { log: { warn: Function } },
+): ApiError {
+  const mappedStatus = DOMAIN_ERROR_STATUS[err.code];
+
+  if (mappedStatus === undefined) {
+    req.log.warn(
+      { code: err.code, name: err.name },
+      `Unmapped domain error code '${err.code}' -- falling back to 500. ` +
+        `Add it to DOMAIN_ERROR_STATUS in errorHandler.ts.`,
+    );
+    return new ApiError(err.message, {
+      statusCode: 500,
+      code: err.code,
+      cause: err,
+      // A domain error is always raised deliberately -- it is
+      // operational by definition. The 500 here is a CODE MAPPING
+      // failure, not a bug in the request path. Production masking
+      // would strip the message, which is exactly what the fallback
+      // warning above exists to avoid -- so we mark it operational
+      // and let the message through.
+      isOperational: true,
+    });
+  }
+
+  return new ApiError(err.message, {
+    statusCode: mappedStatus,
+    code: err.code,
+    cause: err,
+    // Domain errors are business-rule violations. They are always
+    // operational and their messages are safe to ship to clients.
+    // Same posture as `ApiError.badRequest` and friends.
+    isOperational: true,
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Classification
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
  * Convert any thrown value into an ApiError. This is the ONLY place
  * in the API where `unknown` throws are classified.
+ *
+ * Order matters:
+ *   1. `ApiError` passthrough -- already transport-shaped.
+ *   2. Body-parser detection -- needs its own status/message shaping.
+ *   3. Domain-error mapping -- services with a `code` property.
+ *   4. Generic unknown -- everything else, wrapped as a 500.
  */
-function normalizeToApiError(err: unknown): ApiError {
+function normalizeToApiError(
+  err: unknown,
+  req: { log: { warn: Function } },
+): ApiError {
   if (err instanceof ApiError) {
     return err;
   }
   if (isBodyParserError(err)) {
     return bodyParserToApiError(err);
+  }
+  if (isDomainError(err)) {
+    return domainErrorToApiError(err, req);
   }
   return ApiError.fromUnknown(err);
 }
@@ -104,10 +332,14 @@ function normalizeToApiError(err: unknown): ApiError {
 // Logging
 // ─────────────────────────────────────────────────────────────────────────────
 
-function logError(req: { log: { warn: Function; error: Function } }, apiError: ApiError): void {
+function logError(
+  req: { log: { warn: Function; error: Function } },
+  apiError: ApiError,
+): void {
   // Prefer the original throw (`.cause`) for stack traces — it holds the
   // real call site. Fall back to the ApiError itself when there is no cause.
-  const originalError: Error = apiError.cause instanceof Error ? apiError.cause : apiError;
+  const originalError: Error =
+    apiError.cause instanceof Error ? apiError.cause : apiError;
 
   const logData: Record<string, unknown> = {
     err: originalError,
@@ -138,6 +370,10 @@ function buildClientResponse(apiError: ApiError): ApiErrorResponse {
   // messages, DB errors). In production, replace the message with a generic
   // one and drop the errors[] array entirely. The full detail is available
   // in the server logs via the log line above.
+  //
+  // Domain-error conversions (see domainErrorToApiError) explicitly set
+  // `isOperational: true`, so their messages reach the client unmasked —
+  // which is exactly the point of the mapping branch.
   if (isProduction && !apiError.isOperational) {
     return {
       success: false,
@@ -175,7 +411,7 @@ export const errorHandler: ErrorRequestHandler = (
     return;
   }
 
-  const apiError = normalizeToApiError(err);
+  const apiError = normalizeToApiError(err, req);
 
   logError(req, apiError);
 

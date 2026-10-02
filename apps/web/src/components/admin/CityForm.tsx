@@ -20,218 +20,130 @@
  *   `<select>` AND to feed the catalog search. Edit does not: the
  *   parent country is IMMUTABLE and renders as read-only display
  *   sourced from the city's own denormalized `countryName` /
- *   `countryCode` fields -- no second fetch, no dropdown with a
- *   single disabled option.
- *
- *   Same discriminated-union discipline the review-slice forms use.
- *   TypeScript narrows `props` on `props.mode`, so the `<select>`
- *   branch sees `props.countries` and the read-only branch sees
- *   `props.city` -- no `!` assertions, no runtime `mode` checks
- *   scattered through the render.
+ *   `countryCode` fields.
  *
  * ---------------------------------------------------------------------
  * WHY THE CATALOG SEARCH LIVES INSIDE THE FORM (NOT THE PAGE)
  * ---------------------------------------------------------------------
  *
- *   `CityCatalogSearch` (the debounced typeahead that searches the
- *   GeoNames reference catalog) is a child of THIS component, not
- *   of the page. Reason: the search is fundamentally an INPUT
- *   METHOD for the form's fields -- the operator picks a catalog
- *   entry, and the form fields populate.
- *
- *   Co-locating the search with the field state means `onSelect`
- *   can call the existing `setName`, `setSlug`, `setLng`, `setLat`,
- *   and `setTimezone` setters DIRECTLY. The alternative -- a
- *   `prefill?: CityCatalogEntry` prop on the form, driven from the
- *   page -- would require either a `key` remount (destroying and
- *   recreating the form on every pick) or a `useEffect`-based
- *   re-sync that fights React's "state initializers run once"
- *   semantics.
+ *   `CityCatalogSearch` is a child of THIS component. The search is
+ *   an INPUT METHOD for the form's fields -- the operator picks a
+ *   catalog entry, and the form fields populate. Co-locating the
+ *   search with the field state means `onSelect` calls the existing
+ *   `setName`, `setSlug`, `setLng`, `setLat`, and `setTimezone`
+ *   setters DIRECTLY.
  *
  * ---------------------------------------------------------------------
  * WHY THE CATALOG SEARCH IS CREATE-MODE ONLY
  * ---------------------------------------------------------------------
  *
- *   In EDIT mode, the parent country is IMMUTABLE -- the service
- *   rejects a differing `countryId` with `CITY_COUNTRY_IMMUTABLE`.
- *   Offering a "search a different country's catalog" affordance
- *   would be a lie: the picked entry could not be applied, because
- *   the entry belongs to a different country's candidate list.
- *
- *   So the search mounts ONLY when `props.mode === 'create'`. See
- *   the mount site for the gate.
+ *   In EDIT mode, the parent country is IMMUTABLE. Offering a
+ *   "search a different country's catalog" affordance would be a
+ *   lie: the picked entry could not be applied.
  *
  * ---------------------------------------------------------------------
- * WHY countryId IS NOT EDITABLE IN EDIT MODE
+ * SLUG DISAMBIGUATION FROM admin1Code
  * ---------------------------------------------------------------------
  *
- *   `countryId` is IMMUTABLE after creation -- the service rejects
- *   a DIFFERING value with `CITY_COUNTRY_IMMUTABLE`. Re-parenting
- *   a city would orphan every provider profile whose `cityId`
- *   points at it and would silently change every historical price
- *   snapshot that resolved through the old country's currency.
+ *   GeoNames ships multiple cities named "Springfield" in the US --
+ *   one per state, plus a few more. Slug uniqueness is per-country,
+ *   so picking two of them into the same country (US) would produce
+ *   a `springfield` collision on the second create.
  *
- *   The edit payload therefore OMITS `countryId` entirely. The
- *   service's immutability guard fires only on `input.countryId !==
- *   undefined`, so an update that never sends the field cannot trip
- *   it. This is the correct shape, not a workaround.
+ *   The fix is FORM-side, at the point where the operator picks a
+ *   catalog entry: append the entry's `admin1Code` to the generated
+ *   slug when it is alphabetic.
+ *
+ *     Springfield, IL (admin1Code: 'IL')  ->  springfield-il
+ *     Springfield, MO (admin1Code: 'MO')  ->  springfield-mo
+ *     Munich, BY (admin1Code: '02')       ->  munich      (numeric skipped)
+ *     Kathmandu (admin1Code: '3')         ->  kathmandu   (numeric skipped)
+ *
+ *   WHY NUMERIC CODES ARE SKIPPED:
+ *
+ *     GeoNames uses numeric admin1 codes internally for many
+ *     non-English-speaking countries (Germany's codes are '01'
+ *     through '16', Nepal's are '1' through '5'). Appending those
+ *     produces `munich-02`, which disambiguates nothing a user
+ *     recognizes and reads worse than `munich`. The heuristic
+ *     therefore appends only when `admin1Code` is purely alphabetic
+ *     -- which covers US states, Canadian provinces, and the
+ *     handful of other countries that use alphabetic region codes.
+ *
+ *   WHY THIS IS A FORM-LEVEL FIX, NOT A SERVICE-LEVEL FIX:
+ *
+ *     A service-level auto-suffix -- "on slug collision, silently
+ *     write `springfield-2`" -- was considered and rejected. It is
+ *     bad UX: the operator types one slug and the server writes a
+ *     different one. The uniqueness constraint should reject the
+ *     collision; the disambiguation belongs at the point where the
+ *     operator is choosing, not after they have submitted.
+ *
+ *     The service still enforces uniqueness (see
+ *     `admin-city.service.ts`), and its conflict message is
+ *     actionable. But the common case -- "I picked Springfield
+ *     twice" -- is now prevented UP FRONT by this form.
+ *
+ *   WHY THE RESULT IS STILL OVERRIDABLE:
+ *
+ *     The generated slug lands in the form's `slug` state and is
+ *     fully editable. The operator can accept `springfield-il`, or
+ *     change it to `springfield-illinois` or `springfield-central`
+ *     or anything else matching the slug rule.
  *
  * ---------------------------------------------------------------------
- * WHY CENTER IS TWO FIELDS, NOT ONE
+ * WHY THE VALIDATION ERRORS ARE VISIBLE
  * ---------------------------------------------------------------------
  *
- *   The wire shape of `center` is a `GeoPoint` tuple:
- *   `readonly [number, number]` in `[longitude, latitude]` order.
+ *   An operator who pastes DMS coordinates from a map tool sees a
+ *   per-field error under the coordinate inputs, not just a greyed-
+ *   out "Create city" button. Three parts:
  *
- *   A single text input ("55.2708, 25.2048") would force the
- *   operator to remember comma-separation, parse failures would be
- *   opaque, and the ordering trap -- [lng, lat], NOT [lat, lng] --
- *   would be invisible in the UI.
- *
- *   Two separate inputs make the fields self-documenting, give each
- *   a dedicated error surface, and let the field hint spell out the
- *   ordering explicitly. The form parses the two strings to numbers
- *   on submit and constructs the tuple.
- *
- *   DECIMAL DEGREES ONLY. The inputs accept `87.34` and `26.98`
- *   -- not DMS ("87 deg 20 min 0 sec"), not "87,34", not "87d20m".
- *   A pasted DMS string from a mapping tool will render as `NaN`
- *   when parsed and fail validation with a visible error. See
- *   "WHY THE VALIDATION ERRORS ARE VISIBLE" below.
- *
- * ---------------------------------------------------------------------
- * WHY THE VALIDATION ERRORS ARE VISIBLE (added this revision)
- * ---------------------------------------------------------------------
- *
- *   Earlier revisions of this form disabled the submit button when
- *   any field was invalid, but gave NO indication of WHICH field
- *   was wrong or WHY. An operator who pasted DMS coordinates from a
- *   map tool would see a permanently-greyed-out "Create city"
- *   button with no clue what to fix -- the single worst UX failure
- *   mode a disabled-button pattern can produce.
- *
- *   The fix has three parts:
- *
- *     1. PER-FIELD BLURRED TRACKING. A `blurred` state object
- *        records whether the operator has left each field yet. An
- *        error message appears under a field ONLY after it has been
- *        blurred AND is invalid. This prevents the form from
- *        showing red on a pristine create page where the operator
- *        has not typed anything.
- *
- *     2. INLINE ERROR MESSAGES. Each invalid field renders a
- *        `<p className={styles.fieldError}>` below it with a
- *        specific message ("Longitude must be a decimal number
- *        between -180 and 180.") -- not a generic "invalid input".
- *
- *     3. FORM SUMMARY. A single line above the action buttons tells
- *        the operator the form is not yet submittable and points to
- *        the fields above. The submit button also carries a `title`
- *        attribute, so hovering explains why it is disabled.
- *
- *   The summary line only appears when at least one field has been
- *   blurred -- a pristine form does not nag.
+ *     1. PER-FIELD BLURRED TRACKING -- errors appear only after a
+ *        field has been blurred AND is invalid, so a pristine form
+ *        does not show red.
+ *     2. INLINE ERROR MESSAGES -- each invalid field gets a
+ *        specific message, not a generic "invalid input".
+ *     3. FORM SUMMARY -- a single line above the action buttons.
  *
  * ---------------------------------------------------------------------
  * WHY `serviceRadiusKm` IS A TEXT INPUT WITH `inputMode="numeric"`
  * ---------------------------------------------------------------------
  *
- *   `type="number"` renders browser spinner chrome that is
- *   inconsistent across platforms and, more importantly, silently
- *   drops values the browser considers malformed (e.g. "60km")
- *   rather than surfacing them. A text input with `inputMode`
- *   numeric gets the numeric keyboard on mobile without the
- *   spinner inconsistency, and an invalid value produces a visible
- *   error instead of a silent empty field.
- *
- *   Same reasoning for the two coordinate inputs, which use
- *   `inputMode="decimal"` to allow the sign and decimal point.
+ *   `type="number"` renders inconsistent spinner chrome and silently
+ *   drops browser-malformed values. A text input with `inputMode`
+ *   numeric gets the numeric keyboard on mobile without those
+ *   drawbacks.
  *
  * ---------------------------------------------------------------------
  * WHY NO `useTransition`
  * ---------------------------------------------------------------------
  *
  *   Codebase rule: `useState<boolean>` for pending flags, not
- *   `useTransition`. The submit button disables while a request is
- *   in flight; the label swaps to "Saving...".
+ *   `useTransition`.
  *
  * ---------------------------------------------------------------------
  * CLIENT-SIDE VALIDATION IS A UX GUARD, NOT A SECURITY BOUNDARY
  * ---------------------------------------------------------------------
  *
- *   The submit button is disabled until the form is valid:
- *
- *     - countryId (create): non-empty selection
- *     - name:          1-120 chars after trim
- *     - slug:          2-80 chars, matches /^[a-z0-9]+(?:-[a-z0-9]+)*$/
- *     - longitude:     finite, in [-180, 180]
- *     - latitude:      finite, in [-90, 90]
- *     - serviceRadiusKm: integer, in [1, 500]
- *     - timezone:      1-64 chars after trim
- *
- *   These MIRROR the API's Zod schemas but do NOT replace them. The
- *   server is the authoritative gate; a caller that bypasses this
- *   form still gets a 422 on a malformed body.
+ *   The thresholds mirror the API's Zod schemas but do not replace
+ *   them. The server is the authoritative gate.
  *
  * ---------------------------------------------------------------------
  * NO DELETE, NO CASCADE
  * ---------------------------------------------------------------------
  *
  *   There is no delete button. The `isActive` toggle (edit mode
- *   only) is the terminal operation. Deactivating hides the city
- *   from the public geo picker without modifying its parent country
- *   or any other city document.
- *
- *   The `isActive` checkbox is NOT rendered in create mode: new
- *   cities are created active (matching the model's default). To
- *   stage a city as hidden, create it, then toggle `isActive` off
- *   on the edit page.
- *
- * ---------------------------------------------------------------------
- * ERROR HANDLING -- ONE BANNER, NO DIALOG
- * ---------------------------------------------------------------------
- *
- *   Server-side failures (a slug conflict, a re-parent attempt, a
- *   network error) surface in a single inline error banner above
- *   the fields. The banner is cleared at the start of every submit
- *   attempt.
- *
- *   The banner is DISTINCT from the per-field validation errors:
- *
- *     - The banner is a SERVER response ("the API rejected this").
- *     - The per-field errors are CLIENT-side checks ("this field
- *       cannot possibly be submitted").
- *
- *   Both can appear together -- they describe different layers of
- *   the same form.
+ *   only) is the terminal operation.
  *
  * ---------------------------------------------------------------------
  * WHY STATE IS SEEDED FROM PROPS VIA useState, NOT useEffect
  * ---------------------------------------------------------------------
  *
- *   The initial field values come from `props.city` in edit mode
- *   (or empty in create mode), seeded via `useState` initializers.
- *   React runs those ONCE on first mount -- not on prop changes.
- *
- *   After a successful edit, `router.refresh()` re-renders the
- *   parent Server Component with a NEW `city` prop. The parent
- *   page's `key={city.id:city.updatedAt}` forces a REMOUNT of this
- *   component, which re-runs every initializer with the fresh data.
- *
- *   Same pattern as `CountryForm`.
- *
- * ---------------------------------------------------------------------
- * WHAT THIS FILE DOES NOT DO
- * ---------------------------------------------------------------------
- *
- *   - No optimistic update. Success calls `router.push()` (create)
- *     or `router.refresh()` (edit).
- *   - No cache invalidation. That lives in the Server Actions.
- *   - No metadata. That lives on the page.
- *   - No slug auto-generation ON EVERY KEYSTROKE. The slugify
- *     helper runs ONCE when a catalog entry is picked -- not as the
- *     operator types. Auto-rewriting a slug mid-edit would fight an
- *     operator who is trying to customize it.
+ *   The parent page's `key={city.id:city.updatedAt}` forces a
+ *   remount when server state changes, re-running every initializer
+ *   with fresh data. A `useEffect` re-sync would fight React's
+ *   reconciliation and produce render-then-update flashes.
  */
 
 import { useRouter } from 'next/navigation';
@@ -257,31 +169,18 @@ import type { FormEvent } from 'react';
 
 interface CityFormCreateProps {
   readonly mode: 'create';
-  /**
-   * The active countries that can be a parent. Fetched by the
-   * parent Server Component (`cities/new/page.tsx`) with
-   * `isActive: true`. Only active countries appear in the
-   * `<select>` AND in the catalog search's scope.
-   */
   readonly countries: readonly AdminCountryView[];
 }
 
 interface CityFormEditProps {
   readonly mode: 'edit';
-  /**
-   * The city being edited. Comes from the parent Server Component
-   * (which fetched it via `fetchAdminCityById`); re-supplied on
-   * every re-render, including the one triggered by
-   * `router.refresh()` after a successful save.
-   */
   readonly city: AdminCityView;
 }
 
 type CityFormProps = CityFormCreateProps | CityFormEditProps;
 
 // -----------------------------------------------------------------------------
-// Constants -- mirrored from the controller's Zod schemas and the
-// model's field validators. MUST stay in sync with both.
+// Constants
 // -----------------------------------------------------------------------------
 
 const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -328,7 +227,7 @@ const INITIAL_BLURRED: BlurredState = {
 export function CityForm(props: CityFormProps) {
   const router = useRouter();
 
-  // -- Field state -------------------------------------------------------
+  // -- Field state --
   const [countryId, setCountryId] = useState<string>(
     props.mode === 'create' ? '' : props.city.countryId,
   );
@@ -358,8 +257,7 @@ export function CityForm(props: CityFormProps) {
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
-  // -- Blurred-field tracking (see "WHY THE VALIDATION ERRORS ARE
-  //    VISIBLE" in the file header) --
+  // -- Blurred-field tracking --
   const [blurred, setBlurred] = useState<BlurredState>(INITIAL_BLURRED);
 
   function markBlurred(field: keyof BlurredState): void {
@@ -379,8 +277,6 @@ export function CityForm(props: CityFormProps) {
 
   // ---------------------------------------------------------------------------
   // Derived -- validation
-  //
-  // Computed BEFORE handlers so the handlers can reference them.
   // ---------------------------------------------------------------------------
 
   const trimmedName = name.trim();
@@ -434,9 +330,6 @@ export function CityForm(props: CityFormProps) {
     isRadiusValid &&
     isTimezoneValid;
 
-  // Whether to show the "form is not yet submittable" summary line.
-  // Only when at least one field has been blurred, so a pristine
-  // form does not nag.
   const anyBlurred =
     blurred.name ||
     blurred.slug ||
@@ -451,9 +344,21 @@ export function CityForm(props: CityFormProps) {
   // Handlers
   // ---------------------------------------------------------------------------
 
+  /**
+   * Prefill the form from a catalog entry the operator picked.
+   *
+   * The slug is generated by `slugifyForCity`, which appends the
+   * entry's alphabetic `admin1Code` when one is present -- see
+   * "SLUG DISAMBIGUATION FROM admin1Code" in the file header.
+   *
+   * Fields DELIBERATELY NOT filled:
+   *   serviceRadiusKm -- the operator chooses it.
+   *   isActive        -- create default (true) is correct.
+   *   countryId       -- already selected.
+   */
   function handleCatalogSelect(entry: CityCatalogEntry): void {
     setName(entry.name);
-    setSlug(slugify(entry.name));
+    setSlug(slugifyForCity(entry.name, entry.admin1Code));
     setLng(String(entry.center[0]));
     setLat(String(entry.center[1]));
     setTimezone(entry.timezone ?? '');
@@ -526,10 +431,9 @@ export function CityForm(props: CityFormProps) {
       ? 'Create city'
       : 'Save changes';
 
-  const submitTitle =
-    isFormValid
-      ? undefined
-      : 'Fix the highlighted fields above to enable this button.';
+  const submitTitle = isFormValid
+    ? undefined
+    : 'Fix the highlighted fields above to enable this button.';
 
   // ---------------------------------------------------------------------------
   // Render
@@ -841,9 +745,12 @@ export function CityForm(props: CityFormProps) {
  * Turn a display name into a URL-safe slug matching the codebase's
  * slug rule: `/^[a-z0-9]+(?:-[a-z0-9]+)*$/`.
  *
- * Local to this file. The codebase rule is "extract when a second
- * consumer appears" -- the slugify operation has exactly one
- * consumer today (the catalog-select handler).
+ * Steps:
+ *   1. Unicode NFD decomposition + strip combining marks.
+ *   2. Lowercase.
+ *   3. Replace every run of non-alphanumeric characters with a
+ *      single hyphen.
+ *   4. Strip leading/trailing hyphens.
  */
 function slugify(input: string): string {
   return input
@@ -852,4 +759,42 @@ function slugify(input: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
+}
+
+/**
+ * Derive a slug from a city name plus an optional region
+ * disambiguator. Appends the alphabetic `admin1Code` when present;
+ * skips numeric codes.
+ *
+ * See "SLUG DISAMBIGUATION FROM admin1Code" in the file header for
+ * the full heuristic and the reasoning behind the alphabetic-only
+ * rule.
+ *
+ * The result is validated against SLUG_REGEX; if the suffix would
+ * somehow produce an invalid slug (defensive -- should not happen
+ * with well-formed admin1Codes), the base slug is returned instead.
+ */
+function slugifyForCity(
+  name: string,
+  admin1Code: string | null,
+): string {
+  const base = slugify(name);
+
+  if (admin1Code === null || admin1Code.length === 0) {
+    return base;
+  }
+
+  // Only append alphabetic codes. Numeric codes (Germany '01'-'16',
+  // Nepal '1'-'5') are GeoNames-internal and disambiguate nothing a
+  // user recognizes.
+  if (!/^[A-Za-z]+$/.test(admin1Code)) {
+    return base;
+  }
+
+  const candidate = `${base}-${admin1Code.toLowerCase()}`;
+
+  // Defensive: if the result somehow fails the slug rule, fall back
+  // to the base. In practice every alphabetic admin1Code produces a
+  // valid hyphen-suffixed slug.
+  return SLUG_REGEX.test(candidate) ? candidate : base;
 }
