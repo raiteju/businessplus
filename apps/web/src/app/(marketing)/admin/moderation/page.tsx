@@ -2,9 +2,9 @@
  * @businessplus/web -- /admin/moderation (list)
  *
  * The admin console's moderation queue. Server Component; the
- * interactive parts (row links are already inert, but the filter
- * tabs and the "Review" action are not) live in the child client
- * components.
+ * interactive parts (row links are already inert, but the status
+ * tabs, the filter chips, and the "Review" action are not) live in
+ * the child client or server components.
  *
  * ---------------------------------------------------------------------
  * WHY A SERVER COMPONENT (NOT CLIENT)
@@ -12,10 +12,14 @@
  *
  *   Same posture as `/admin/media/page.tsx`. The page itself only
  *   READS: it parses `searchParams`, calls the fetcher, renders a
- *   header + a list. Everything that mutates is delegated:
+ *   header + a filter panel + a list. Everything that mutates is
+ *   delegated:
  *
- *     - Filter tab clicks -> a `<Link>` with a `?status=...` href.
+ *     - Status tab clicks -> a `<Link>` with a `?status=...` href.
  *       Navigation, not JavaScript. No client-side state needed.
+ *
+ *     - Filter chip clicks -> `<ModerationFilters>`, a Server
+ *       Component that renders `<Link>`s with the full filter state.
  *
  *     - Row interactions -> `AdminModerationList` (a Server
  *       Component) renders the rows; the review UI lives on the
@@ -38,29 +42,81 @@
  *   `searchParams` matters.
  *
  * ---------------------------------------------------------------------
- * WHY THE STATUS FILTER IS DRIVEN BY searchParams
+ * THE FIVE FILTER AXES
  * ---------------------------------------------------------------------
  *
- *   Three tab values ('pending' | 'reviewed' | 'all') map directly
- *   to the wire filter. Making them URL state (not React state) has
- *   three consequences, all desired:
+ *   The API's list endpoint accepts five operator-facing filters:
  *
- *     1. Refresh preserves the tab. A reviewer who F5s after
- *        switching to 'reviewed' stays on 'reviewed'.
+ *     status       pending | reviewed | all        (top-level tabs)
+ *     action       allowed | redacted | rejected | flagged
+ *     surface      one of the nine ModerationSurface values
+ *     maxSeverity  low | medium | high
+ *     userId       a Mongo ObjectId string
  *
- *     2. Bookmarks work. An operator can save
- *        `/admin/moderation?status=all` and land back on the full
- *        history view.
+ *   All five are URL-driven. Refresh preserves them, bookmarks work,
+ *   filtering happens server-side, and there is no client state to
+ *   synchronize. Same discipline as the media console's status tabs
+ *   and type filters.
  *
- *     3. Server-side filtering. The tab selection is part of the
- *        request, so the fetcher calls the API with the right
- *        filter -- no client-side refetch dance.
+ *   `status` is rendered as a TAB ROW directly below the header --
+ *   three mutually-exclusive views of the queue. The other four
+ *   axes are rendered as a CHIP PANEL (`<ModerationFilters>`) below
+ *   the tabs -- refinements that further narrow the already-chosen
+ *   status view. Two different UI idioms for two different kinds of
+ *   decision.
  *
- *   Same discipline as `/admin/media/page.tsx`'s status tabs.
- *   (Lesson #411 -- "The picker's two cases must both be tested
- *   before shipping" -- applies to any tabbed filter driven by
- *   URL state: hit each tab, confirm the RSC re-render carries the
- *   expected filter.)
+ * ---------------------------------------------------------------------
+ * WHY THE STATUS TABS AND THE FILTER CHIPS ARE SEPARATE
+ * ---------------------------------------------------------------------
+ *
+ *   Status is a top-level navigation: the three tabs mean three
+ *   different empty states ("The queue is clear." vs "Nothing has
+ *   been reviewed yet." vs "No moderation logs exist."). Switching
+ *   status changes what the page IS.
+ *
+ *   Action / Surface / Severity / UserId are refinements: they
+ *   narrow the current status view without changing its identity.
+ *   The empty state is the same regardless of which severity chip
+ *   is active.
+ *
+ *   Collapsing them into one row of chips would erase that
+ *   distinction. Splitting them into two rows keeps it visible.
+ *
+ * ---------------------------------------------------------------------
+ * CROSS-AXIS PRESERVATION
+ * ---------------------------------------------------------------------
+ *
+ *   Every href this page or its child panel produces carries the
+ *   FULL current filter state. A status-tab click preserves the
+ *   four refinement axes; a chip click preserves the status and the
+ *   other three refinement axes.
+ *
+ *   `buildHref` below is the single function encoding this rule on
+ *   the page side. `ModerationFilters` has an equivalent function
+ *   for chip hrefs. The two are deliberately duplicated -- see
+ *   "TRACKED DUPLICATION" at the bottom of this header.
+ *
+ * ---------------------------------------------------------------------
+ * DEFAULT OMISSION FROM THE URL
+ * ---------------------------------------------------------------------
+ *
+ *   Three URLs render the same "no filters" view:
+ *
+ *     /admin/moderation
+ *     /admin/moderation?status=pending
+ *     /admin/moderation?action=&surface=
+ *
+ *   Only the first is canonical. `buildHref` never writes a
+ *   default-valued param:
+ *
+ *     - status is written only when it is NOT 'pending'
+ *     - action / surface / maxSeverity are written only when non-null
+ *     - userId is written only when it is a non-empty string
+ *
+ *   The fetcher on the other side (`lib/admin-moderation.ts`) uses
+ *   the identical omission rule. The two agree that "absent" means
+ *   "use the API's default", so a bookmarked short URL and a URL
+ *   built by a chip are byte-identical for the same view.
  *
  * ---------------------------------------------------------------------
  * WHY `status` IS PASSED TO THE LIST COMPONENT EVEN THOUGH THE PAGE
@@ -95,26 +151,53 @@
  *
  *   - No bulk operations. Not built in the API; not exposed here.
  *
- *   - No client-side filtering beyond the status tabs. The other
- *     four filter axes (action, surface, maxSeverity, userId) are
- *     supported by the API, but the UI does not surface them yet.
- *     They land as a filter panel in a follow-up slice -- the wire
- *     is ready; the form is not.
- *
  *   - No `export const dynamic = 'force-dynamic'`. The parent
  *     layout is force-dynamic (it reads cookies for the role gate),
  *     and `authedApiFetch` uses `cache: 'no-store'`. A page cannot
  *     be LESS dynamic than its layout.
+ *
+ *   - No pagination. Tracked separately -- the wire exposes
+ *     `totalPages` / `hasNextPage` / `hasPrevPage`; the UI renders
+ *     them when the operator's page-2 need is real. See the
+ *     handoff's "Not started" list.
+ *
+ * ---------------------------------------------------------------------
+ * TRACKED DUPLICATION
+ * ---------------------------------------------------------------------
+ *
+ *   This file duplicates two small pieces of `ModerationFilters`:
+ *
+ *     1. The three `readonly T[]` allowed-value arrays
+ *        (ACTION_VALUES, SURFACE_VALUES, SEVERITY_VALUES).
+ *
+ *     2. The `buildHref(state)` URL builder.
+ *
+ *   Both duplications exist because the correct shared home is a
+ *   `lib/moderation-filter-url.ts` module that both files import --
+ *   and extracting it requires touching `ModerationFilters.tsx`
+ *   again in the same commit that ships it. That is a clean
+ *   follow-up slice, not a fix that belongs inside the panel's
+ *   introduction. Documented here so the duplication is tracked,
+ *   not discovered.
+ *
+ *   The two `buildHref`s MUST stay in lockstep until the extraction.
+ *   Any change to the omission rule on one side is a change to both.
  */
 
 import Link from 'next/link';
 
 import { AdminModerationList } from '../../../../components/admin/AdminModerationList';
+import { ModerationFilters } from '../../../../components/admin/ModerationFilters';
 import { fetchAdminModerationOverview } from '../../../../lib/admin-moderation';
 
 import styles from './page.module.css';
 
-import type { AdminModerationStatusFilter } from '@businessplus/shared-types';
+import type {
+  AdminModerationStatusFilter,
+  ModerationAction,
+  ModerationSeverity,
+  ModerationSurface,
+} from '@businessplus/shared-types';
 
 // -----------------------------------------------------------------------------
 // Route props
@@ -162,6 +245,60 @@ const STATUS_TABS: readonly {
  * the server's "no filter" state agree.
  */
 const DEFAULT_STATUS: AdminModerationStatusFilter = 'pending';
+
+/**
+ * Allowed values for each refinement axis. Duplicated from
+ * `ModerationFilters.tsx` -- see "TRACKED DUPLICATION" in the file
+ * header. Kept identical in content and order.
+ *
+ * The ORDER matters only for display (in the panel); here it matters
+ * only for the `readEnum` scan. It is not user-visible from the page.
+ */
+const ACTION_VALUES: readonly ModerationAction[] = [
+  'allowed',
+  'redacted',
+  'rejected',
+  'flagged',
+];
+
+const SURFACE_VALUES: readonly ModerationSurface[] = [
+  'quote_request_note',
+  'quote_request_form',
+  'quotation_message',
+  'review_body',
+  'review_reply',
+  'review_comment',
+  'provider_profile_bio',
+  'address_notes',
+  'support_message',
+];
+
+const SEVERITY_VALUES: readonly ModerationSeverity[] = [
+  'low',
+  'medium',
+  'high',
+];
+
+// -----------------------------------------------------------------------------
+// Filter state
+// -----------------------------------------------------------------------------
+
+/**
+ * The complete filter state for one render of this page. Every
+ * field maps 1:1 to a query param on `GET /admin/moderation`.
+ *
+ * `status` is non-null (the tab is always active). The other four
+ * are `null` when the URL does not name them, which the fetcher
+ * translates into "use the API's default" (i.e. no filter on that
+ * axis).
+ */
+interface FilterState {
+  readonly status: AdminModerationStatusFilter;
+  readonly action: ModerationAction | null;
+  readonly surface: ModerationSurface | null;
+  readonly maxSeverity: ModerationSeverity | null;
+  readonly userId: string | null;
+}
 
 // -----------------------------------------------------------------------------
 // Helpers
@@ -215,6 +352,74 @@ function readStatus(
   return DEFAULT_STATUS;
 }
 
+/**
+ * Read a refinement axis from the URL. Returns the matching union
+ * member, or `null` when the value is missing, blank, or
+ * unrecognized.
+ *
+ * Generic over the union so the three call sites
+ * (`readEnum(params.action, ACTION_VALUES)`, etc.) share one
+ * implementation. The loop-based narrowing is what lets the return
+ * type be `T | null` without a cast -- TypeScript proves that
+ * `candidate` (typed `T`) is the same value returned.
+ *
+ * Unrecognized values fall back to `null` (no filter) rather than a
+ * 400/redirect. Same reasoning as `readStatus`: a hand-edited URL
+ * with a typo is a mistake, not a policy violation, and showing the
+ * unfiltered view is the least surprising recovery.
+ */
+function readEnum<T extends string>(
+  raw: string | readonly string[] | undefined,
+  allowed: readonly T[],
+): T | null {
+  const value = readParam(raw);
+  if (value === null) {
+    return null;
+  }
+  for (const candidate of allowed) {
+    if (candidate === value) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+/**
+ * Build the canonical `/admin/moderation?...` href for a filter
+ * state. Defaults are omitted -- see "DEFAULT OMISSION FROM THE
+ * URL" in the file header.
+ *
+ * The param order matches `lib/admin-moderation.ts`'s serialization
+ * order (status, action, surface, maxSeverity, userId) so URLs
+ * produced by tabs, by chips, and by the fetcher look identical
+ * when logged side-by-side.
+ *
+ * MUST stay in lockstep with `ModerationFilters.tsx`'s builder
+ * until the tracked extraction lands. See "TRACKED DUPLICATION".
+ */
+function buildHref(state: FilterState): string {
+  const params = new URLSearchParams();
+
+  if (state.status !== 'pending') {
+    params.set('status', state.status);
+  }
+  if (state.action !== null) {
+    params.set('action', state.action);
+  }
+  if (state.surface !== null) {
+    params.set('surface', state.surface);
+  }
+  if (state.maxSeverity !== null) {
+    params.set('maxSeverity', state.maxSeverity);
+  }
+  if (state.userId !== null && state.userId.length > 0) {
+    params.set('userId', state.userId);
+  }
+
+  const qs = params.toString();
+  return qs.length > 0 ? `/admin/moderation?${qs}` : '/admin/moderation';
+}
+
 // -----------------------------------------------------------------------------
 // Page
 // -----------------------------------------------------------------------------
@@ -224,9 +429,27 @@ export default async function ModerationListRoute({
 }: ModerationListRouteProps) {
   const params = await searchParams;
 
-  const status = readStatus(params.status);
+  const state: FilterState = {
+    status: readStatus(params.status),
+    action: readEnum(params.action, ACTION_VALUES),
+    surface: readEnum(params.surface, SURFACE_VALUES),
+    maxSeverity: readEnum(params.maxSeverity, SEVERITY_VALUES),
+    // No client-side validation on `userId` -- the API validates
+    // the format (24-hex ObjectId) and returns a 422 on a bad
+    // value. Forwarding the raw string is the honest shape: the
+    // page's job is routing, not schema enforcement.
+    userId: readParam(params.userId),
+  };
 
-  const page = await fetchAdminModerationOverview({ status });
+  const page = await fetchAdminModerationOverview({
+    status: state.status,
+    ...(state.action !== null ? { action: state.action } : {}),
+    ...(state.surface !== null ? { surface: state.surface } : {}),
+    ...(state.maxSeverity !== null
+      ? { maxSeverity: state.maxSeverity }
+      : {}),
+    ...(state.userId !== null ? { userId: state.userId } : {}),
+  });
 
   return (
     <div className={styles.wrapper}>
@@ -248,13 +471,13 @@ export default async function ModerationListRoute({
         </div>
       </header>
 
-      <nav className={styles.tabs} aria-label="Filter moderation queue">
+      <nav className={styles.tabs} aria-label="Filter moderation queue by status">
         {STATUS_TABS.map((tab) => {
-          const active = tab.value === status;
-          const href =
-            tab.value === DEFAULT_STATUS
-              ? '/admin/moderation'
-              : `/admin/moderation?status=${tab.value}`;
+          const active = tab.value === state.status;
+          // Preserve the four refinement axes when switching tabs
+          // -- buildHref carries the full state, overriding only
+          // `status`. See "CROSS-AXIS PRESERVATION" in the header.
+          const href = buildHref({ ...state, status: tab.value });
           return (
             <Link
               key={tab.value}
@@ -268,7 +491,15 @@ export default async function ModerationListRoute({
         })}
       </nav>
 
-      <AdminModerationList items={page.items} status={status} />
+      <ModerationFilters
+        status={state.status}
+        action={state.action}
+        surface={state.surface}
+        maxSeverity={state.maxSeverity}
+        userId={state.userId}
+      />
+
+      <AdminModerationList items={page.items} status={state.status} />
 
       {/* Pagination controls go here in a follow-up slice. The wire
        * already exposes `totalPages` / `hasNextPage` / `hasPrevPage`;

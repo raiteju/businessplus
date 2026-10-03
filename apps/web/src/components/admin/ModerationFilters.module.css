@@ -1,0 +1,261 @@
+/*
+ * @businessplus/web -- ModerationFilters styles
+ *
+ * Visual language:
+ *
+ *   - The panel is a vertical stack of CHIP ROWS. One row per enum
+ *     axis (Action, Surface, Severity). A row is:
+ *
+ *         [ label ] [ chip ] [ chip ] [ chip ] ...
+ *
+ *   - The userId axis is a small inline FORM at the bottom:
+ *
+ *         [ label ] [ input field ] [ Apply ] [ Clear ]
+ *
+ *   - Chips are LINKS, not buttons. They are rendered as
+ *     inline-block anchors with a border, a background, and the
+ *     same hover/focus affordances as the media console's filter
+ *     chips. The active chip gets a primary-tinted background.
+ *
+ * ---------------------------------------------------------------------
+ * TOKEN USAGE
+ * ---------------------------------------------------------------------
+ *
+ *   Every color, radius, and spacing value goes through a
+ *   `var(--token, fallback)` form. The fallback is what renders if
+ *   the token is missing from `@businessplus/ui-tokens`. This means:
+ *
+ *     - If a design-system token with this name exists, the panel
+ *       picks it up automatically and stays visually consistent
+ *       with the rest of the admin console.
+ *
+ *     - If the token name is wrong (this file was written without
+ *       visibility into the token manifest), the fallback renders
+ *       and the panel is still legible. The failure mode is "slightly
+ *       off-brand", not "invisible on a white background".
+ *
+ *   A follow-up token audit should replace the fallbacks with the
+ *   real token names. Tracked alongside the other CSS-module cleanups
+ *   in the handoff's "Structural" gap list.
+ *
+ * ---------------------------------------------------------------------
+ * `noUncheckedIndexedAccess`
+ * ---------------------------------------------------------------------
+ *
+ *   The TSX side reads `styles.chip` etc. as `string | undefined`
+ *   under the Web app's tsconfig. This file does not need to know
+ *   about that -- it only needs to declare each class that the
+ *   TSX references. Every class in this file is used:
+ *
+ *     filterPanel, chipRow, chipLabel,
+ *     chip, chipActive,
+ *     userForm, userInput, userSubmit, userClear
+ *
+ *   Removing any class requires grepping the TSX first (same
+ *   discipline as every CSS module in this codebase).
+ */
+
+/* ─────────────────────────────────────────────────────────────────
+ * Panel wrapper
+ * ───────────────────────────────────────────────────────────────── */
+
+.filterPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  padding: 16px 18px;
+  margin-bottom: 20px;
+
+  background: var(--color-surface-subtle, #f9fafb);
+  border: 1px solid var(--color-border-subtle, #e5e7eb);
+  border-radius: var(--radius-md, 8px);
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Chip row
+ * ───────────────────────────────────────────────────────────────── */
+
+.chipRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+
+  /* Fixed label column so the four rows align vertically. */
+  min-height: 28px;
+}
+
+/*
+ * The visible label that prefixes each row ("Action", "Surface",
+ * etc.). Fixed width so the first chip of every row starts at the
+ * same x-coordinate -- the rows read as a grid, not a ragged list.
+ *
+ * The userId form reuses this class for its own <label>. That is
+ * deliberate: the input sits in the same visual column as the chip
+ * rows, so it lines up without a second class.
+ */
+.chipLabel {
+  flex-shrink: 0;
+  width: 88px;
+
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--color-text-tertiary, #6b7280);
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Chips
+ * ───────────────────────────────────────────────────────────────── */
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+
+  padding: 4px 10px;
+
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--color-text-secondary, #374151);
+  text-decoration: none;
+  white-space: nowrap;
+
+  background: var(--color-surface, #ffffff);
+  border: 1px solid var(--color-border, #d1d5db);
+  border-radius: 999px;
+
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.chip:hover {
+  background: var(--color-surface-hover, #f3f4f6);
+  border-color: var(--color-border-strong, #9ca3af);
+  color: var(--color-text-primary, #111827);
+}
+
+.chip:focus-visible {
+  outline: 2px solid var(--color-primary, #2563eb);
+  outline-offset: 2px;
+}
+
+.chipActive {
+  color: var(--color-primary-contrast, #ffffff);
+  background: var(--color-primary, #2563eb);
+  border-color: var(--color-primary, #2563eb);
+}
+
+.chipActive:hover {
+  /* Keep the active chip visually stable on hover -- the pointer
+   * is already on the selected value, so no hover feedback is
+   * owed. Without this override the general `.chip:hover` rule
+   * would lighten the active chip back toward white. */
+  color: var(--color-primary-contrast, #ffffff);
+  background: var(--color-primary-hover, #1d4ed8);
+  border-color: var(--color-primary-hover, #1d4ed8);
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * userId form
+ * ───────────────────────────────────────────────────────────────── */
+
+.userForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+
+  padding-top: 12px;
+  margin-top: 4px;
+
+  border-top: 1px dashed var(--color-border-subtle, #e5e7eb);
+}
+
+.userInput {
+  flex: 1 1 260px;
+  min-width: 0;
+
+  padding: 6px 10px;
+
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--color-text-primary, #111827);
+
+  background: var(--color-surface, #ffffff);
+  border: 1px solid var(--color-border, #d1d5db);
+  border-radius: var(--radius-sm, 6px);
+}
+
+.userInput::placeholder {
+  color: var(--color-text-tertiary, #9ca3af);
+}
+
+.userInput:focus {
+  outline: 2px solid var(--color-primary, #2563eb);
+  outline-offset: 1px;
+  border-color: var(--color-primary, #2563eb);
+}
+
+.userSubmit {
+  padding: 6px 14px;
+
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-primary-contrast, #ffffff);
+
+  background: var(--color-primary, #2563eb);
+  /* Explicit border: the codebase rule is that every <button>
+   * declares a border, even when it is `none`, so its box model
+   * does not depend on the user agent stylesheet. See handoff §6.9. */
+  border: 1px solid var(--color-primary, #2563eb);
+  border-radius: var(--radius-sm, 6px);
+
+  cursor: pointer;
+
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.userSubmit:hover {
+  background: var(--color-primary-hover, #1d4ed8);
+  border-color: var(--color-primary-hover, #1d4ed8);
+}
+
+.userSubmit:focus-visible {
+  outline: 2px solid var(--color-primary, #2563eb);
+  outline-offset: 2px;
+}
+
+/*
+ * The "Clear" link, shown only when a userId filter is active.
+ * Rendered as a Link (navigation), not a button -- clicking it
+ * drops the userId param while preserving the rest of the state.
+ * Styled as a quiet text link so it does not compete with the
+ * primary Apply button.
+ */
+.userClear {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-tertiary, #6b7280);
+  text-decoration: none;
+
+  padding: 6px 4px;
+}
+
+.userClear:hover {
+  color: var(--color-danger, #dc2626);
+  text-decoration: underline;
+}
+
+.userClear:focus-visible {
+  outline: 2px solid var(--color-primary, #2563eb);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm, 6px);
+}
