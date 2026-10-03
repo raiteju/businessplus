@@ -28,12 +28,10 @@
  *   `createdAt` desc, filtered by `deletedAt`". The existing
  *   `media_owner_recent` and `media_owner_type_recent` indexes on
  *   `MediaAsset.model.ts` are owner-first and cannot serve this
- *   query's leading `$sort`. A dedicated admin index must be added
- *   to the model (see "FOLLOW-UP -- REQUIRED INDEX" below) before
- *   this slice ships to production. It is not a blocker for
- *   functional testing -- the collection is small enough that a
- *   collection scan is fine at pre-launch cardinality -- but it is
- *   required before the admin console is used at scale.
+ *   query's leading `$sort`. A dedicated admin index was added to
+ *   the model as `media_admin_recent` -- see "INDEX STATUS" below
+ *   for the deploy note (the declaration is not the index; it must
+ *   be built).
  *
  * ─────────────────────────────────────────────────────────────────
  * WHY $lookup (matching admin-pricing.repository)
@@ -162,25 +160,44 @@
  *   manually. See `MediaAsset.model.ts` header.
  *
  * ─────────────────────────────────────────────────────────────────
- * FOLLOW-UP -- REQUIRED INDEX
+ * INDEX STATUS
  * ─────────────────────────────────────────────────────────────────
  *
- *   Before this slice ships to production, `MediaAsset.model.ts`
- *   must gain an index supporting the platform-wide list query:
+ *   The platform-wide list query has a supporting index:
  *
- *     { deletedAt: 1, createdAt: -1 }
+ *     { deletedAt: 1, createdAt: -1 }  --  name: media_admin_recent
  *
- *   Optionally a second index for the type-filtered admin view:
+ *   It is declared in `MediaAsset.model.ts` alongside the other
+ *   four indexes. NOTHING IN THIS REPOSITORY FILE CHANGED when the
+ *   index was added -- the aggregate pipelines are unchanged; the
+ *   planner simply now has a supporting index to pick up the
+ *   leading `$match` on `deletedAt` plus the leading `$sort` on
+ *   `createdAt`.
+ *
+ *   DEPLOY NOTE -- the index declaration in the model is not the
+ *   index in the DB. `MediaAsset.model.ts` sets `autoIndex: false`,
+ *   so the Mongoose connection does NOT build indexes on startup.
+ *   The index must be created ONCE per environment by a seed
+ *   script (or manually via the Atlas UI / mongosh). Until that
+ *   build runs, the list query continues to fall back to a
+ *   collection scan -- functionally correct, and acceptable at
+ *   pre-launch cardinality, but a visible regression signal in
+ *   slow-query logs that should be resolved before the admin
+ *   console is exercised at scale.
+ *
+ *   REMAINING FOLLOW-UP -- the type-filtered admin view:
  *
  *     { deletedAt: 1, resourceType: 1, createdAt: -1 }
  *
- *   Both are documented here, not added in this file -- the model is
- *   the owner of its indexes, and re-issuing it mid-slice would
- *   obscure this repository's diff. The index addition is a separate
- *   one-file change that lands with the model. Until then, the
- *   queries below run as collection scans, which is acceptable at
- *   pre-launch cardinality and observable in the logs as an
- *   under-indexed read.
+ *   Deliberately not added yet. The default admin view does not
+ *   filter by `resourceType`, so the `media_admin_recent` index
+ *   above covers the primary access pattern. A type-filtered query
+ *   (e.g. "only images") is currently served by the `media_admin_recent`
+ *   index plus a residual filter on `resourceType` -- which is fine
+ *   at pre-launch cardinality. When the operator's type-filtered
+ *   workflow shows up as slow in profiling, this second index is a
+ *   one-line addition to the model, landing alongside a matching
+ *   seed-script change.
  *
  * ─────────────────────────────────────────────────────────────────
  * WHAT THIS FILE DOES NOT DO

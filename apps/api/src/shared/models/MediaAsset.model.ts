@@ -255,6 +255,45 @@ mediaAssetSchema.index(
   { name: 'media_purge_sweep' },
 );
 
+/**
+ * The platform-wide admin list query: "every asset, newest first,
+ * filtered by `deletedAt` state". Serves `listAdminMediaRows` in
+ * `admin-media.repository.ts` -- the only read in this codebase
+ * that deliberately omits the `ownerId` predicate (see that file's
+ * header "THE LIST READ IS PLATFORM-WIDE, NOT OWNER-SCOPED").
+ *
+ * The owner-first indexes above cannot serve this query: their
+ * leading field is `ownerId`, and the admin list has no owner
+ * predicate. Without this index, the pipeline's
+ * `$sort: { createdAt: -1, _id: -1 }` degrades to a collection scan
+ * plus a blocking in-memory sort -- the shape that becomes a
+ * production incident once the collection is large enough to
+ * matter.
+ *
+ * SHARES ITS FIELD SET WITH `media_purge_sweep` ABOVE, BUT NOT ITS
+ * SORT DIRECTION. The purge sweep is `createdAt: 1` (oldest-first,
+ * for the worker's hard-delete order); this is `createdAt: -1`
+ * (newest-first, for the operator's display order). MongoDB can
+ * walk a compound index in either direction, so for the
+ * `deletedAt: null` EQUALITY case (the default admin view, and the
+ * only case where the planner treats `deletedAt` as an equality)
+ * the two indexes are interchangeable -- but the explicit
+ * direction documents intent per query, and the `status: 'deleted'`
+ * / `status: 'all'` cases (where `deletedAt` becomes a RANGE scan)
+ * benefit from the query's natural direction being on the index.
+ *
+ * The type-filtered admin view (`resourceTypes: ['image']`) is
+ * intentionally NOT covered here. It is a documented follow-up in
+ * `admin-media.repository.ts` "FOLLOW-UP -- REQUIRED INDEX", and
+ * adds `{ deletedAt: 1, resourceType: 1, createdAt: -1 }`. Adding
+ * it pre-emptively would be a second index whose query pattern has
+ * not yet been observed in production.
+ */
+mediaAssetSchema.index(
+  { deletedAt: 1, createdAt: -1 },
+  { name: 'media_admin_recent' },
+);
+
 // ─────────────────────────────────────────────────────────────
 // Types
 // ─────────────────────────────────────────────────────────────

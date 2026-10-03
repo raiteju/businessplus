@@ -1,0 +1,335 @@
+/*
+ * @businessplus/web -- /admin/media/[id] styles
+ *
+ * Companion stylesheet for the media detail page. Read-only view:
+ * header with back link + identity block, a preview pane, and a
+ * definition list of the asset's wire fields.
+ *
+ * -------------------------------------------------------------------
+ * WHY LITERAL HEX VALUES (NOT var(--token))
+ * -------------------------------------------------------------------
+ *
+ *   The admin console's CSS modules use literal hex throughout --
+ *   see the palette note in `PageForm.module.css`. The design
+ *   tokens in `@businessplus/ui-tokens` are consumed via CSS
+ *   variables only in the marketing surface, where the brand
+ *   palette is themeable. The admin console is a fixed, internal
+ *   surface: theme variation would be a bug, not a feature. So we
+ *   match the sibling admin modules and hard-code the palette
+ *   here.
+ *
+ * -------------------------------------------------------------------
+ * WHY A DEFINITION-LIST LAYOUT (NOT A CARD GRID)
+ * -------------------------------------------------------------------
+ *
+ *   The list page (`AdminMediaList`) uses a card grid because its
+ *   job is "which of these is the one I want?" -- a visual scan.
+ *   The detail page's job is "show me every field of this one
+ *   asset, labeled, so I can copy or verify it." That is a
+ *   key/value problem, and a definition list is the honest shape.
+ *
+ *   The two-column grid (fixed label column, flexible value
+ *   column) is the same rhythm `/admin/pricing/[countryId]` uses
+ *   in its summary panel -- labels align down the left, values
+ *   start at the same x-offset. Consistent reading pattern across
+ *   admin detail pages.
+ *
+ * -------------------------------------------------------------------
+ * WHY THE LABEL COLUMN IS A FIXED 180px
+ * -------------------------------------------------------------------
+ *
+ *   Longest label is "Cloudinary public ID" -- the value "Public
+ *   ID" at ~110px with letter-spacing sits comfortably under
+ *   180px. Short labels ("Size", "Format") get extra breathing
+ *   room. A `max-content` column was considered and rejected:
+ *   one long label would shove every value column to the right,
+ *   producing a different layout per asset -- the sort of jitter
+ *   that makes a data view feel unstable. Fixed track, stable
+ *   grid.
+ *
+ * -------------------------------------------------------------------
+ * WHY THE PREVIEW HAS A MIN HEIGHT
+ * -------------------------------------------------------------------
+ *
+ *   For an image the preview grows to the image's natural height.
+ *   For a video/raw fallback it would otherwise collapse to the
+ *   height of the glyph + format text (~90px), which reads as an
+ *   empty box. `min-height: 280px` gives the fallback the same
+ *   visual weight as a thumbnail-sized image, so the page does
+ *   not "jump" between asset types.
+ *
+ *   No max-height on the preview container. The detail page's
+ *   entire reason to exist is "show me the file." Clipping it
+ *   would be hostile. The wrapper's max-width already prevents
+ *   horizontal overflow.
+ *
+ * -------------------------------------------------------------------
+ * WHAT IS NOT HERE
+ * -------------------------------------------------------------------
+ *
+ *   - No dark-mode variants. The admin console is light-only, as
+ *     of v32. If dark-mode ever ships, it lands as a coordinated
+ *     change across every admin module -- not as an uncoordinated
+ *     one-off here.
+ *   - No print styles. Nobody prints an asset detail page.
+ *   - No hover-transition on cards. There is no card. The only
+ *     interactive elements are the back link, the owner link, and
+ *     the external secure-URL link -- each gets its own underline
+ *     hover.
+ */
+
+/* =================================================================
+ * Page shell
+ * ================================================================= */
+
+.wrapper {
+  padding: 2rem;
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+/* =================================================================
+ * Header
+ * ================================================================= */
+
+.header {
+  margin-bottom: 2rem;
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: #6b7280;
+  text-decoration: none;
+  font-size: 0.875rem;
+  font-weight: 500;
+  margin-bottom: 1rem;
+  transition: color 0.15s ease;
+}
+
+.backLink:hover {
+  color: #111827;
+}
+
+.backLink:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
+
+.identity {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: #111827;
+  line-height: 1.3;
+  /* Original filenames can be long and contain no natural break
+   * points (UUID-named uploads). Break-all keeps the header from
+   * pushing the layout wider than its container. */
+  word-break: break-all;
+}
+
+.identityMeta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  font-size: 0.875rem;
+  color: #6b7280;
+}
+
+/* =================================================================
+ * Badges
+ * ================================================================= */
+
+.typeBadge,
+.formatBadge,
+.deletedBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.025em;
+  text-transform: uppercase;
+  line-height: 1.4;
+}
+
+.typeBadge {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.formatBadge {
+  background: #f3f4f6;
+  color: #374151;
+}
+
+.deletedBadge {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+/* =================================================================
+ * Deleted notice
+ * ================================================================= */
+
+.deletedNotice {
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+  margin-bottom: 1.5rem;
+}
+
+.deletedNoticeText {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+/* =================================================================
+ * Preview pane
+ * ================================================================= */
+
+.preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 0.75rem;
+  min-height: 280px;
+  padding: 1rem;
+  margin-bottom: 2rem;
+  overflow: hidden;
+}
+
+.previewImage {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 0.375rem;
+}
+
+.previewFallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 2rem 1rem;
+  text-align: center;
+}
+
+.previewFallbackGlyph {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: #9ca3af;
+}
+
+.previewFallbackFormat {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: #374151;
+  letter-spacing: 0.025em;
+}
+
+/* =================================================================
+ * Details panel
+ * ================================================================= */
+
+.details {
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 0.75rem;
+  overflow: hidden;
+}
+
+.detailsHeader {
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid #e5e7eb;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #111827;
+  background: #f9fafb;
+}
+
+.detailList {
+  margin: 0;
+}
+
+.detailRow {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  gap: 1rem;
+  padding: 0.875rem 1.25rem;
+  border-bottom: 1px solid #f3f4f6;
+}
+
+.detailRow:last-child {
+  border-bottom: none;
+}
+
+.detailLabel {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #6b7280;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  align-self: center;
+  line-height: 1.4;
+}
+
+.detailValue {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: #111827;
+  line-height: 1.5;
+  /* Long unbroken strings (publicIds, URLs) must wrap rather than
+   * push the grid. `anywhere` is more aggressive than `break-word`
+   * and is what we want for a URL of arbitrary length. */
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.detailValueMono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    "Liberation Mono", "Courier New", monospace;
+  font-size: 0.8125rem;
+  color: #374151;
+}
+
+/* =================================================================
+ * Links
+ * ================================================================= */
+
+.externalLink,
+.userLink {
+  color: #2563eb;
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.externalLink:hover,
+.userLink:hover {
+  text-decoration: underline;
+}
+
+.externalLink:focus-visible,
+.userLink:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
