@@ -12,13 +12,22 @@
  *
  *     routes.use('/admin/services', adminServiceRouter);
  *
- *   Final URL layout:
+ *   Final URL layout (INCLUDING the sub-router):
  *
  *     GET    /api/v1/admin/services
  *     POST   /api/v1/admin/services
  *     GET    /api/v1/admin/services/:id
  *     PATCH  /api/v1/admin/services/:id
  *     DELETE /api/v1/admin/services/:id
+ *
+ *     GET    /api/v1/admin/services/:serviceId/areas
+ *     GET    /api/v1/admin/services/:serviceId/areas/:areaId
+ *     POST   /api/v1/admin/services/:serviceId/areas/:areaId/pause
+ *     POST   /api/v1/admin/services/:serviceId/areas/:areaId/unpause
+ *
+ *   The last four are declared in `admin-service-area.routes.ts` and
+ *   mounted here via `adminServiceRouter.use('/:serviceId/areas', ...)`.
+ *   See "THE SERVICE-AREA SUB-ROUTER" below.
  *
  * ---------------------------------------------------------------------
  * THE DELETE ROUTE
@@ -43,13 +52,71 @@
  *   destructive path.
  *
  * ---------------------------------------------------------------------
+ * THE SERVICE-AREA SUB-ROUTER
+ * ---------------------------------------------------------------------
+ *
+ *   The four `/areas/*` endpoints live in a separate router file
+ *   (`admin-service-area.routes.ts`) and are mounted as a
+ *   sub-router:
+ *
+ *     adminServiceRouter.use('/:serviceId/areas', adminServiceAreaRouter);
+ *
+ *   WHY A SUB-ROUTER:
+ *
+ *     1. THE MOUNT PATH CARRIES A PARAM. `:serviceId` is a route
+ *        PREFIX for four endpoints. Express's nested-resource
+ *        pattern is `parentRouter.use('/:parentId/child', childRouter)`
+ *        -- the parent router matches the prefix once and merges
+ *        the param into the child's `req.params` (with
+ *        `mergeParams: true` on the child -- see below). The
+ *        alternative -- declaring `/:serviceId/areas/*` on every
+ *        route -- would repeat the prefix four times and go stale
+ *        the moment the mount path changes.
+ *
+ *     2. FILE SIZE. This router already declares five routes.
+ *        Adding four more would push it past the readability
+ *        ceiling the sibling admin routers maintain.
+ *
+ *   WHY `mergeParams: true` IS ON THE CHILD, NOT THE PARENT:
+ *
+ *     `mergeParams` merges the parent's matched params into the
+ *     child's `req.params`. The CHILD is the one that needs the
+ *     merge -- it's the router whose handlers read `req.params.serviceId`.
+ *     The parent has no ancestors of its own, so `mergeParams` there
+ *     would be a no-op (same reasoning this file's own "WHY NO
+ *     `Router({ mergeParams: true })`" section below documents).
+ *
+ *   THE ORDERING: DECLARED AFTER COLLECTION, BEFORE SINGLE-RESOURCE.
+ *
+ *     Express matches in registration order. The sub-router mount
+ *     (`router.use('/:serviceId/areas', ...)`) matches by PREFIX
+ *     -- any path starting with `/:serviceId/areas`. The
+ *     single-resource routes (`GET /:id`, `PATCH /:id`,
+ *     `DELETE /:id`) match a SINGLE SEGMENT -- `/:id` matches
+ *     `/abc123` but NOT `/abc123/areas`.
+ *
+ *     The two patterns cannot collide today because Express
+ *     distinguishes them by segment count. The mount is placed
+ *     AFTER the collection routes (which have no params) and
+ *     BEFORE the single-resource routes (which have one param) to
+ *     preserve the "more specific path first" discipline the
+ *     country and city routers follow, and to keep the natural
+ *     collection → nested-collection → resource grouping.
+ *
+ *     A future contributor adding a route like
+ *     `GET /:id/something` would need to place it ABOVE the
+ *     sub-router mount, or the sub-router's prefix match would
+ *     shadow it. Documented here so that trap is not discovered
+ *     the hard way.
+ *
+ * ---------------------------------------------------------------------
  * NO STATIC-VS-PARAM ORDERING CONSTRAINT THIS SLICE
  * ---------------------------------------------------------------------
  *
  *   Same situation as the country, city, and category routers: the
  *   routes are either collection paths (`GET /`, `POST /`) or
- *   `/:id` paths. No static single-segment route competes with
- *   `/:id`.
+ *   `/:id` paths (plus the sub-router mount above). No static
+ *   single-segment route competes with `/:id`.
  *
  *   The collection routes are STILL declared before the param
  *   routes, matching every sibling admin router. Not because this
@@ -68,7 +135,10 @@
  *   Services are the customer-facing catalog. Every endpoint reads
  *   or mutates the taxonomy that shapes what customers see. The
  *   gate is applied uniformly at the router level, ONCE, not
- *   per-route. Matches every sibling admin router.
+ *   per-route. Matches every sibling admin router -- INCLUDING the
+ *   sub-router, which inherits this gate because it is mounted
+ *   UNDER this router (Express applies the parent's router-level
+ *   middleware to every request the sub-router handles).
  *
  * ---------------------------------------------------------------------
  * NO `requireWritablePlatform` GUARD
@@ -83,10 +153,8 @@
  *   config admin routers would be a different posture than what the
  *   codebase already chose.
  *
- *   If a future decision freezes admin writes during maintenance,
- *   it mounts here in one line -- `adminServiceRouter.use(
- *   requireWritablePlatform)` -- after the auth chain and before
- *   the routes. The absence today is deliberate.
+ *   The sub-router inherits this absence -- it does not mount the
+ *   guard either.
  *
  * ---------------------------------------------------------------------
  * WHY THE UPDATE ROUTE IS PATCH, NOT PUT
@@ -98,12 +166,18 @@
  *   the current state WITHOUT bumping `updatedAt`.
  *
  * ---------------------------------------------------------------------
- * WHY NO `Router({ mergeParams: true })`
+ * WHY NO `Router({ mergeParams: true })` ON THIS ROUTER
  * ---------------------------------------------------------------------
  *
  *   This router is mounted directly at `/admin/services` with no
  *   ancestor params. `mergeParams` would be a no-op. Same as every
  *   sibling admin router.
+ *
+ *   NOTE ON THE SUB-ROUTER: the SUB-router (mounted at
+ *   `/:serviceId/areas`) DOES use `mergeParams: true`, because it
+ *   has an ancestor param to merge. See "THE SERVICE-AREA
+ *   SUB-ROUTER" above and `admin-service-area.routes.ts`'s own
+ *   header for the sub-router's version of this note.
  *
  * ---------------------------------------------------------------------
  * ERROR HANDLER DEPENDENCY
@@ -117,8 +191,13 @@
  *     404  SERVICE_CATEGORY_NOT_FOUND
  *     400  SERVICE_CATEGORY_INACTIVE
  *
+ *   The sub-router adds one more code:
+ *
+ *     404  SERVICE_AREA_NOT_FOUND
+ *
  *   This router does not translate codes; it lets every
- *   `AdminServiceError` propagate unchanged to the error middleware.
+ *   `AdminServiceError` or `AdminServiceAreaError` propagate
+ *   unchanged to the error middleware.
  *
  *   The 422 VALIDATION_FAILED / PARAMS_VALIDATION_FAILED codes are
  *   raised by the `validate*` middlewares themselves, not by this
@@ -141,6 +220,8 @@ import {
   updateServiceBodySchema,
 } from './admin-service.controller';
 
+import { adminServiceAreaRouter } from './admin-service-area.routes';
+
 // ---------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------
@@ -153,6 +234,10 @@ export const adminServiceRouter = Router();
 // Every route below inherits `authenticate + authorize('admin')`.
 // Order matters: `authenticate` first (populates `req.user`), then
 // `authorize('admin')`.
+//
+// The sub-router mounted further down inherits BOTH gates because
+// Express applies router-level middleware to every request the
+// sub-router handles.
 // ---------------------------------------------------------------------
 
 adminServiceRouter.use(authenticate);
@@ -172,8 +257,8 @@ adminServiceRouter.use(authorize('admin'));
  * (`cityCount`, `pausedCityCount`).
  *
  * No pagination, no query filters. Services are bounded by the
- * taxonomy (dozens, not thousands) -- see `admin-service.repository.ts`
- * for the sizing reasoning.
+ * taxonomy (dozens, not thousands) -- see
+ * `admin-service.repository.ts` for the sizing reasoning.
  */
 adminServiceRouter.get(
   '/',
@@ -185,10 +270,14 @@ adminServiceRouter.get(
  *
  * Create a new service. Body validated by `createServiceBodySchema`.
  *
- * Side effect: a ServiceArea row is auto-fanned-out for every ACTIVE
- * city. The operator does not pick cities on create; hiding a
- * service in a specific city is a pause action on the detail page
- * (a follow-up slice).
+ * Side effects:
+ *   - A ServiceArea row is auto-fanned-out for every ACTIVE city.
+ *   - The `mediaPublicIds` array is stored verbatim (assets must
+ *     already exist in the media registry).
+ *
+ * The operator does not pick cities on create; hiding a service in
+ * a specific city is a pause action on the detail page (see the
+ * sub-router below).
  *
  * `isActive` is deliberately absent from the body -- a new service
  * defaults to `true` at the service layer.
@@ -200,7 +289,21 @@ adminServiceRouter.post(
 );
 
 // ---------------------------------------------------------------------
-// Single-resource routes (PARAM -- declared after all statics)
+// Service-area sub-router
+//
+// Mounted at `/:serviceId/areas`. The sub-router declares the four
+// `/areas/*` endpoints; `mergeParams: true` on the sub-router pulls
+// `:serviceId` down into its handlers' `req.params`.
+//
+// See "THE SERVICE-AREA SUB-ROUTER" in the file header for the
+// placement rationale and the collision-avoidance discipline.
+// ---------------------------------------------------------------------
+
+adminServiceRouter.use('/:serviceId/areas', adminServiceAreaRouter);
+
+// ---------------------------------------------------------------------
+// Single-resource routes (PARAM -- declared after all statics and
+// the sub-router mount)
 // ---------------------------------------------------------------------
 
 /**

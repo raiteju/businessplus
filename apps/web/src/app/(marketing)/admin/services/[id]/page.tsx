@@ -2,28 +2,27 @@
  * @businessplus/web -- admin services detail page
  *
  * Server Component rendering the edit view for a single service.
- * Fetches the service AND the category list (for the form's
- * dropdown) in parallel, maps a missing service id to
- * `notFound()`, and renders the shared `ServiceForm` in edit mode.
+ * Fetches THREE independent resources in parallel:
+ *
+ *   1. The service itself (to seed `ServiceForm`).
+ *   2. The category list (to populate the form's dropdown).
+ *   3. The service's per-city area rows (to seed `ServiceAreaPanel`).
+ *
+ * Maps a missing service id to `notFound()`, then renders the shared
+ * `ServiceForm` in edit mode followed by the `ServiceAreaPanel`.
  *
  * ---------------------------------------------------------------------
- * WHY TWO FETCHES, IN PARALLEL
+ * WHY THREE FETCHES, IN PARALLEL
  * ---------------------------------------------------------------------
  *
- *   The form needs both:
+ *   All three are independent -- no fetch depends on any other
+ *   fetch's result. So they run under a single `Promise.all`, and
+ *   the page's total latency is the SLOWEST of the three, not their
+ *   sum. Same pattern the previous two-fetch version used; the
+ *   third fetch joins without adding a sequential step.
  *
- *     1. The service itself (to seed field state).
- *     2. The categories list (to populate the dropdown).
- *
- *   They are INDEPENDENT -- the categories fetch does not depend on
- *   anything the service fetch returns. So they run under
- *   `Promise.all`, and the page's total latency is the SLOWEST of
- *   the two, not their sum. Same pattern the create page uses
- *   implicitly (single fetch) but explicit here because there are
- *   two.
- *
- *   The alternative -- sequential awaits -- would double the page's
- *   time-to-first-render for no benefit. The two fetches share a
+ *   The alternative -- sequential awaits -- would triple the page's
+ *   time-to-first-render for no benefit. All three fetches share a
  *   session cookie and a single server round-trip each; there is
  *   nothing to serialize.
  *
@@ -32,47 +31,66 @@
  * ---------------------------------------------------------------------
  *
  *   `fetchAdminServiceById` translates 404 AND 422
- *   `PARAMS_VALIDATION_FAILED` into `null` -- see `lib/admin-services.ts`.
- *   That translation exists so this page can do the standard thing:
- *   `null` means "no service lives at this URL" and the correct
- *   response is `notFound()`, which renders the app's nearest
- *   `not-found.tsx` boundary with a 404 status.
- *
- *   The alternative -- rendering an empty form or a custom message
- *   -- would duplicate the 404 boundary and miss the status code.
+ *   `PARAMS_VALIDATION_FAILED` into `null` -- see
+ *   `lib/admin-services.ts`. That translation exists so this page can
+ *   do the standard thing: `null` means "no service lives at this
+ *   URL" and the correct response is `notFound()`, which renders the
+ *   app's nearest `not-found.tsx` boundary with a 404 status.
  *
  *   `notFound()` is called AFTER the `Promise.all` resolves. If the
- *   service fetch returns `null`, we still awaited the categories
- *   fetch -- that is fine, the categories fetch is cheap and the
- *   alternative (early-exit before the parallel batch) would require
- *   sequencing the two, defeating the parallel batch.
+ *   service fetch returns `null`, we still awaited the categories and
+ *   areas fetches -- that is fine, both are cheap and the alternative
+ *   (early-exit before the parallel batch) would require sequencing
+ *   the three, defeating the parallel batch.
+ *
+ * ---------------------------------------------------------------------
+ * THE FORM AND THE PANEL ARE SEPARATE MUTATION SURFACES
+ * ---------------------------------------------------------------------
+ *
+ *   `ServiceForm` renders inside a `<form>` element -- its submit
+ *   handler sends the WHOLE form's state as a PATCH when the
+ *   operator clicks "Save changes".
+ *
+ *   `ServiceAreaPanel` renders OUTSIDE that form. Its toggles fire
+ *   their own Server Actions the moment a checkbox is clicked --
+ *   there is no "Save" button for the area grid, and the panel does
+ *   NOT participate in the form's dirty check.
+ *
+ *   The structural reason: a `<form>` element can only have one
+ *   submit path. If the area toggles were inside the form, clicking
+ *   a checkbox and then clicking "Save changes" would fire two
+ *   mutations against the same service in one user action --
+ *   confusing state, ambiguous error handling, and a dirty check
+ *   that would have to reason about the panel's out-of-band writes.
+ *
+ *   Keeping the panel outside the form makes each surface own its
+ *   own mutation lifecycle. An operator who edits the description
+ *   and pauses a city performs two independent, independently
+ *   confirmable operations.
+ *
+ * ---------------------------------------------------------------------
+ * WHY THE PANEL RENDERS ON THIS PAGE, NOT A SEPARATE ROUTE
+ * ---------------------------------------------------------------------
+ *
+ *   The area grid is small (bounded by the number of active cities --
+ *   ten today, realistically under two hundred for years). It fits
+ *   alongside the form without overwhelming the page. A separate
+ *   `/admin/services/[id]/areas` route would add a navigation step
+ *   for a task the operator typically performs WHILE editing the
+ *   service (adjusting description and turning a city off in one
+ *   session).
+ *
+ *   If the panel ever grows past one screen (hundreds of cities with
+ *   filters, bulk actions, saved views), it earns its own route.
+ *   Today it does not.
  *
  * ---------------------------------------------------------------------
  * ASYNC params -- NEXT.JS 15+ SIGNATURE
  * ---------------------------------------------------------------------
  *
- *   Same as the categories detail page. `params` is a `Promise<{ id }>`
+ *   Same as every sibling detail page. `params` is a `Promise<{ id }>`
  *   in Next.js 15+; Next.js 16 (this codebase) requires the awaited
  *   form.
- *
- * ---------------------------------------------------------------------
- * THE HEADER LINE
- * ---------------------------------------------------------------------
- *
- *   Renders three facts the operator wants at a glance:
- *
- *     - the service slug (muted, in a `<code>` chip)
- *     - the parent category name (so they know the taxonomy bucket)
- *     - the availability summary (N cities, M paused, or the "no
- *       cities" warn)
- *
- *   All three come from the wire summary fields on
- *   `AdminServiceView`. Nothing here is computed client-side.
- *
- *   The catalog-availability warn mirrors the LIST page's
- *   `cityBadgeWarn` treatment: a service with `cityCount === 0` is
- *   in a stale state, and this page is where the operator opens it
- *   to fix that (via a re-save that triggers the API's re-fan).
  *
  * ---------------------------------------------------------------------
  * METADATA
@@ -86,8 +104,10 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
+import { ServiceAreaPanel } from '../../../../../components/admin/ServiceAreaPanel';
 import { ServiceForm } from '../../../../../components/admin/ServiceForm';
 import { fetchAdminCategories } from '../../../../../lib/admin-categories';
+import { fetchAdminServiceAreas } from '../../../../../lib/admin-service-areas';
 import { fetchAdminServiceById } from '../../../../../lib/admin-services';
 
 import styles from './page.module.css';
@@ -111,9 +131,10 @@ interface PageProps {
 export default async function AdminServiceDetailPage({ params }: PageProps) {
   const { id } = await params;
 
-  const [service, categoriesResult] = await Promise.all([
+  const [service, categoriesResult, areasResult] = await Promise.all([
     fetchAdminServiceById(id),
     fetchAdminCategories(),
+    fetchAdminServiceAreas(id),
   ]);
 
   if (service === null) {
@@ -121,6 +142,7 @@ export default async function AdminServiceDetailPage({ params }: PageProps) {
   }
 
   const { categories } = categoriesResult;
+  const { areas } = areasResult;
   const isStale = service.cityCount === 0;
   const hasPaused = service.pausedCityCount > 0;
 
@@ -176,6 +198,19 @@ export default async function AdminServiceDetailPage({ params }: PageProps) {
         service={service}
         categories={categories}
       />
+
+      <section className={styles.areaSection}>
+        <header className={styles.areaSectionHeader}>
+          <h2 className={styles.areaSectionTitle}>City availability</h2>
+          <p className={styles.areaSectionDescription}>
+            Control which cities this service appears in on the public
+            catalog. Paused cities keep the availability row but hide
+            the service from that city's listing.
+          </p>
+        </header>
+
+        <ServiceAreaPanel serviceId={service.id} initialAreas={areas} />
+      </section>
     </div>
   );
 }

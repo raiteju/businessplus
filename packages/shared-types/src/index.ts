@@ -174,18 +174,6 @@
  *                                other `Create*Input` in the
  *                                package.
  *
- *                                NAMING NOTE: `./catalog` exports a
- *                                `CategoryInput` (no "Create"
- *                                prefix) for the seed-time shape.
- *                                That is a DIFFERENT symbol from
- *                                `CreateCategoryInput` -- the admin
- *                                slice chose the `Create*Input` form
- *                                to match `CreateCityInput` /
- *                                `CreateCountryInput`, not the older
- *                                `CategoryInput` form. Both names
- *                                live in the barrel and do NOT
- *                                collide.
- *
  *     - `UpdateCategoryInput` -- distinct from `UpdateCityInput`,
  *                                `UpdateCountryInput`,
  *                                `UpdatePricingCatalogInput`, and
@@ -194,9 +182,7 @@
  *
  *   NOTE: `./admin-category` IMPORTS `Category` from `./catalog`
  *   for the `extends Category` clause on `AdminCategoryView`. That
- *   is a regular `import type`, not a re-export -- so it does NOT
- *   double-export through the barrel. `./catalog` remains the
- *   canonical source of `Category`.
+ *   is a regular `import type`, not a re-export.
  *
  *   Therefore `./admin-category` ships as a plain `export *`,
  *   matching the discipline of every module that has no collision.
@@ -209,24 +195,17 @@
  *   them collide with any other module in this barrel:
  *
  *     - `AdminPricingState`          -- unique identifier across the
- *                                       whole package. No other
- *                                       module declares a "state"
- *                                       union of this shape.
+ *                                       whole package.
  *
  *     - `AdminPricingCountrySummary` -- distinct from
  *                                       `AdminProviderSummary` and
- *                                       `AdminUserSummary`. The
- *                                       "Pricing" / "Provider" /
- *                                       "User" prefix makes the
- *                                       entity type explicit.
+ *                                       `AdminUserSummary`.
  *
  *     - `AdminPricingCatalogView`    -- distinct from
  *                                       `AdminCityView`,
  *                                       `AdminCountryView`,
  *                                       `AdminProviderView`, and
- *                                       `AdminUserView`. The
- *                                       "PricingCatalog" infix
- *                                       names the exact resource.
+ *                                       `AdminUserView`.
  *
  *     - `UpdatePricingCatalogInput`  -- distinct from
  *                                       `UpdateCountryInput`,
@@ -235,34 +214,25 @@
  *
  *   NOTE: `./admin-pricing` IMPORTS `CreditPackOption`,
  *   `SubscriptionTierPricing`, and `TaxConfiguration` from
- *   `./pricing`. These are regular `import type` statements, not
+ *   `./pricing`. Those are regular `import type` statements, not
  *   re-exports -- so they do NOT double-export through the barrel.
- *   The public pricing module remains the canonical source.
  *
  *   Therefore `./admin-pricing` ships as a plain `export *`,
  *   matching the discipline of every module that has no collision.
  *
  * NO COLLISION FOR `./admin-moderation`
  *
- *   `./admin-moderation` exports six names -- `ModerationReviewDecision`
- *   (derived from `ReviewModerationLogInput['decision']`),
- *   `AdminModerationStatusFilter`, `AdminModerationSummary`,
- *   `AdminModerationView`, `AdminModerationListQuery`, and a
- *   re-exported `ReviewModerationLogInput` (see the RE-EXPORT NOTE
- *   above for that last one). The five native names do not collide
+ *   `./admin-moderation` exports six names --
+ *   `ModerationReviewDecision`, `AdminModerationStatusFilter`,
+ *   `AdminModerationSummary`, `AdminModerationView`,
+ *   `AdminModerationListQuery`, and a re-exported
+ *   `ReviewModerationLogInput`. The five native names do not collide
  *   with any other module in this barrel:
  *
- *     - `ModerationReviewDecision`      -- derived union; no other
- *                                          module declares a three-
- *                                          literal decision alias.
+ *     - `ModerationReviewDecision`      -- derived union.
  *
  *     - `AdminModerationStatusFilter`   -- distinct from
  *                                          `AdminMediaStatusFilter`.
- *                                          Both are three-state
- *                                          unions but with
- *                                          different members
- *                                          ('pending'|'reviewed'|'all'
- *                                          vs 'live'|'deleted'|'all').
  *
  *     - `AdminModerationSummary`        -- distinct from
  *                                          `AdminMediaAssetSummary`,
@@ -284,10 +254,7 @@
  *   NOTE: `./admin-moderation` IMPORTS `ModerationAction`,
  *   `ModerationFinding`, `ModerationSeverity`, and
  *   `ModerationSurface` from `./moderation`. Those are regular
- *   `import type` statements, not re-exports -- so they do NOT
- *   double-export through the barrel. `./moderation` remains the
- *   canonical source of all four. Same discipline as
- *   `./admin-media` with `MediaResourceType`.
+ *   `import type` statements, not re-exports.
  *
  *   Therefore `./admin-moderation` ships as a plain `export *`.
  *
@@ -297,72 +264,78 @@
  *   `AdminServiceView`, `CreateServiceInput`, `UpdateServiceInput`.
  *   None of them collide with any other module in this barrel:
  *
- *     - `AdminServiceSummary` -- distinct from
- *                                `AdminCategoryView`,
- *                                `AdminCityView`,
- *                                `AdminCountryView`,
- *                                `AdminMediaAssetSummary`,
- *                                `AdminMediaAssetView`,
- *                                `AdminModerationSummary`,
- *                                `AdminModerationView`,
- *                                `AdminPricingCountrySummary`,
- *                                `AdminPricingCatalogView`,
- *                                `AdminProviderSummary`,
- *                                `AdminProviderView`,
- *                                `AdminUserSummary`, and
- *                                `AdminUserView`. The "Service"
- *                                infix names the exact resource.
+ *     - `AdminServiceSummary` -- distinct from every `Admin*View`,
+ *                                `Admin*Summary`, and
+ *                                `Admin*CountrySummary` by the
+ *                                "Service" infix.
  *
- *     - `AdminServiceView`    -- extends `AdminServiceSummary`
- *                                (structural inheritance, same
- *                                discipline as `AdminCategoryView
- *                                extends Category`). Distinct from
- *                                every view type above for the
- *                                same "Service infix" reason.
+ *     - `AdminServiceView`    -- extends `AdminServiceSummary`.
  *
  *     - `CreateServiceInput`  -- distinct from `CreateCategoryInput`,
  *                                `CreateCityInput`,
- *                                `CreateCountryInput`, and every
- *                                other `Create*Input` in the
- *                                package.
- *
- *                                NAMING NOTE: `./catalog` exports a
- *                                `ServiceInput` (no "Create"
- *                                prefix) for the seed-time shape.
- *                                That is a DIFFERENT symbol -- it
- *                                carries a `cityIds` array that the
- *                                admin create deliberately omits (the
- *                                admin create auto-fans-out
- *                                ServiceArea rows instead of taking
- *                                an explicit city pick). Both names
- *                                live in the barrel and do NOT
- *                                collide.
+ *                                `CreateCountryInput`.
  *
  *     - `UpdateServiceInput`  -- distinct from `UpdateCategoryInput`,
  *                                `UpdateCityInput`,
  *                                `UpdateCountryInput`,
- *                                `UpdatePricingCatalogInput`, and
- *                                every other `Update*Input` in the
- *                                package.
+ *                                `UpdatePricingCatalogInput`.
  *
  *   NOTE: `./admin-service` IMPORTS `FormSchema` from `./catalog`
  *   and `Money` from `./currency`. Both are regular `import type`
- *   statements, not re-exports -- so they do NOT double-export
- *   through the barrel. `./catalog` remains the canonical source of
- *   `FormSchema`; `./currency` remains the canonical source of
- *   `Money`.
+ *   statements, not re-exports.
  *
- *   `./catalog` also exports a public `Service` type (the
- *   customer-facing read shape). That is a DIFFERENT symbol from
- *   `AdminServiceSummary` / `AdminServiceView` -- the admin summary
- *   intentionally OMITS the heavy body fields (description,
- *   formSchema, mediaPublicIds, metaTitle, metaDescription) that
- *   the public `Service` carries in full. The two never collide
- *   because they are named differently and their shapes are
- *   deliberately not interchangeable.
+ *   `./catalog` also exports a public `Service` type -- distinct
+ *   from the admin shapes because the admin summary intentionally
+ *   OMITS the heavy body fields the public `Service` carries in
+ *   full.
  *
- *   Therefore `./admin-service` ships as a plain `export *`, matching
- *   the discipline of every module that has no collision.
+ *   Therefore `./admin-service` ships as a plain `export *`.
+ *
+ * NO COLLISION FOR `./admin-service-area`
+ *
+ *   `./admin-service-area` exports exactly ONE name --
+ *   `AdminServiceAreaView`. It does not collide with any other
+ *   module in this barrel:
+ *
+ *     - `AdminServiceAreaView` -- distinct from `AdminServiceView`
+ *                                 (the parent service's detail
+ *                                 shape) and from the public
+ *                                 `ServiceArea` type in
+ *                                 `./catalog`. The "ServiceArea"
+ *                                 compound infix names the exact
+ *                                 resource -- the (service, city)
+ *                                 join row.
+ *
+ *                                 NOTE ON THE PUBLIC vs ADMIN
+ *                                 `ServiceArea`: they share a root
+ *                                 name but are DIFFERENT symbols
+ *                                 in DIFFERENT modules with
+ *                                 DIFFERENT shapes. The public
+ *                                 `ServiceArea` (in `./catalog`)
+ *                                 carries only the customer-
+ *                                 facing fields; the admin
+ *                                 `AdminServiceAreaView` carries
+ *                                 the denormalized city name,
+ *                                 slug, country, and city active
+ *                                 state the toggle panel needs.
+ *                                 Same discipline as
+ *                                 `AdminCityView` vs `City` and
+ *                                 `AdminServiceSummary` vs
+ *                                 `Service`.
+ *
+ *   NOTE: `./admin-service-area` has NO IMPORTS. It is a pure
+ *   interface file -- no cross-module type dependencies. The
+ *   absence of even a single `import type` is deliberate: the
+ *   denormalized city fields (`cityName`, `citySlug`,
+ *   `cityCountryName`, `cityCountryCode`, `cityIsActive`) are
+ *   rendered as plain strings and booleans on the wire, NOT as a
+ *   nested `City` or `Country` object. That keeps the payload flat,
+ *   avoids a second join on the frontend, and matches the pattern
+ *   `AdminCityView` uses for its own `countryName` / `countryCode`
+ *   denormalization.
+ *
+ *   Therefore `./admin-service-area` ships as a plain `export *`,
+ *   matching the discipline of every module that has no collision.
  *
  * ALPHABETICAL NOTE FOR `./admin-category`
  *
@@ -380,31 +353,26 @@
  *
  * ALPHABETICAL NOTE FOR `./admin-city`
  *
- *   `./admin-city` sorts BEFORE `./admin-country` ("admin-city" <
- *   "admin-country" -- compare character by character after the
- *   shared "admin-c" prefix: 'i' (105) < 'o' (111)). It also sorts
- *   before every other `./admin-*` entry except `./admin-category`
- *   (see the note above) and before `./api` for the same reason both
- *   `./admin-*` entries do ('d' (100) < 'p' (112) after the shared
- *   leading 'a'). The line is placed after `./admin-category` and
- *   before `./admin-country` to keep the alphabetical discipline this
- *   header promises.
+ *   `./admin-city` sorts AFTER `./admin-category` and BEFORE
+ *   `./admin-country` ("admin-city" < "admin-country" -- compare
+ *   character by character after the shared "admin-c" prefix: 'i'
+ *   (105) < 'o' (111)). The line is placed after
+ *   `./admin-category` and before `./admin-country` to keep the
+ *   alphabetical discipline this header promises.
  *
  * ALPHABETICAL NOTE FOR `./admin-country`
  *
  *   `./admin-country` sorts AFTER `./admin-city` and BEFORE
  *   `./admin-media`:
  *
- *     "admin-city" vs "admin-country" -- shared "admin-c" prefix,
- *     then position 7 differs: 'i' (105) < 'o' (111) -> "admin-city"
- *     < "admin-country".
+ *     "admin-city" vs "admin-country" -- position 7: 'i' (105) <
+ *     'o' (111) -> "admin-city" < "admin-country".
  *
- *     "admin-country" vs "admin-media" -- position 7 differs: 'c'
- *     (99) < 'm' (109) -> "admin-country" < "admin-media".
+ *     "admin-country" vs "admin-media" -- position 7: 'c' (99) <
+ *     'm' (109) -> "admin-country" < "admin-media".
  *
  *   The line is placed after `./admin-city` and before
- *   `./admin-media` to keep the alphabetical discipline this header
- *   promises.
+ *   `./admin-media`.
  *
  * ALPHABETICAL NOTE FOR `./admin-media`
  *
@@ -419,24 +387,21 @@
  *     (111) -> "admin-media" < "admin-moderation".
  *
  *   The line is placed after `./admin-country` and before
- *   `./admin-moderation` to keep the alphabetical discipline this
- *   header promises.
+ *   `./admin-moderation`.
  *
  * ALPHABETICAL NOTE FOR `./admin-moderation`
  *
  *   `./admin-moderation` sorts AFTER `./admin-media` and BEFORE
  *   `./admin-pricing`:
  *
- *     "admin-media" vs "admin-moderation" -- shared "admin-m"
- *     prefix (7 chars), then position 7 differs: 'e' (101) < 'o'
- *     (111) -> "admin-media" < "admin-moderation".
+ *     "admin-media" vs "admin-moderation" -- position 7: 'e' (101)
+ *     < 'o' (111) -> "admin-media" < "admin-moderation".
  *
- *     "admin-moderation" vs "admin-pricing" -- position 7 differs:
- *     'm' (109) < 'p' (112) -> "admin-moderation" < "admin-pricing".
+ *     "admin-moderation" vs "admin-pricing" -- position 7: 'm'
+ *     (109) < 'p' (112) -> "admin-moderation" < "admin-pricing".
  *
  *   The line is placed after `./admin-media` and before
- *   `./admin-pricing` to keep the alphabetical discipline this header
- *   promises.
+ *   `./admin-pricing`.
  *
  * ALPHABETICAL NOTE FOR `./admin-pricing`
  *
@@ -448,56 +413,63 @@
  *
  *     "admin-pricing" vs "admin-provider" -- shared "admin-pr"
  *     prefix, then position 9 differs: 'i' (105) in "pricing" < 'o'
- *     (111) in "provider", so "admin-pricing" < "admin-provider".
+ *     (111) in "provider".
  *
  *   The line is placed after `./admin-moderation` and before the
- *   selective re-export of `./admin-provider` to keep the
- *   alphabetical discipline this header promises.
+ *   selective re-export of `./admin-provider`.
  *
  * ALPHABETICAL NOTE FOR `./admin-provider`
  *
  *   `./admin-provider` sorts BEFORE `./admin-service` and
  *   `./admin-user`:
  *
- *     "admin-provider" vs "admin-service" -- position 7 differs:
- *     'p' (112) < 's' (115) -> "admin-provider" < "admin-service".
+ *     "admin-provider" vs "admin-service" -- position 7: 'p' (112)
+ *     < 's' (115) -> "admin-provider" < "admin-service".
  *
- *     "admin-provider" vs "admin-user" -- position 7 differs:
- *     'p' (112) < 'u' (117) -> "admin-provider" < "admin-user".
+ *     "admin-provider" vs "admin-user" -- position 7: 'p' (112) <
+ *     'u' (117) -> "admin-provider" < "admin-user".
  *
- *   It also sorts before `./api` for the same reason `./admin-user`
- *   does. The line is placed after `./admin-pricing` and before
- *   `./admin-service` to keep the alphabetical discipline this header
- *   promises.
+ *   The line is placed after `./admin-pricing` and before
+ *   `./admin-service`.
  *
  * ALPHABETICAL NOTE FOR `./admin-service`
  *
  *   `./admin-service` sorts AFTER `./admin-provider` and BEFORE
- *   `./admin-user`:
+ *   `./admin-service-area`:
  *
  *     "admin-provider" vs "admin-service" -- position 7: 'p' (112)
  *     < 's' (115) -> "admin-provider" < "admin-service".
  *
- *     "admin-service" vs "admin-user" -- position 7: 's' (115) <
- *     'u' (117) -> "admin-service" < "admin-user".
+ *     "admin-service" vs "admin-service-area" -- "admin-service"
+ *     is a STRICT PREFIX of "admin-service-area". In standard string
+ *     comparison, a shorter prefix sorts BEFORE the longer string
+ *     that extends it. So "admin-service" < "admin-service-area".
  *
  *   The line is placed after the selective re-export of
- *   `./admin-provider` and before `./admin-user` to keep the
- *   alphabetical discipline this header promises.
+ *   `./admin-provider` and before `./admin-service-area`.
+ *
+ * ALPHABETICAL NOTE FOR `./admin-service-area`
+ *
+ *   `./admin-service-area` sorts AFTER `./admin-service` (the
+ *   shorter prefix, see the note above) and BEFORE `./admin-user`:
+ *
+ *     "admin-service-area" vs "admin-user" -- position 7: 's' (115)
+ *     < 'u' (117) -> "admin-service-area" < "admin-user".
+ *
+ *   The line is placed after `./admin-service` and before
+ *   `./admin-user`.
  *
  * ALPHABETICAL NOTE FOR `./admin-user`
  *
  *   `./admin-user` sorts BEFORE `./api` ("ad" < "ap" -- compare
  *   character by character: 'd' (100) < 'p' (112) after the shared
- *   'a'). The line is placed after `./admin-service` and before
- *   `./api` to keep the alphabetical discipline this header promises.
+ *   'a'). The line is placed after `./admin-service-area` and
+ *   before `./api` to keep the alphabetical discipline this header
+ *   promises.
  *
  * ALPHABETICAL NOTE FOR `./city-catalog`
  *
  *   `./city-catalog` sorts AFTER `./catalog` and BEFORE `./currency`:
- *
- *     "cart" vs "catalog" -- shared "ca" prefix, then position 3
- *     differs: 'r' (114) < 't' (116) -> "cart" < "catalog".
  *
  *     "catalog" vs "city-catalog" -- position 2 differs: 'a' (97)
  *     < 'i' (105) -> "catalog" < "city-catalog".
@@ -505,23 +477,17 @@
  *     "city-catalog" vs "currency" -- position 2 differs: 'i' (105)
  *     < 'u' (117) -> "city-catalog" < "currency".
  *
- *   The line is placed after `./catalog` and before `./currency` to
- *   keep the alphabetical discipline this header promises.
+ *   The line is placed after `./catalog` and before `./currency`.
  *
  * ALPHABETICAL NOTE FOR `./pricing`
  *
  *   `./pricing` sorts between `./platform-config` and `./provider`
- *   ("platform" < "pricing" < "provider" -- compare character by
- *   character: pla < pri < pro). The line is placed there to keep
- *   the alphabetical discipline the file header promises.
+ *   ("platform" < "pricing" < "provider").
  *
  * ALPHABETICAL NOTE FOR `./page`
  *
  *   `./page` sorts between `./notification` and `./payment`
- *   ("notification" < "page" < "payment" -- compare character by
- *   character: n < p, then within the p-prefix pair, ga < ya
- *   because 'g' (103) < 'y' (121)). The line is placed there to
- *   keep the alphabetical discipline the file header promises.
+ *   ("notification" < "page" < "payment").
  */
 
 export * from './admin-category';
@@ -545,6 +511,7 @@ export type {
 } from './admin-provider';
 
 export * from './admin-service';
+export * from './admin-service-area';
 export * from './admin-user';
 export * from './api';
 export * from './auth';

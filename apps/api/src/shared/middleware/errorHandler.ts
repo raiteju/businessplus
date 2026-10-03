@@ -35,9 +35,10 @@
  *
  *   The admin services (`admin-city.service.ts`,
  *   `admin-country.service.ts`, `admin-category.service.ts`,
- *   `admin-service.service.ts`, `admin-user.service.ts`,
- *   `admin-provider.service.ts`, `admin-pricing.service.ts`,
- *   `admin-media.service.ts`, `admin-moderation.service.ts`,
+ *   `admin-service.service.ts`, `admin-service-area.service.ts`,
+ *   `admin-user.service.ts`, `admin-provider.service.ts`,
+ *   `admin-pricing.service.ts`, `admin-media.service.ts`,
+ *   `admin-moderation.service.ts`,
  *   `admin-platform-config.service.ts`) throw DOMAIN ERRORS —
  *   custom classes that extend `Error` and carry a machine-readable
  *   `code` union alongside the human-readable `message`:
@@ -76,8 +77,8 @@
  *   code -> HTTP status in this API. Every service-layer error
  *   code must appear here. Codes from the handoff's wire contract
  *   tables for admin countries, cities, categories, services,
- *   users, providers, pricing, media, moderation, and platform
- *   config are included.
+ *   service areas, users, providers, pricing, media, moderation,
+ *   and platform config are included.
  *
  * ---------------------------------------------------------------------
  * MEDIA CODES -- WHY THEY ARE HERE (EVEN THOUGH media.ts ALSO HAS THEM)
@@ -127,27 +128,37 @@
  *   USER-SCOPED CODES".
  *
  * ---------------------------------------------------------------------
- * CATEGORY AND SERVICE CODES -- WHY THEY SIT NEXT TO THE GEO GROUP
+ * CATEGORY, SERVICE, AND SERVICE-AREA CODES
  * ---------------------------------------------------------------------
  *
- *   The category and service slices are admin taxonomy surfaces
- *   like Cities: all are small, all use `isActive` as the soft-hide
- *   toggle. Categories forbid hard-delete when a dependent
- *   collection still references them (`CATEGORY_IN_USE`). Services
- *   DO allow hard-delete (with a cascade of their subordinate
+ *   These three slices form the catalog-taxonomy sequence and their
+ *   codes are grouped together, next to the Countries and Cities
+ *   groups. All are admin taxonomy surfaces: all small, all using
+ *   `isActive` as the soft-hide toggle.
+ *
+ *   CATEGORY forbids hard-delete when a dependent collection still
+ *   references it (`CATEGORY_IN_USE`).
+ *
+ *   SERVICE allows hard-delete (with a cascade of its subordinate
  *   ServiceArea rows), because nothing structural references a
- *   service — CartItem and QuoteRequestItem hold SNAPSHOTS that
- *   survive the deletion by design. The two delete postures are
- *   different for a reason, and both are documented in their
- *   respective service files.
+ *   service -- CartItem and QuoteRequestItem hold SNAPSHOTS that
+ *   survive the deletion by design.
+ *
+ *   SERVICE-AREA (the per-city availability toggle) REUSES
+ *   `SERVICE_NOT_FOUND` from the service slice -- same code string,
+ *   same HTTP status (404), same semantic ("the service you named
+ *   does not exist"). This is the Lesson #435 discipline: reuse
+ *   code STRINGS across services even when the error CLASS differs.
+ *   The service-area slice adds exactly ONE fresh code,
+ *   `SERVICE_AREA_NOT_FOUND`, for the case where the parent service
+ *   exists but the specific area row does not (or belongs to a
+ *   different service -- indistinguishable by design, matching the
+ *   ownership-via-404 rule).
  *
  *   Reading the map top-to-bottom, the eye treats
  *   "Countries / Cities / Categories / Services" as one editorial
- *   cluster — the taxonomy admin surface — before it reaches the
+ *   cluster -- the taxonomy admin surface -- before it reaches the
  *   user-facing admin group below.
- *
- *   All seven codes (three category, four service) are fresh.
- *   Nothing is reused from another group.
  *
  * ---------------------------------------------------------------------
  * PLATFORM CONFIG CODES -- THE MIXED-STATUS CASE
@@ -205,15 +216,15 @@
  *
  *   The cleaner long-term shape is for `AdminCityError`,
  *   `AdminCountryError`, `AdminCategoryError`, `AdminServiceError`,
- *   `AdminUserError`, `AdminProviderError`, `AdminPricingError`,
- *   `AdminMediaError`, `AdminModerationError`, and
- *   `AdminPlatformConfigError` to extend `ApiError` directly — each
- *   instance carrying its own `statusCode` at throw time, no map
- *   needed.
+ *   `AdminServiceAreaError`, `AdminUserError`, `AdminProviderError`,
+ *   `AdminPricingError`, `AdminMediaError`, `AdminModerationError`,
+ *   and `AdminPlatformConfigError` to extend `ApiError` directly —
+ *   each instance carrying its own `statusCode` at throw time, no
+ *   map needed.
  *
  *   That migration is NOT done here because:
  *
- *     1. It touches ten service files, each with many throw sites.
+ *     1. It touches eleven service files, each with many throw sites.
  *
  *     2. It entangles the service layer with the transport layer,
  *        which the current architecture deliberately separates.
@@ -223,7 +234,7 @@
  *
  *   The migration threshold was "when the count of admin services
  *   grows past eight" (documented when the count was six). The
- *   count is now TEN — the migration trigger has been exceeded.
+ *   count is now ELEVEN — the migration trigger has been exceeded.
  *   The work is not done in this slice because it is a
  *   cross-cutting refactor with no functional benefit, and it
  *   deserves its own dedicated slice rather than riding along on
@@ -332,9 +343,8 @@ const DOMAIN_ERROR_STATUS: Readonly<Record<string, number>> = {
 
   // ── Admin: Categories (admin-category.service.ts) ───────────────
   //
-  // See "CATEGORY AND SERVICE CODES -- WHY THEY SIT NEXT TO THE GEO
-  // GROUP" in the file header. All three are fresh; nothing is
-  // reused.
+  // See "CATEGORY, SERVICE, AND SERVICE-AREA CODES" in the file
+  // header. All three are fresh; nothing is reused.
   //
   // `CATEGORY_IN_USE` is 409 (Conflict), not 400. The request is
   // well-formed and semantically valid — the category exists and
@@ -349,8 +359,9 @@ const DOMAIN_ERROR_STATUS: Readonly<Record<string, number>> = {
 
   // ── Admin: Services (admin-service.service.ts) ──────────────────
   //
-  // See "CATEGORY AND SERVICE CODES -- WHY THEY SIT NEXT TO THE GEO
-  // GROUP" in the file header. All four are fresh.
+  // See "CATEGORY, SERVICE, AND SERVICE-AREA CODES" in the file
+  // header. All four are fresh in the service slice; the
+  // service-area slice below reuses `SERVICE_NOT_FOUND`.
   //
   // `SERVICE_CATEGORY_INACTIVE` is CREATE-ONLY. A service cannot be
   // created under an inactive category (it would be invisible to
@@ -371,6 +382,25 @@ const DOMAIN_ERROR_STATUS: Readonly<Record<string, number>> = {
   SERVICE_SLUG_CONFLICT: 409,
   SERVICE_CATEGORY_NOT_FOUND: 404,
   SERVICE_CATEGORY_INACTIVE: 400,
+
+  // ── Admin: Service Areas (admin-service-area.service.ts) ────────
+  //
+  // See "CATEGORY, SERVICE, AND SERVICE-AREA CODES" in the file
+  // header for the reuse rationale.
+  //
+  // ONLY ONE FRESH CODE. `SERVICE_NOT_FOUND` (mapped above, in the
+  // Services group) is reused by `AdminServiceAreaError` when the
+  // parent service is missing — same code string, same 404, same
+  // semantic. The error CLASS differs (AdminServiceAreaError vs
+  // AdminServiceError); the map keys on the STRING, so one entry
+  // covers both (Lesson #435).
+  //
+  // `SERVICE_AREA_NOT_FOUND` covers three indistinguishable cases:
+  // no such area id, the area belongs to a different service, or
+  // the area id is malformed. All three are 404 by design — the
+  // ownership-via-404 discipline every scoped admin resource
+  // follows.
+  SERVICE_AREA_NOT_FOUND: 404,
 
   // ── Admin: Users (admin-user.service.ts) ────────────────────────
   USER_NOT_FOUND: 404,

@@ -19,7 +19,7 @@
  *
  * PALETTE NOTE: only a handful of tokens are used here. Kept as a
  * local block for consistency with the sibling detail-page modules
- * (categories detail page, create-page modules).
+ * (categories detail page, service create page).
  *
  * ---------------------------------------------------------------------
  * THE SUBTITLE IS A FLEX ROW, NOT PROSE
@@ -41,6 +41,17 @@
  *   chips (11.5px code chip vs 12px badges vs 14px base text) on
  *   the same baseline row. Without it, the smaller chips float
  *   upward.
+ *
+ * ---------------------------------------------------------------------
+ * THE AREA SECTION
+ * ---------------------------------------------------------------------
+ *
+ *   Added in the service-area toggle slice. It renders BELOW the
+ *   `ServiceForm` and hosts the `ServiceAreaPanel`. The top border
+ *   is the visual boundary between the two mutation surfaces -- the
+ *   form above owns its own Save button; the panel below fires
+ *   actions immediately on toggle. The rule tells the operator
+ *   that these are two separate concerns.
  */
 
 /* -------------------------------------------------------------------------
@@ -188,4 +199,37 @@
   border: 1px solid #e4e4e7;
   border-radius: 999px;
   white-space: nowrap;
+}
+
+/* -------------------------------------------------------------------------
+ * City availability section
+ *
+ * Rendered below the ServiceForm; hosts the ServiceAreaPanel. The
+ * top border is the boundary between the form (a Save-button
+ * mutation surface) and the panel (an immediate-action surface).
+ * ------------------------------------------------------------------------- */
+
+.areaSection {
+  margin-top: 40px;
+  padding-top: 24px;
+  border-top: 1px solid #e5e5e5;
+}
+
+.areaSectionHeader {
+  margin-bottom: 20px;
+}
+
+.areaSectionTitle {
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: 600;
+  color: #171717;
+}
+
+.areaSectionDescription {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #525252;
+  max-width: 640px;
 }
