@@ -1,0 +1,303 @@
+/*
+ * @businessplus/web -- AdminModerationList styles
+ *
+ * Companion stylesheet for the moderation queue's row list. Rows are
+ * anchors (each `<Link>` navigates to the log's detail page), so the
+ * interactive affordances are: hover background, focus ring, and the
+ * active/pressed state. Everything else is display.
+ *
+ * -------------------------------------------------------------------
+ * WHY LITERAL HEX VALUES (NOT var(--token))
+ * -------------------------------------------------------------------
+ *
+ *   Same discipline as every sibling admin module. The admin console
+ *   is a fixed, internal surface -- theme variation would be a bug,
+ *   not a feature. See `page.module.css` (list page) for the fuller
+ *   note.
+ *
+ * -------------------------------------------------------------------
+ * WHY THE ROW IS A LINK, NOT A CARD
+ * -------------------------------------------------------------------
+ *
+ *   `AdminMediaList.module.css` renders a GRID of cards because its
+ *   content is images and a grid answers "which of these is the one
+ *   I want?" via visual scan. Moderation rows are TEXT -- the
+ *   operator is reading snippets, not scanning thumbnails -- so a
+ *   vertical list of wide rows is the right shape.
+ *
+ *   Each row is one `<Link>` wrapping the whole row, not a card
+ *   with a small "View" sub-link. The entire row is the click
+ *   target, which is the honest affordance for "navigate into this
+ *   thing". A card with a bare "View" link would make the operator
+ *   aim at a small target when the whole row is the intent.
+ *
+ * -------------------------------------------------------------------
+ * WHY THE PREVIEW CLAMPS AT 2 LINES
+ * -------------------------------------------------------------------
+ *
+ *   The API already trimmed `preview` to ~200 code points -- see
+ *   `admin-moderation.repository.ts` "THE PREVIEW IS TRIMMED IN THE
+ *   PIPELINE". In the row's column width (~900px), 200 characters
+ *   typically fit on 1-2 lines; a 3-line outlier would make one row
+ *   tall and the rest short, breaking the list's visual rhythm.
+ *
+ *   `-webkit-line-clamp: 2` clamps uniformly. The browser drops the
+ *   overflow silently; the operator sees the shape of the snippet,
+ *   not the full text. The full text lives one click away, which is
+ *   the point.
+ *
+ *   We use `-webkit-line-clamp` (not `text-overflow: ellipsis` with
+ *   `white-space: nowrap`) because the preview is multi-line prose,
+ *   not a single-line identifier. Wrapping to 2 lines and clamping
+ *   preserves more signal than a single truncated line.
+ *
+ * -------------------------------------------------------------------
+ * WHY SEVERITY BADGES ARE COLOR-CODED, NOT JUST NAMED
+ * -------------------------------------------------------------------
+ *
+ *   The three severities (low / medium / high) drive the operator's
+ *   triage: "high" wants immediate attention, "low" is a courtesy
+ *   flag. The color codes the priority so a scan down the list
+ *   surfaces the high-severity entries without reading the text.
+ *
+ *   Same color language as the badges in the review-flow UI used
+ *   across the marketing surface (warning amber, error red,
+ *   informational blue, success green). Deliberate -- operators who
+ *   also use the marketing site see a consistent vocabulary.
+ *
+ * -------------------------------------------------------------------
+ * WHAT IS NOT HERE
+ * -------------------------------------------------------------------
+ *
+ *   - No dark-mode variants (same as every admin module).
+ *   - No hover-transition on the badges (they are status, not
+ *     affordances -- a hover state would imply they are clickable).
+ *   - No `cursor: pointer` on the row (the `<Link>` provides the
+ *     correct cursor and semantics; overriding it would be a lie).
+ */
+
+/* =================================================================
+ * List container
+ * ================================================================= */
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.item {
+  margin: 0;
+  padding: 0;
+}
+
+/* =================================================================
+ * Row link (the whole row is the click target)
+ * ================================================================= */
+
+.link {
+  display: block;
+  padding: 1rem 1.25rem;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 0.625rem;
+  text-decoration: none;
+  color: inherit;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.link:hover {
+  border-color: #93c5fd;
+  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.08);
+}
+
+.link:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+  border-color: #2563eb;
+}
+
+/* =================================================================
+ * Row header (badges + timestamp)
+ * ================================================================= */
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.625rem;
+  flex-wrap: wrap;
+}
+
+.badges {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-wrap: wrap;
+}
+
+.timestamp {
+  font-size: 0.75rem;
+  color: #9ca3af;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* =================================================================
+ * Badges
+ *
+ * Base shape shared by every badge variant; the variant class
+ * supplies the colors. The compound selectors are handled in the
+ * TSX via `${styles.badge} ${variantClass}` -- this file only
+ * declares the base and each variant.
+ * ================================================================= */
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1875rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.025em;
+  text-transform: uppercase;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+/* ── Action badges (what the pipeline DID) ── */
+
+.badgeAllowed {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.badgeRedacted {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.badgeRejected {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.badgeFlagged {
+  background: #fffbeb;
+  color: #b45309;
+}
+
+/* ── Severity badges (how BAD the finding was) ── */
+
+.badgeLow {
+  background: #f3f4f6;
+  color: #4b5563;
+}
+
+.badgeMedium {
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.badgeHigh {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+/* ── Decision badges (what the ADMIN did -- only shown when reviewed) ── */
+
+.badgeApprove {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.badgeReject {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.badgeRestore {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+/* =================================================================
+ * Preview snippet
+ * ================================================================= */
+
+.preview {
+  margin: 0 0 0.625rem 0;
+  font-size: 0.875rem;
+  color: #374151;
+  line-height: 1.55;
+
+  /* Two-line clamp. See the file header for why this is here and
+   * not a JS slice. The `-webkit-` prefix is required even on
+   * non-WebKit browsers as of 2026 -- no spec-only `line-clamp`
+   * implementation exists yet that all evergreen engines honor. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+
+  /* Long unbroken strings (URLs in the preview, `a@b.com` patterns)
+   * would otherwise push the row width. `anywhere` breaks them. */
+  overflow-wrap: anywhere;
+}
+
+/* =================================================================
+ * Row meta (user · surface · findings count)
+ * ================================================================= */
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-wrap: wrap;
+  font-size: 0.75rem;
+  color: #6b7280;
+}
+
+.metaText {
+  line-height: 1.4;
+}
+
+.separator {
+  color: #d1d5db;
+  user-select: none;
+}
+
+/* =================================================================
+ * Empty state
+ * ================================================================= */
+
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 3rem 1.5rem;
+  background: #f9fafb;
+  border: 1px dashed #d1d5db;
+  border-radius: 0.75rem;
+  text-align: center;
+}
+
+.emptyText {
+  margin: 0 0 0.375rem 0;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: #374151;
+}
+
+.emptyHint {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: #6b7280;
+  max-width: 42ch;
+  line-height: 1.5;
+}

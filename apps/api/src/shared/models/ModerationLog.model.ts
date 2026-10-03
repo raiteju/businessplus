@@ -67,6 +67,59 @@
  *   full picture in one round-trip) and avoids N+1 queries in the admin
  *   queue. Same discipline as QuoteRequest.items.
  *
+ * WHY REVIEW DECISION AND NOTE ARE PERSISTED (NOT JUST A BOOLEAN)
+ *
+ *   `reviewedByAdmin` alone is a checkbox — it answers "did someone
+ *   look?" but not "what did they decide?". The wire contract
+ *   (`ReviewModerationLogInput` in shared-types) names three
+ *   decisions: `approve`, `reject`, `restore_original`. Collapsing
+ *   all three onto a single boolean would make the admin UI's
+ *   three-button choice a lie, and would make the audit trail
+ *   unable to answer the question the admin console exists to
+ *   answer: "why did we allow this content to stay up?"
+ *
+ *   `restore_original` is semantically apart from the other two. It
+ *   is not merely a different flavor of "reviewed" — it asserts that
+ *   the sanitized content was a false positive and that the owning
+ *   entity should be rewritten from `original`. Persisting the
+ *   decision is the PREREQUISITE for that workflow. EXECUTING the
+ *   rewrite (a cross-module write to whichever service owns the
+ *   entity behind `entityType`/`entityId`) is a separate slice, not
+ *   shipped here. The same deferral shape as "provider verify does
+ *   not yet notify" — the intent is durable, the side effect is
+ *   tracked.
+ *
+ *   `reviewNote` is the admin's free-text rationale. It is NOT
+ *   surfaced to the original author. It exists so an admin reviewing
+ *   the queue six months later can see WHY the earlier admin made
+ *   the call — the same rationale an incident post-mortem records.
+ *   Capped at 2000 characters: long enough for genuine reasoning,
+ *   short enough to remain a note rather than a document.
+ *
+ *   THE INVARIANT: `reviewedByAdmin === (reviewDecision !== null)`.
+ *   A log that has never been reviewed has `reviewedByAdmin: false`
+ *   AND both new fields null. A reviewed log has `reviewedByAdmin:
+ *   true`, `reviewedAt` set, and `reviewDecision` set to one of the
+ *   three named values. There is no legal state where an admin
+ *   "looked but did not decide" — the wire input requires a
+ *   `decision`. The invariant is enforced at the SERVICE layer
+ *   (which owns the write) rather than by a schema validator,
+ *   consistent with how every other model in this codebase handles
+ *   cross-field consistency.
+ *
+ * WHY NO INDEX ON reviewDecision
+ *
+ *   The primary admin access pattern is "unreviewed rows, oldest
+ *   first" — served by the existing `admin_review_queue` index on
+ *   `{ reviewedByAdmin: 1, createdAt: 1 }`. A "show me only rejected"
+ *   or "show me only restored" view is a hypothetical future filter
+ *   whose access pattern has not been observed in production.
+ *   Adding the index speculatively would be a second index whose
+ *   query never fires. When the filter is built, add
+ *   `{ reviewDecision: 1, createdAt: -1 }` to this model at the same
+ *   time — one file, one deploy, same discipline as the media
+ *   admin-list index.
+ *
  * WHY NO TTL INDEX ON THE COLLECTION
  *
  *   Retention is a business decision, not a schema decision. Some
@@ -78,7 +131,7 @@
  *
  * Indexes:
  *   - { userId, createdAt: -1 }                -> user's moderation history
- *   - { action, reviewedByAdmin, createdAt }   -> admin review queue
+ *   - { reviewedByAdmin, createdAt }           -> admin review queue
  *   - { surface, createdAt: -1 }               -> per-surface analytics
  *   - { maxSeverity, createdAt: -1 }           -> high-severity triage
  *   - { entityType, entityId }                 -> reverse lookup by entity
@@ -159,6 +212,19 @@ const MODERATION_SURFACES = [
   | 'address_notes'
   | 'support_message'
 )[];
+
+/**
+ * The three admin review decisions, mirroring the `decision` field
+ * of `ReviewModerationLogInput` in `@businessplus/shared-types`.
+ * See the file header "WHY REVIEW DECISION AND NOTE ARE PERSISTED"
+ * for what each one means and why `restore_original` is a distinct
+ * category rather than a variant of the other two.
+ */
+const REVIEW_DECISIONS = [
+  'approve',
+  'reject',
+  'restore_original',
+] as const satisfies readonly ('approve' | 'reject' | 'restore_original')[];
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Sub-schema: ModerationFinding
@@ -270,9 +336,31 @@ export interface ModerationLogSchema {
   entityType: string | null;
   entityId: string | null;
 
-  /** Admin review state. */
+  /**
+   * Admin review state.
+   *
+   * INVARIANT: `reviewedByAdmin === (reviewDecision !== null)`.
+   * An unreviewed log has `reviewedByAdmin: false` AND both new
+   * fields null. A reviewed log has `reviewedByAdmin: true`,
+   * `reviewedAt` set, and `reviewDecision` set. There is no legal
+   * "looked but did not decide" state — see the file header.
+   */
   reviewedByAdmin: boolean;
   reviewedAt: Date | null;
+
+  /**
+   * The admin's decision among the three named actions. Null until
+   * the log is reviewed. Enforced by the service layer, not the
+   * schema. See the file header.
+   */
+  reviewDecision: string | null;
+
+  /**
+   * The admin's free-text rationale. Null unless the reviewing admin
+   * supplied one (the wire input treats `note` as optional). Not
+   * surfaced to the original content author. See the file header.
+   */
+  reviewNote: string | null;
 
   /** Auto-populated by Mongoose `timestamps: true`. */
   createdAt: Date;
@@ -345,6 +433,20 @@ const moderationLogSchema = new Schema<ModerationLogSchema>(
       type: Date,
       default: null,
     },
+    reviewDecision: {
+      type: String,
+      // `null` is a legitimate stored value (unreviewed log), so it
+      // is in the enum alongside the three decision literals. Same
+      // shape as `maxSeverity` above.
+      enum: [...REVIEW_DECISIONS, null],
+      default: null,
+    },
+    reviewNote: {
+      type: String,
+      default: null,
+      trim: true,
+      maxlength: 2000,
+    },
   },
   {
     timestamps: true,
@@ -371,6 +473,10 @@ moderationLogSchema.index(
 // so the queue drains FIFO. `reviewedByAdmin` is the equality filter;
 // `createdAt` ascending keeps the sort. Admins filter by action client-
 // side; the index does not need action in the key.
+//
+// A decision-filtered view ("show me only restored entries") would
+// need `{ reviewDecision: 1, createdAt: -1 }` — deliberately not
+// added yet. See the file header "WHY NO INDEX ON reviewDecision".
 moderationLogSchema.index(
   { reviewedByAdmin: 1, createdAt: 1 },
   { name: 'admin_review_queue' },

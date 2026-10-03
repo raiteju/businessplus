@@ -1,0 +1,312 @@
+/*
+ * @businessplus/web -- ReviewModerationForm styles
+ *
+ * Companion stylesheet for the review form on the moderation log
+ * detail page. Three radios (approve / reject / restore_original),
+ * an optional note textarea, and a submit button. Client-side state
+ * (selected decision, note text, submit-in-flight) drives the
+ * classes toggled here.
+ *
+ * -------------------------------------------------------------------
+ * WHY LITERAL HEX VALUES (NOT var(--token))
+ * -------------------------------------------------------------------
+ *
+ *   Same discipline as every sibling admin module. See
+ *   `AdminModerationList.module.css` for the fuller note.
+ *
+ * -------------------------------------------------------------------
+ * WHY THE DECISION OPTIONS ARE CARDS, NOT RADIO DOTS
+ * -------------------------------------------------------------------
+ *
+ *   A plain radio dot with a label is the honest minimum, but it
+ *   hides the CONSEQUENCE of each choice -- the operator sees three
+ *   words and has to remember what "restore_original" actually
+ *   does. Cards let each option carry a hint line explaining the
+ *   consequence, without the operator having to consult a separate
+ *   doc.
+ *
+ *   The pattern is the same "segmented card picker" the marketing
+ *   site uses for plan selection -- one option, one card, one hint.
+ *   Deliberately matching the visual language so the same operator
+ *   recognizes the shape across surfaces.
+ *
+ * -------------------------------------------------------------------
+ * WHY THE RADIO INPUT IS VISUALLY HIDDEN, NOT `display: none`
+ * -------------------------------------------------------------------
+ *
+ *   `display: none` removes the input from the accessibility tree
+ *   entirely -- screen readers would announce a bare card with no
+ *   role, and keyboard users could not tab to it. The
+ *   `.decisionInput` class uses the standard
+ *   "sr-only / visually-hidden" recipe: absolute positioning, one
+ *   pixel, clip-path. The input remains focusable and operable
+ *   (arrow keys move between radios in a group), and the focus
+ *   ring is transferred to the WRAPPING label via
+ *   `.decisionInput:focus-visible + .decisionContent`.
+ *
+ *   The `<label>` wraps the input and the content, so clicking
+ *   anywhere on the card selects the radio -- the browser does this
+ *   natively for a wrapped `<input>`.
+ *
+ * -------------------------------------------------------------------
+ * WHY THE SUBMIT BUTTON HAS A DISTINCT PENDING STATE
+ * -------------------------------------------------------------------
+ *
+ *   A review is a one-shot write (see
+ *   `admin-moderation.service.ts` "THE ONE-SHOT REVIEW
+ *   CONTRACT"). During the round-trip the operator MUST NOT be able
+ *   to click submit twice -- the second click would 409 with
+ *   `MODERATION_ALREADY_REVIEWED`, which is technically correct but
+ *   would confuse an operator who just made the decision once.
+ *
+ *   The button is disabled while pending (`:disabled` and the
+ *   `.submitButtonPending` class both apply -- the class for the
+ *   visual, the attribute for the behavior). The label swaps to a
+ *   "Recording…" state so the operator knows the click registered.
+ *
+ * -------------------------------------------------------------------
+ * WHAT IS NOT HERE
+ * -------------------------------------------------------------------
+ *
+ *   - No dark-mode variants (same as every admin module).
+ *   - No hover-transition on the decision cards' hint text -- the
+ *     card hover state is on the card border/background; the hint
+ *     stays static so it is not misread as a second affordance.
+ *   - No modal / drawer. The form renders inline on the detail page.
+ */
+
+/* =================================================================
+ * Form shell
+ * ================================================================= */
+
+.reviewForm {
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 0.75rem;
+  padding: 1.5rem;
+  margin-top: 2rem;
+}
+
+.formTitle {
+  margin: 0 0 0.375rem 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: #111827;
+  line-height: 1.3;
+}
+
+.formHint {
+  margin: 0 0 1.5rem 0;
+  font-size: 0.8125rem;
+  color: #6b7280;
+  line-height: 1.5;
+}
+
+/* =================================================================
+ * Decision group (three radio cards)
+ * ================================================================= */
+
+.decisionGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  margin-bottom: 1.5rem;
+}
+
+.decisionOption {
+  display: block;
+  position: relative;
+  cursor: pointer;
+  border-radius: 0.5rem;
+}
+
+/*
+ * The actual radio input. Visually hidden via the standard
+ * sr-only recipe -- see the file header for why NOT `display: none`.
+ */
+.decisionInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+/*
+ * The visible card. Its border changes on hover (any card), on
+ * selection (`.decisionOptionActive` on the wrapping label), and on
+ * keyboard focus (`.decisionInput:focus-visible + .decisionContent`
+ * -- the adjacent-sibling selector transfers the ring from the
+ * invisible input to the visible card).
+ */
+.decisionContent {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid #e5e7eb;
+  border-radius: 0.5rem;
+  background: #ffffff;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.decisionOption:hover .decisionContent {
+  border-color: #d1d5db;
+  background: #f9fafb;
+}
+
+.decisionInput:focus-visible + .decisionContent {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+/*
+ * Selected state -- applied by the TSX via
+ * `${styles.decisionContent} ${selected ? styles.decisionContentActive : ''}`.
+ * The class is not a sibling selector because the TSX drives it
+ * directly from React state, not from the `:checked` pseudo-class --
+ * the two are equivalent, but the React-state version survives
+ * server-side rendering without a hydration mismatch.
+ */
+.decisionContentActive {
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+
+.decisionOption:hover .decisionContentActive {
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+
+.decisionLabel {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #111827;
+  line-height: 1.3;
+}
+
+.decisionHint {
+  font-size: 0.8125rem;
+  color: #6b7280;
+  line-height: 1.5;
+}
+
+/* =================================================================
+ * Note field
+ * ================================================================= */
+
+.noteField {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin-bottom: 1.25rem;
+}
+
+.noteLabel {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #374151;
+}
+
+.noteTextarea {
+  width: 100%;
+  min-height: 5.5rem;
+  padding: 0.625rem 0.75rem;
+  font-family: inherit;
+  font-size: 0.875rem;
+  color: #111827;
+  line-height: 1.5;
+  border: 1px solid #d1d5db;
+  border-radius: 0.5rem;
+  resize: vertical;
+  background: #ffffff;
+  box-sizing: border-box;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.noteTextarea:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+
+.noteTextarea:disabled {
+  background: #f9fafb;
+  color: #6b7280;
+  cursor: not-allowed;
+}
+
+.noteHint {
+  font-size: 0.75rem;
+  color: #9ca3af;
+  line-height: 1.4;
+}
+
+/* =================================================================
+ * Actions
+ * ================================================================= */
+
+.formActions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.submitButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.625rem 1.25rem;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #ffffff;
+  background: #2563eb;
+  border: 1px solid #2563eb;
+  border-radius: 0.5rem;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.submitButton:hover:not(:disabled) {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+}
+
+.submitButton:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.submitButton:disabled {
+  cursor: not-allowed;
+}
+
+.submitButtonPending {
+  background: #93c5fd;
+  border-color: #93c5fd;
+}
+
+.submitButtonPending:hover {
+  background: #93c5fd;
+  border-color: #93c5fd;
+}
+
+/* =================================================================
+ * Inline messages
+ * ================================================================= */
+
+.errorText {
+  margin: 0.875rem 0 0 0;
+  padding: 0.625rem 0.875rem;
+  font-size: 0.8125rem;
+  color: #991b1b;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 0.5rem;
+  line-height: 1.5;
+}

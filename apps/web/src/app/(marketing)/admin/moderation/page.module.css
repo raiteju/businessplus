@@ -1,0 +1,188 @@
+/*
+ * @businessplus/web -- /admin/moderation list styles
+ *
+ * Companion stylesheet for the moderation queue's list page.
+ * Read-only shell: header with title + count badge, three URL-driven
+ * status tabs, and the child list component (`AdminModerationList`)
+ * which owns its own `.module.css`.
+ *
+ * -------------------------------------------------------------------
+ * WHY LITERAL HEX VALUES (NOT var(--token))
+ * -------------------------------------------------------------------
+ *
+ *   Same discipline as every sibling admin module. The design tokens
+ *   in `@businessplus/ui-tokens` are consumed via CSS variables only
+ *   in the marketing surface, where the brand palette is themeable.
+ *   The admin console is a fixed, internal surface: theme variation
+ *   would be a bug, not a feature. So we match the sibling admin
+ *   modules and hard-code the palette here.
+ *
+ * -------------------------------------------------------------------
+ * WHY TABS ARE LINKS (NOT BUTTONS)
+ * -------------------------------------------------------------------
+ *
+ *   The three status tabs are `<Link>`s driven by `searchParams` --
+ *   see `page.tsx` "WHY THE STATUS FILTER IS DRIVEN BY searchParams".
+ *   This module styles them as tabs, but they are anchors with real
+ *   `href`s, not interactive buttons. That matters for accessibility:
+ *   a screen reader announces them as navigation, and the browser's
+ *   native "open in new tab" works.
+ *
+ * -------------------------------------------------------------------
+ * WHY THE COUNT BADGE IS PROMINENT
+ * -------------------------------------------------------------------
+ *
+ *   The count in the header is `page.totalItems` -- the FULL match
+ *   set, not the page length. For a queue, the operator's first
+ *   question is "how much is waiting?", and the badge answers it
+ *   without a scroll. The visual weight (larger number, muted
+ *   label) reflects the priority: the number is signal, the word
+ *   "entries" is context.
+ *
+ * -------------------------------------------------------------------
+ * WHY NO CARD STRUCTURE FOR THE PAGE ITSELF
+ * -------------------------------------------------------------------
+ *
+ *   The sibling `/admin/media` list wraps everything in a bordered
+ *   container because the grid of thumbnails reads as one visual
+ *   unit. The moderation queue's rows are already visual units (see
+ *   `AdminModerationList.module.css`), so wrapping them in a second
+ *   container would nest borders for no gain. This module provides
+ *   the page skeleton; the list component provides its own frame.
+ *
+ * -------------------------------------------------------------------
+ * WHAT IS NOT HERE
+ * -------------------------------------------------------------------
+ *
+ *   - No dark-mode variants (same as every admin module).
+ *   - No print styles.
+ *   - No hover-transition on cards (there are no cards here).
+ */
+
+/* =================================================================
+ * Page shell
+ * ================================================================= */
+
+.wrapper {
+  padding: 2rem;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+/* =================================================================
+ * Header
+ * ================================================================= */
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1.5rem;
+  margin-bottom: 1.75rem;
+  flex-wrap: wrap;
+}
+
+.identity {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: #111827;
+  line-height: 1.3;
+}
+
+.subtitle {
+  margin: 0;
+  font-size: 0.875rem;
+  color: #6b7280;
+  line-height: 1.55;
+  max-width: 60ch;
+}
+
+/* =================================================================
+ * Count badge
+ * ================================================================= */
+
+.countBadge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0.625rem 1.25rem;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 0.75rem;
+  min-width: 5.5rem;
+  flex-shrink: 0;
+}
+
+.countNumber {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #1d4ed8;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.countLabel {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: #1e40af;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  margin-top: 0.125rem;
+}
+
+/* =================================================================
+ * Status tabs
+ * ================================================================= */
+
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem;
+  background: #f3f4f6;
+  border-radius: 0.625rem;
+  margin-bottom: 1.5rem;
+  width: fit-content;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #6b7280;
+  text-decoration: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.tab:hover {
+  color: #111827;
+}
+
+.tab:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.tabActive {
+  background: #ffffff;
+  color: #111827;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.tabActive:hover {
+  color: #111827;
+}

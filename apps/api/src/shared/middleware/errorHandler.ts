@@ -36,9 +36,10 @@
  *   The admin services (`admin-city.service.ts`,
  *   `admin-country.service.ts`, `admin-user.service.ts`,
  *   `admin-provider.service.ts`, `admin-pricing.service.ts`,
- *   `admin-media.service.ts`) throw DOMAIN ERRORS — custom classes
- *   that extend `Error` and carry a machine-readable `code` union
- *   alongside the human-readable `message`:
+ *   `admin-media.service.ts`, `admin-moderation.service.ts`) throw
+ *   DOMAIN ERRORS — custom classes that extend `Error` and carry a
+ *   machine-readable `code` union alongside the human-readable
+ *   `message`:
  *
  *     export class AdminCityError extends Error {
  *       public readonly code: AdminCityErrorCode;
@@ -74,7 +75,7 @@
  *   code -> HTTP status in this API. Every service-layer error
  *   code must appear here. Codes from the handoff's wire contract
  *   tables for admin countries, cities, users, providers, pricing,
- *   and media are included.
+ *   media, and moderation are included.
  *
  * ---------------------------------------------------------------------
  * MEDIA CODES -- WHY THEY ARE HERE (EVEN THOUGH media.ts ALSO HAS THEM)
@@ -104,6 +105,26 @@
  *   with the same code, so it needs the mapping entry.
  *
  * ---------------------------------------------------------------------
+ * MODERATION CODES -- WHY THEY ARE ALL NEW
+ * ---------------------------------------------------------------------
+ *
+ *   Unlike media, moderation has NO user-scoped sibling sharing
+ *   codes. `AdminModerationError` is the only error class in the
+ *   moderation surface, and every code it can emit is emitted ONLY
+ *   through that class. Every entry in the "Admin: Moderation"
+ *   group below is a fresh code introduced by this slice.
+ *
+ *   EXCEPT `INVALID_PAGE` / `INVALID_PAGE_SIZE`. Those two are
+ *   REUSED from the media group -- the code STRINGS are identical
+ *   because the semantics are identical (a valid page number is a
+ *   platform rule, not a per-module preference). Adding them a
+ *   second time under the moderation group would be a duplicate
+ *   key in the object literal -- a compile error, which is the
+ *   correct outcome for an attempted duplication. Same reasoning
+ *   as `admin-media.service.ts` "PAGINATION -- REUSING THE
+ *   USER-SCOPED CODES".
+ *
+ * ---------------------------------------------------------------------
  * UNKNOWN-CODES FALLBACK -- 500 + A LOUD WARN
  * ---------------------------------------------------------------------
  *
@@ -126,13 +147,14 @@
  *
  *   The cleaner long-term shape is for `AdminCityError`,
  *   `AdminCountryError`, `AdminUserError`, `AdminProviderError`,
- *   `AdminPricingError`, and `AdminMediaError` to extend `ApiError`
- *   directly — each instance carrying its own `statusCode` at throw
- *   time, no map needed.
+ *   `AdminPricingError`, `AdminMediaError`, and
+ *   `AdminModerationError` to extend `ApiError` directly — each
+ *   instance carrying its own `statusCode` at throw time, no map
+ *   needed.
  *
  *   That migration is NOT done here because:
  *
- *     1. It touches six service files, each with many throw sites.
+ *     1. It touches seven service files, each with many throw sites.
  *
  *     2. It entangles the service layer with the transport layer,
  *        which the current architecture deliberately separates.
@@ -141,9 +163,12 @@
  *        admin error status.
  *
  *   The migration is worth revisiting when the count of admin
- *   services grows past eight, or when a service needs to emit a
- *   status that does not fit the semantic-code model (e.g. 429
- *   with a `Retry-After` header — an ApiError feature, not a code).
+ *   services grows past eight. The current count is seven (the six
+ *   pre-moderation services plus `admin-moderation.service.ts`);
+ *   platform-config would be the eighth and would trip the trigger.
+ *   It would also be worth revisiting when a service needs to emit a
+ *   status that does not fit the semantic-code model (e.g. 429 with
+ *   a `Retry-After` header — an ApiError feature, not a code).
  */
 
 import type { ErrorRequestHandler } from 'express';
@@ -276,6 +301,19 @@ const DOMAIN_ERROR_STATUS: Readonly<Record<string, number>> = {
   MEDIA_NOT_FOUND: 404,
   INVALID_PAGE: 422,
   INVALID_PAGE_SIZE: 422,
+
+  // ── Admin: Moderation (admin-moderation.service.ts) ─────────────
+  //
+  // See "MODERATION CODES -- WHY THEY ARE ALL NEW" in the file
+  // header. Every code here is introduced by the moderation slice
+  // EXCEPT `INVALID_PAGE` / `INVALID_PAGE_SIZE`, which are reused
+  // from the Media group above -- identical strings, identical
+  // semantics. They are NOT repeated here (a duplicate key in this
+  // object literal would be a compile error, which is the correct
+  // outcome for an attempted duplication).
+  MODERATION_LOG_NOT_FOUND: 404,
+  MODERATION_ALREADY_REVIEWED: 409,
+  MODERATION_INVALID_STATUS: 422,
 };
 
 /**

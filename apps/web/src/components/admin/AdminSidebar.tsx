@@ -26,9 +26,10 @@
  *     Countries      -> /admin/countries
  *     Cities         -> /admin/cities
  *     Pricing        -> /admin/pricing
+ *     Moderation     -> /admin/moderation
  *
  *   Soon (href: undefined; disabled chip):
- *     Moderation, Platform config
+ *     Platform config
  *
  *   The `href: undefined` convention IS the "soon" signal. Adding a
  *   live route means changing one line of the NAV_SECTIONS array --
@@ -44,6 +45,14 @@
  *   Media shipped live in the Admin Media Console slice -- the
  *   platform-wide asset viewer/manager, backed by `/admin/media`
  *   (list / detail / delete). Same one-line flip.
+ *
+ *   Moderation shipped live in the Admin Moderation slice -- the
+ *   review queue over the anti-bypass pipeline's audit trail,
+ *   backed by `/admin/moderation` (list / detail / review). Same
+ *   one-line flip. Platform config is the ONLY remaining "Soon"
+ *   entry; when it lands, the `href: undefined` convention is
+ *   retired from NAV_SECTIONS entirely (until a future placeholder
+ *   arrives).
  *
  * ---------------------------------------------------------------------
  * WHY A CLIENT COMPONENT
@@ -166,10 +175,10 @@
  * WHY THE "SOON" CHIP ALSO HIDES WHEN COLLAPSED
  * ---------------------------------------------------------------------
  *
- *   The "Soon" chip next to Moderation and Platform config is a
- *   horizontal affordance -- it sits to the right of the label. In
- *   a 64px rail there is no room. The chip hides, and the icon's
- *   greyed color alone signals "this is a placeholder".
+ *   The "Soon" chip next to Platform config is a horizontal
+ *   affordance -- it sits to the right of the label. In a 64px
+ *   rail there is no room. The chip hides, and the icon's greyed
+ *   color alone signals "this is a placeholder".
  *
  *   The `title` attribute on the disabled item reads
  *   "<Label> (coming soon)", so a hover reveals both the label and
@@ -279,7 +288,7 @@ const NAV_SECTIONS: readonly NavSection[] = [
       },
       {
         label: 'Moderation',
-        href: undefined,
+        href: '/admin/moderation',
         icon: <ShieldIcon />,
       },
       {
@@ -395,7 +404,14 @@ function NavRow({
 
 /**
  * See "WHY THE ACTIVE-STATE RULE IS NOT SIMPLE startsWith" in the
- * previous revision of this file (the rule is unchanged).
+ * previous revision of this file (the rule is unchanged). The rule:
+ *
+ *   - `/admin` matches ONLY the exact dashboard URL. A bare
+ *     `startsWith('/admin/')` would highlight Dashboard on every
+ *     admin page.
+ *
+ *   - Every other href matches on exact equality OR prefix, so
+ *     `/admin/moderation/[id]` keeps the Moderation item active.
  */
 function isActive(pathname: string, href: string): boolean {
   if (href === '/admin') {

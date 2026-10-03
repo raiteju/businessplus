@@ -74,6 +74,7 @@
  *   /api/v1/admin/countries/* -> adminCountryRouter    (Phase 13 admin country management)
  *   /api/v1/admin/matching/* -> matchingAdminRouter    (Phase 8.3 rerun)
  *   /api/v1/admin/media/*   -> adminMediaRouter        (Admin media console)
+ *   /api/v1/admin/moderation/* -> adminModerationRouter (Admin moderation queue)
  *   /api/v1/admin/pages/*   -> adminPageRouter         (Content CMS admin CRUD)
  *   /api/v1/admin/pricing/* -> adminPricingRouter      (Phase 13 admin pricing management)
  *   /api/v1/admin/providers/* -> adminProviderRouter   (Phase 13 admin provider verification)
@@ -107,11 +108,13 @@
  *   price books that gate premium monetization. Admin MEDIA
  *   management (`/admin/media`) is the ninth -- the platform-wide
  *   asset console, shipped as the first slice after the pricing
- *   version-history work.
+ *   version-history work. Admin MODERATION (`/admin/moderation`) is
+ *   the tenth -- the review queue over the anti-bypass pipeline's
+ *   audit trail, shipped in the moderation slice.
  *
- *   Phase 13 will continue to grow the admin surface substantially
- *   (moderation queue, platform-config). Each will be its own router
- *   mounted at its own sub-prefix under `/admin`.
+ *   Phase 13 will continue to grow the admin surface (platform-
+ *   config is the remaining planned section). Each will be its own
+ *   router mounted at its own sub-prefix under `/admin`.
  *
  *   Mounting each admin router at its OWN sub-prefix (not at
  *   `/admin`) means additions are strictly additive: new router
@@ -295,6 +298,41 @@
  *   `shared-types/src/admin-media.ts` "STATUS FILTER -- THREE
  *   STATES, NOT TWO".
  *
+ * ADMIN MODERATION
+ *
+ *   `adminModerationRouter` at `/admin/moderation` -- ADMIN review
+ *   queue over the anti-bypass pipeline's audit trail. Three
+ *   endpoints (list, detail, review). Every route is behind
+ *   `authenticate + authorize('admin')`.
+ *
+ *   ONE-SHOT REVIEW: a log can be reviewed exactly once. A second
+ *   review (from a stale view or a concurrent session) rejects with
+ *   409 via `MODERATION_ALREADY_REVIEWED`. The model stores no
+ *   "reviewed by whom" field, so permitting re-review would leave
+ *   the audit trail unable to answer "which admin decided this?".
+ *   See `admin-moderation.service.ts` "THE ONE-SHOT REVIEW
+ *   CONTRACT".
+ *
+ *   THE REVIEW DECISION IS DURABLE, THE SIDE EFFECT IS DEFERRED:
+ *   `restore_original` is persisted on the log, but the cross-module
+ *   rewrite of the owning entity's content is a separate slice. The
+ *   decision is recorded so the operator's judgment is not lost; the
+ *   rewrite lands when the entity-write-back slice ships. See
+ *   `ModerationLog.model.ts` "WHY REVIEW DECISION AND NOTE ARE
+ *   PERSISTED".
+ *
+ *   THE PRODUCER IS SEPARATE: the pipeline (`shared/moderation/
+ *   moderate.ts`) writes the logs; this router reads and reviews
+ *   them. The two are not coupled -- a producer that stops writing
+ *   does not break the queue, and a queue endpoint that is offline
+ *   does not block content submission.
+ *
+ *   THE STATUS FILTER IS THREE-VALUED: pending | reviewed | all. A
+ *   boolean `includeReviewed` would collapse the last two and lose
+ *   the audit workflow that operators run to answer "what did we
+ *   already decide?". Same reasoning as the media status filter --
+ *   see Lesson #438 in the handoff.
+ *
  * PROVIDER ROUTER SCOPE
  *
  *   `providerRouter` owns both the self-scoped profile endpoints
@@ -356,6 +394,7 @@ import { adminCityRouter } from '../modules/admin/admin-city.routes';
 import { adminCityCatalogRouter } from '../modules/admin/admin-city-catalog.routes';
 import { adminCountryRouter } from '../modules/admin/admin-country.routes';
 import { adminMediaRouter } from '../modules/admin/admin-media.routes';
+import { adminModerationRouter } from '../modules/admin/admin-moderation.routes';
 import { adminPageRouter } from '../modules/admin/admin-page.routes';
 import { adminPricingRouter } from '../modules/admin/admin-pricing.routes';
 import { adminProviderRouter } from '../modules/admin/admin-provider.routes';
@@ -447,15 +486,20 @@ routes.use('/provider', providerRouter);
 //   -- no restore, no purge; delete is soft on our side and hard on
 //      Cloudinary's side.
 //   -- three-state status filter: live | deleted | all.
-// Phase 13 will add /admin/moderation, /admin/platform-config, etc.
-// as sibling mounts under `/admin`. Each admin concern mounts at its
-// own sub-prefix -- additions are strictly additive, no relocation of
-// existing routers.
+// Admin MODERATION surface (list, detail, review).
+//   -- one-shot review; 409 on a second decision.
+//   -- three-state status filter: pending | reviewed | all.
+//   -- restore_original is persisted but the entity rewrite is a
+//      separate slice (see the ADMIN MODERATION note above).
+// Phase 13 will add /admin/platform-config as a sibling mount under
+// `/admin`. Each admin concern mounts at its own sub-prefix --
+// additions are strictly additive, no relocation of existing routers.
 routes.use('/admin/cities', adminCityRouter);
 routes.use('/admin/city-catalog', adminCityCatalogRouter);
 routes.use('/admin/countries', adminCountryRouter);
 routes.use('/admin/matching', matchingAdminRouter);
 routes.use('/admin/media', adminMediaRouter);
+routes.use('/admin/moderation', adminModerationRouter);
 routes.use('/admin/pages', adminPageRouter);
 routes.use('/admin/pricing', adminPricingRouter);
 routes.use('/admin/providers', adminProviderRouter);

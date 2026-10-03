@@ -56,6 +56,26 @@
  *   its own -- requires confirming the existing union shape in
  *   `provider.ts` and is owed as a follow-up. It is NOT done here.
  *
+ * RE-EXPORT NOTE FOR `./admin-moderation`
+ *
+ *   `./admin-moderation` re-exports `ReviewModerationLogInput` from
+ *   `./moderation` so a consumer wiring the admin surface can import
+ *   the review request body AND the admin shapes from one module.
+ *   That re-export is SOURCE-IDENTICAL to the symbol `export * from
+ *   './moderation'` already exposes -- the barrel resolves both to
+ *   the same declaration.
+ *
+ *   TypeScript accepts same-symbol re-exports through `export *`
+ *   without error. The two `ReviewModerationLogInput` re-exports do
+ *   NOT produce the ambiguous-re-export error that `./admin-provider`
+ *   and `./provider` produce for `ProviderStatus` -- because those
+ *   two are DIFFERENT declarations, whereas here it is one.
+ *
+ *   This is deliberately NOT flagged as "NO COLLISION" like the other
+ *   admin modules below: the collision class is different (same
+ *   symbol, not disjoint names). Named so a future maintainer who
+ *   sees two `ReviewModerationLogInput` exports knows why.
+ *
  * NO COLLISION FOR `./admin-media`
  *
  *   `./admin-media` exports exactly five names -- `AdminMediaStatusFilter`,
@@ -174,6 +194,55 @@
  *   Therefore `./admin-pricing` ships as a plain `export *`,
  *   matching the discipline of every module that has no collision.
  *
+ * NO COLLISION FOR `./admin-moderation`
+ *
+ *   `./admin-moderation` exports six names -- `ModerationReviewDecision`
+ *   (derived from `ReviewModerationLogInput['decision']`),
+ *   `AdminModerationStatusFilter`, `AdminModerationSummary`,
+ *   `AdminModerationView`, `AdminModerationListQuery`, and a
+ *   re-exported `ReviewModerationLogInput` (see the RE-EXPORT NOTE
+ *   above for that last one). The five native names do not collide
+ *   with any other module in this barrel:
+ *
+ *     - `ModerationReviewDecision`      -- derived union; no other
+ *                                          module declares a three-
+ *                                          literal decision alias.
+ *
+ *     - `AdminModerationStatusFilter`   -- distinct from
+ *                                          `AdminMediaStatusFilter`.
+ *                                          Both are three-state
+ *                                          unions but with
+ *                                          different members
+ *                                          ('pending'|'reviewed'|'all'
+ *                                          vs 'live'|'deleted'|'all').
+ *
+ *     - `AdminModerationSummary`        -- distinct from
+ *                                          `AdminMediaAssetSummary`,
+ *                                          `AdminProviderSummary`,
+ *                                          `AdminUserSummary`, and
+ *                                          `AdminPricingCountrySummary`.
+ *
+ *     - `AdminModerationView`           -- distinct from
+ *                                          `AdminMediaAssetView`,
+ *                                          `AdminCityView`,
+ *                                          `AdminCountryView`,
+ *                                          `AdminProviderView`,
+ *                                          `AdminUserView`, and
+ *                                          `AdminPricingCatalogView`.
+ *
+ *     - `AdminModerationListQuery`      -- distinct from
+ *                                          `AdminMediaListQuery`.
+ *
+ *   NOTE: `./admin-moderation` IMPORTS `ModerationAction`,
+ *   `ModerationFinding`, `ModerationSeverity`, and
+ *   `ModerationSurface` from `./moderation`. Those are regular
+ *   `import type` statements, not re-exports -- so they do NOT
+ *   double-export through the barrel. `./moderation` remains the
+ *   canonical source of all four. Same discipline as
+ *   `./admin-media` with `MediaResourceType`.
+ *
+ *   Therefore `./admin-moderation` ships as a plain `export *`.
+ *
  * ALPHABETICAL NOTE FOR `./admin-city`
  *
  *   `./admin-city` sorts BEFORE `./admin-country` ("admin-city" <
@@ -203,31 +272,48 @@
  * ALPHABETICAL NOTE FOR `./admin-media`
  *
  *   `./admin-media` sorts AFTER `./admin-country` and BEFORE
- *   `./admin-pricing`:
+ *   `./admin-moderation`:
  *
  *     "admin-country" vs "admin-media" -- position 7: 'c' (99) <
  *     'm' (109) -> "admin-country" < "admin-media".
  *
- *     "admin-media" vs "admin-pricing" -- position 7: 'm' (109) <
- *     'p' (112) -> "admin-media" < "admin-pricing".
+ *     "admin-media" vs "admin-moderation" -- shared "admin-m"
+ *     prefix (7 chars), then position 7 differs: 'e' (101) < 'o'
+ *     (111) -> "admin-media" < "admin-moderation".
  *
  *   The line is placed after `./admin-country` and before
- *   `./admin-pricing` to keep the alphabetical discipline this
+ *   `./admin-moderation` to keep the alphabetical discipline this
  *   header promises.
+ *
+ * ALPHABETICAL NOTE FOR `./admin-moderation`
+ *
+ *   `./admin-moderation` sorts AFTER `./admin-media` and BEFORE
+ *   `./admin-pricing`:
+ *
+ *     "admin-media" vs "admin-moderation" -- shared "admin-m"
+ *     prefix (7 chars), then position 7 differs: 'e' (101) < 'o'
+ *     (111) -> "admin-media" < "admin-moderation".
+ *
+ *     "admin-moderation" vs "admin-pricing" -- position 7 differs:
+ *     'm' (109) < 'p' (112) -> "admin-moderation" < "admin-pricing".
+ *
+ *   The line is placed after `./admin-media` and before
+ *   `./admin-pricing` to keep the alphabetical discipline this header
+ *   promises.
  *
  * ALPHABETICAL NOTE FOR `./admin-pricing`
  *
- *   `./admin-pricing` sorts AFTER `./admin-media` and BEFORE
+ *   `./admin-pricing` sorts AFTER `./admin-moderation` and BEFORE
  *   `./admin-provider`:
  *
- *     "admin-media" vs "admin-pricing" -- position 7: 'm' (109) <
- *     'p' (112) -> "admin-media" < "admin-pricing".
+ *     "admin-moderation" vs "admin-pricing" -- position 7: 'm'
+ *     (109) < 'p' (112) -> "admin-moderation" < "admin-pricing".
  *
  *     "admin-pricing" vs "admin-provider" -- shared "admin-pr"
  *     prefix, then position 9 differs: 'i' (105) in "pricing" < 'o'
  *     (111) in "provider", so "admin-pricing" < "admin-provider".
  *
- *   The line is placed after `./admin-media` and before the
+ *   The line is placed after `./admin-moderation` and before the
  *   selective re-export of `./admin-provider` to keep the
  *   alphabetical discipline this header promises.
  *
@@ -282,6 +368,7 @@
 export * from './admin-city';
 export * from './admin-country';
 export * from './admin-media';
+export * from './admin-moderation';
 export * from './admin-pricing';
 
 // Selective re-export -- see "COLLISION RESOLUTION FOR
