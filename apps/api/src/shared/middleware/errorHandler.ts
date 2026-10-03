@@ -36,10 +36,10 @@
  *   The admin services (`admin-city.service.ts`,
  *   `admin-country.service.ts`, `admin-user.service.ts`,
  *   `admin-provider.service.ts`, `admin-pricing.service.ts`,
- *   `admin-media.service.ts`, `admin-moderation.service.ts`) throw
- *   DOMAIN ERRORS — custom classes that extend `Error` and carry a
- *   machine-readable `code` union alongside the human-readable
- *   `message`:
+ *   `admin-media.service.ts`, `admin-moderation.service.ts`,
+ *   `admin-platform-config.service.ts`) throw DOMAIN ERRORS —
+ *   custom classes that extend `Error` and carry a machine-readable
+ *   `code` union alongside the human-readable `message`:
  *
  *     export class AdminCityError extends Error {
  *       public readonly code: AdminCityErrorCode;
@@ -75,7 +75,7 @@
  *   code -> HTTP status in this API. Every service-layer error
  *   code must appear here. Codes from the handoff's wire contract
  *   tables for admin countries, cities, users, providers, pricing,
- *   media, and moderation are included.
+ *   media, moderation, and platform config are included.
  *
  * ---------------------------------------------------------------------
  * MEDIA CODES -- WHY THEY ARE HERE (EVEN THOUGH media.ts ALSO HAS THEM)
@@ -125,6 +125,39 @@
  *   USER-SCOPED CODES".
  *
  * ---------------------------------------------------------------------
+ * PLATFORM CONFIG CODES -- THE MIXED-STATUS CASE
+ * ---------------------------------------------------------------------
+ *
+ *   The platform-config slice is the FIRST admin slice whose error
+ *   codes do not all map to the same status class. Three of the
+ *   four are input-validation failures (400); ONE is a
+ *   boot-time invariant violation (500):
+ *
+ *     PLATFORM_CONFIG_NOT_FOUND            -> 500 (NOT 404)
+ *     PLATFORM_FLAG_OVERRIDE_NOT_PERMITTED -> 400
+ *     PLATFORM_DEFAULT_CITY_NOT_FOUND      -> 400
+ *     PLATFORM_DEFAULT_CITY_INVALID        -> 400
+ *
+ *   WHY `PLATFORM_CONFIG_NOT_FOUND` IS 500, NOT 404. Every other
+ *   `*_NOT_FOUND` code in this map means "the resource the caller
+ *   named does not exist" -- a caller-side fact, correctly a 404.
+ *   THIS ONE IS DIFFERENT. The singleton is created by
+ *   `seed-config.ts` and never removed by any runtime path. Its
+ *   absence is therefore not "the caller asked for something that
+ *   isn't there" -- it is "the platform is in a state that should
+ *   be impossible". The seed's own header calls this out: a
+ *   missing singleton is a boot-time problem, and the entitlement
+ *   service throws on first read rather than silently falling back
+ *   to hard-coded defaults.
+ *
+ *   Surfacing that as a 404 would tell the operator "the config
+ *   doesn't exist" -- technically true, but misleading. The
+ *   correct message is "the platform is broken in a specific,
+ *   actionable way". A 500 with the service's explicit message
+ *   ("Run the platform config seed before using the admin
+ *   console.") is the honest code.
+ *
+ * ---------------------------------------------------------------------
  * UNKNOWN-CODES FALLBACK -- 500 + A LOUD WARN
  * ---------------------------------------------------------------------
  *
@@ -147,14 +180,14 @@
  *
  *   The cleaner long-term shape is for `AdminCityError`,
  *   `AdminCountryError`, `AdminUserError`, `AdminProviderError`,
- *   `AdminPricingError`, `AdminMediaError`, and
- *   `AdminModerationError` to extend `ApiError` directly — each
- *   instance carrying its own `statusCode` at throw time, no map
- *   needed.
+ *   `AdminPricingError`, `AdminMediaError`,
+ *   `AdminModerationError`, and `AdminPlatformConfigError` to
+ *   extend `ApiError` directly — each instance carrying its own
+ *   `statusCode` at throw time, no map needed.
  *
  *   That migration is NOT done here because:
  *
- *     1. It touches seven service files, each with many throw sites.
+ *     1. It touches eight service files, each with many throw sites.
  *
  *     2. It entangles the service layer with the transport layer,
  *        which the current architecture deliberately separates.
@@ -162,10 +195,15 @@
  *     3. The map is audit-friendly: one file to read to know every
  *        admin error status.
  *
- *   The migration is worth revisiting when the count of admin
- *   services grows past eight. The current count is seven (the six
- *   pre-moderation services plus `admin-moderation.service.ts`);
- *   platform-config would be the eighth and would trip the trigger.
+ *   The migration threshold was "when the count of admin services
+ *   grows past eight" (documented when the count was six). The
+ *   count is now EIGHT — the migration trigger has been reached.
+ *   The work is not done in this slice because it is a
+ *   cross-cutting refactor with no functional benefit, and it
+ *   deserves its own dedicated slice rather than riding along on
+ *   a feature commit. Recording the trigger here so the next
+ *   maintainer does not re-derive it.
+ *
  *   It would also be worth revisiting when a service needs to emit a
  *   status that does not fit the semantic-code model (e.g. 429 with
  *   a `Retry-After` header — an ApiError feature, not a code).
@@ -314,6 +352,17 @@ const DOMAIN_ERROR_STATUS: Readonly<Record<string, number>> = {
   MODERATION_LOG_NOT_FOUND: 404,
   MODERATION_ALREADY_REVIEWED: 409,
   MODERATION_INVALID_STATUS: 422,
+
+  // ── Admin: Platform Config (admin-platform-config.service.ts) ───
+  //
+  // See "PLATFORM CONFIG CODES -- THE MIXED-STATUS CASE" in the file
+  // header for why `PLATFORM_CONFIG_NOT_FOUND` is 500 (not 404) --
+  // the singleton's absence is a boot-time invariant violation, not
+  // a caller-side "resource not found".
+  PLATFORM_CONFIG_NOT_FOUND: 500,
+  PLATFORM_FLAG_OVERRIDE_NOT_PERMITTED: 400,
+  PLATFORM_DEFAULT_CITY_NOT_FOUND: 400,
+  PLATFORM_DEFAULT_CITY_INVALID: 400,
 };
 
 /**

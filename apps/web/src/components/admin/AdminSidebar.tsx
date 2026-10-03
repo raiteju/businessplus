@@ -14,7 +14,7 @@
  * readers still announce the destination.
  *
  * ---------------------------------------------------------------------
- * CURRENT STATE -- WHICH ITEMS ARE LIVE
+ * CURRENT STATE -- ALL ITEMS ARE LIVE
  * ---------------------------------------------------------------------
  *
  *   Live (href points at a real route):
@@ -27,32 +27,35 @@
  *     Cities         -> /admin/cities
  *     Pricing        -> /admin/pricing
  *     Moderation     -> /admin/moderation
+ *     Platform config -> /admin/platform-config
  *
  *   Soon (href: undefined; disabled chip):
- *     Platform config
+ *     -- NONE.
  *
- *   The `href: undefined` convention IS the "soon" signal. Adding a
- *   live route means changing one line of the NAV_SECTIONS array --
- *   the NavRow component branches on href and needs no changes.
+ *   THE `href: undefined` CONVENTION IS CURRENTLY UNUSED. Every
+ *   admin nav entry that was a "Soon" placeholder has now been
+ *   flipped live:
  *
- *   Cities shipped live in the City CRUD slice. It previously sat
- *   with the "Soon" group and was flipped in one line -- the
- *   convention working exactly as documented.
+ *     - Cities shipped in the City CRUD slice.
+ *     - Pricing shipped in the Pricing Management slice.
+ *     - Media shipped in the Admin Media Console slice.
+ *     - Moderation shipped in the Admin Moderation slice.
+ *     - Platform config shipped in the Admin Platform Config slice
+ *       (THIS flip) -- the last remaining "Soon" entry.
  *
- *   Pricing shipped live in the Pricing Management slice (Session D
- *   backend + Session E UI). Same one-line flip, same convention.
+ *   The convention itself is NOT removed. The `NavRow` component
+ *   still branches on `href === undefined` and renders the disabled
+ *   chip; a future admin slice that ships as a placeholder will use
+ *   it again. Deleting the branch now would be premature -- the cost
+ *   of keeping it is zero (one unreachable code path per render),
+ *   and the cost of re-adding it is the same churn we paid to build
+ *   it the first time.
  *
- *   Media shipped live in the Admin Media Console slice -- the
- *   platform-wide asset viewer/manager, backed by `/admin/media`
- *   (list / detail / delete). Same one-line flip.
- *
- *   Moderation shipped live in the Admin Moderation slice -- the
- *   review queue over the anti-bypass pipeline's audit trail,
- *   backed by `/admin/moderation` (list / detail / review). Same
- *   one-line flip. Platform config is the ONLY remaining "Soon"
- *   entry; when it lands, the `href: undefined` convention is
- *   retired from NAV_SECTIONS entirely (until a future placeholder
- *   arrives).
+ *   What has changed is the SEMANTICS: previously "there is a
+ *   placeholder in the sidebar". Now: "there are no placeholders,
+ *   but the mechanism to add one is still here". The comment on
+ *   `NavItem.href` documents the shape; this block documents the
+ *   current state.
  *
  * ---------------------------------------------------------------------
  * WHY A CLIENT COMPONENT
@@ -154,6 +157,9 @@
  *   with `aria-disabled` is not focusable, so a screen reader user
  *   never lands on it. The title is the tooltip mechanism only.
  *
+ *   NOTE: there are currently NO "Soon" items (see "CURRENT STATE"
+ *   above). The code path is preserved for a future placeholder.
+ *
  * ---------------------------------------------------------------------
  * WHY SECTION HEADERS ARE CONDITIONALLY RENDERED, NOT JUST HIDDEN
  * ---------------------------------------------------------------------
@@ -175,14 +181,16 @@
  * WHY THE "SOON" CHIP ALSO HIDES WHEN COLLAPSED
  * ---------------------------------------------------------------------
  *
- *   The "Soon" chip next to Platform config is a horizontal
- *   affordance -- it sits to the right of the label. In a 64px
- *   rail there is no room. The chip hides, and the icon's greyed
- *   color alone signals "this is a placeholder".
+ *   The "Soon" chip sits to the right of the label on disabled
+ *   items. In a 64px rail there is no room. The chip hides, and the
+ *   icon's greyed color alone signals "this is a placeholder".
  *
  *   The `title` attribute on the disabled item reads
  *   "<Label> (coming soon)", so a hover reveals both the label and
  *   the state in one native tooltip.
+ *
+ *   NOTE: no item currently renders this state (see "CURRENT STATE"
+ *   above). The behavior is preserved for the next placeholder.
  *
  * ---------------------------------------------------------------------
  * ICONS
@@ -215,6 +223,10 @@ interface NavItem {
   /**
    * The route. `undefined` means the section is planned but not yet
    * built -- the item renders as a disabled row with a "Soon" chip.
+   *
+   * NO ENTRY CURRENTLY USES `undefined`. See the file header
+   * "CURRENT STATE -- ALL ITEMS ARE LIVE". The shape is preserved
+   * for a future placeholder.
    */
   readonly href: string | undefined;
 
@@ -293,7 +305,7 @@ const NAV_SECTIONS: readonly NavSection[] = [
       },
       {
         label: 'Platform config',
-        href: undefined,
+        href: '/admin/platform-config',
         icon: <CogIcon />,
       },
     ],
@@ -357,6 +369,10 @@ function NavRow({
   readonly collapsed: boolean;
 }) {
   // Disabled / "soon" item. No link, no interactivity.
+  //
+  // NO ITEM CURRENTLY HITS THIS BRANCH -- see the file header
+  // "CURRENT STATE". The branch is preserved so a future placeholder
+  // renders correctly without modifying this file's structure.
   if (item.href === undefined) {
     return (
       <span
@@ -411,7 +427,8 @@ function NavRow({
  *     admin page.
  *
  *   - Every other href matches on exact equality OR prefix, so
- *     `/admin/moderation/[id]` keeps the Moderation item active.
+ *     `/admin/moderation/[id]` keeps the Moderation item active and
+ *     `/admin/platform-config` matches itself exactly.
  */
 function isActive(pathname: string, href: string): boolean {
   if (href === '/admin') {

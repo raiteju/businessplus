@@ -76,6 +76,7 @@
  *   /api/v1/admin/media/*   -> adminMediaRouter        (Admin media console)
  *   /api/v1/admin/moderation/* -> adminModerationRouter (Admin moderation queue)
  *   /api/v1/admin/pages/*   -> adminPageRouter         (Content CMS admin CRUD)
+ *   /api/v1/admin/platform-config/* -> adminPlatformConfigRouter (Admin platform config singleton)
  *   /api/v1/admin/pricing/* -> adminPricingRouter      (Phase 13 admin pricing management)
  *   /api/v1/admin/providers/* -> adminProviderRouter   (Phase 13 admin provider verification)
  *   /api/v1/admin/users/*   -> adminUserRouter         (Phase 13 admin user management)
@@ -110,11 +111,16 @@
  *   asset console, shipped as the first slice after the pricing
  *   version-history work. Admin MODERATION (`/admin/moderation`) is
  *   the tenth -- the review queue over the anti-bypass pipeline's
- *   audit trail, shipped in the moderation slice.
+ *   audit trail, shipped in the moderation slice. Admin PLATFORM
+ *   CONFIG (`/admin/platform-config`) is the eleventh -- the
+ *   singleton editor for the platform mode and the global tunables,
+ *   shipped in the platform-config slice.
  *
- *   Phase 13 will continue to grow the admin surface (platform-
- *   config is the remaining planned section). Each will be its own
- *   router mounted at its own sub-prefix under `/admin`.
+ *   THE ADMIN NAMESPACE IS NOW COMPLETE. Every "Soon" sidebar entry
+ *   that was a placeholder for an admin slice now points at a live
+ *   route. The `href: undefined` convention in `AdminSidebar.tsx` is
+ *   retired for this repo state -- if a future admin slice lands, the
+ *   convention returns for that one entry.
  *
  *   Mounting each admin router at its OWN sub-prefix (not at
  *   `/admin`) means additions are strictly additive: new router
@@ -333,6 +339,42 @@
  *   already decide?". Same reasoning as the media status filter --
  *   see Lesson #438 in the handoff.
  *
+ * ADMIN PLATFORM CONFIG
+ *
+ *   `adminPlatformConfigRouter` at `/admin/platform-config` --
+ *   ADMIN singleton editor for the platform mode and the global
+ *   tunables. TWO endpoints (GET, PATCH). Every route is behind
+ *   `authenticate + authorize('admin')`.
+ *
+ *   THE SINGLETON SHAPE: exactly one document exists (`_id:
+ *   'singleton'`), created by `seed-config.ts` and NEVER overwritten
+ *   on seed re-run. Consequently the router exposes no list route,
+ *   no `:id` route, and no DELETE -- the URL is a bare resource
+ *   path with two verbs. See `admin-platform-config.routes.ts`
+ *   "WHY ONLY TWO ROUTES".
+ *
+ *   THE MODE-TO-FLAGS DERIVATION: the three monetization flags
+ *   (`isQuoteRequestFree`, `subscriptionEnabled`,
+ *   `creditSystemEnabled`) are the PRESET of `platformMode`. A
+ *   PATCH that changes the mode re-derives all three from
+ *   `PLATFORM_MODE_PRESETS` in `@businessplus/shared-config`.
+ *   Setting a flag without `allowFlagOverride: true` is a 400 --
+ *   the override path is guarded and audited. See
+ *   `admin-platform-config.service.ts` "THE MODE-TO-FLAGS
+ *   DERIVATION".
+ *
+ *   THE MODE-CHANGE AUDIT IS SELECTIVE: `lastModeChangeByUserId`
+ *   and `lastModeChangedAt` are stamped ONLY when the mode ACTUALLY
+ *   changes, not on every PATCH. A no-op PATCH that happens to send
+ *   the same mode does not pollute the audit.
+ *
+ *   THE ADMIN CONSOLE IS EXEMPT FROM MAINTENANCE MODE: this router
+ *   does NOT apply the `requireWritablePlatform` guard. The admin
+ *   surface must remain writable during maintenance -- otherwise
+ *   there would be no way to LEAVE maintenance mode. See
+ *   `admin-platform-config.routes.ts` "WHY THE ADMIN CONSOLE IS
+ *   EXEMPT FROM MAINTENANCE MODE".
+ *
  * PROVIDER ROUTER SCOPE
  *
  *   `providerRouter` owns both the self-scoped profile endpoints
@@ -396,6 +438,7 @@ import { adminCountryRouter } from '../modules/admin/admin-country.routes';
 import { adminMediaRouter } from '../modules/admin/admin-media.routes';
 import { adminModerationRouter } from '../modules/admin/admin-moderation.routes';
 import { adminPageRouter } from '../modules/admin/admin-page.routes';
+import { adminPlatformConfigRouter } from '../modules/admin/admin-platform-config.routes';
 import { adminPricingRouter } from '../modules/admin/admin-pricing.routes';
 import { adminProviderRouter } from '../modules/admin/admin-provider.routes';
 import { adminUserRouter } from '../modules/admin/admin-user.routes';
@@ -491,9 +534,14 @@ routes.use('/provider', providerRouter);
 //   -- three-state status filter: pending | reviewed | all.
 //   -- restore_original is persisted but the entity rewrite is a
 //      separate slice (see the ADMIN MODERATION note above).
-// Phase 13 will add /admin/platform-config as a sibling mount under
-// `/admin`. Each admin concern mounts at its own sub-prefix --
-// additions are strictly additive, no relocation of existing routers.
+// Admin PLATFORM CONFIG surface (GET, PATCH).
+//   -- singleton resource; no list, no :id, no DELETE.
+//   -- mode-to-flags derivation on every mode change.
+//   -- admin console is EXEMPT from maintenance mode; otherwise
+//      there would be no way to LEAVE maintenance mode.
+// The admin namespace is now COMPLETE -- every sidebar "Soon"
+// placeholder has a live route. Each admin concern mounts at its own
+// sub-prefix; additions remain strictly additive.
 routes.use('/admin/cities', adminCityRouter);
 routes.use('/admin/city-catalog', adminCityCatalogRouter);
 routes.use('/admin/countries', adminCountryRouter);
@@ -501,6 +549,7 @@ routes.use('/admin/matching', matchingAdminRouter);
 routes.use('/admin/media', adminMediaRouter);
 routes.use('/admin/moderation', adminModerationRouter);
 routes.use('/admin/pages', adminPageRouter);
+routes.use('/admin/platform-config', adminPlatformConfigRouter);
 routes.use('/admin/pricing', adminPricingRouter);
 routes.use('/admin/providers', adminProviderRouter);
 routes.use('/admin/users', adminUserRouter);
