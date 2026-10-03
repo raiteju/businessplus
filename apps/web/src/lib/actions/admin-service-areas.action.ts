@@ -62,68 +62,88 @@
  *   describes.
  *
  * ---------------------------------------------------------------------
- * REVALIDATION -- `revalidatePath('/', 'layout')` ONLY
+ * REVALIDATION -- TWO LAYERS, NOT ONE
  * ---------------------------------------------------------------------
  *
- *   Every Server Action that MUTATES state calls
- *   `revalidatePath('/', 'layout')` on success. This invalidates the
- *   RSC tree under the root layout, forcing a re-render of every page
- *   on the next navigation. The caller does not need to know which
- *   pages are affected.
+ *   A service-area toggle changes WHICH SERVICES APPEAR in one
+ *   city's public catalog listing. Two caches are affected:
  *
- *   WHY NOT `revalidateTag('geo')`:
+ *     1. THE RSC TREE under the root layout.
+ *        `revalidatePath('/', 'layout')` invalidates the server-side
+ *        render tree so any subsequent navigation re-renders.
  *
- *     The country and city action files call
- *     `revalidateTag('geo', 'default')` because their mutations
- *     change the picker's geo hierarchy. Service areas are NOT part
- *     of that hierarchy -- a service being paused in Dubai does not
- *     change the set of cities the picker offers. The city remains;
- *     a service within it is hidden. Two different caches.
+ *     2. THE TAG-TAGGED FETCH CACHE.
+ *        `lib/catalog.ts`'s `fetchServicesForCity(citySlug)` opts
+ *        into Next.js's fetch cache under the tag:
  *
- *   WHY NOT `revalidateTag(CATALOG_TAGS.services(citySlug))`:
+ *          CATALOG_TAGS.services(citySlug)
  *
- *     The tag namespace exists (see `lib/catalog.ts`'s
- *     `CATALOG_TAGS.services`), and invalidating it WOULD purge the
- *     Next.js fetch cache for that city's service list. But the
- *     Server Action does not have the city SLUG at call time -- it
- *     has the area ID. Getting the slug requires either a follow-up
- *     read (extra round-trip) or threading it through the caller's
- *     props (leaks presentation concerns into the action's contract).
+ *        `revalidatePath('/', 'layout')` does NOT purge tag-tagged
+ *        fetch caches (lesson #472 in handoff v35). Without an
+ *        explicit `revalidateTag(...)`, the public listing can
+ *        serve a stale list for up to `REVALIDATE.services`
+ *        (5 minutes in prod).
  *
- *     Instead, the correct invalidation for this slice is
- *     `revalidatePath('/', 'layout')`, which clears the RSC tree
- *     including all fetch caches under the root layout. The narrower
- *     `revalidateTag` becomes worth adding only when a specific
- *     page needs sub-tree invalidation -- not the case today.
+ *   THIS FILE PURGES BOTH:
+ *
+ *     The API response carries `AdminServiceAreaView` with
+ *     `citySlug` denormalized (see handoff §7.18 -- the two-hop
+ *     `$lookup` against `cities` and `countries`). The action reads
+ *     `area.citySlug` from the response and calls:
+ *
+ *         revalidateTag(CATALOG_TAGS.services(area.citySlug));
+ *
+ *     The city slug is IN SCOPE on the success path. No extra
+ *     round-trip, no threading through the caller's props. The
+ *     earlier revision of this file documented a "slug not
+ *     available at call time" constraint that was WRONG -- the
+ *     response always carried it. Fixed here.
+ *
+ *   The `CATALOG_TAGS.service(slug)` detail tag is NOT purged --
+ *   a pause/unpause does not change a service's detail-page content
+ *   (name, description, form schema, media). Only the CITY-SCOPED
+ *   listing changes. Purging the detail tag would be over-
+ *   invalidation: correct but wasteful.
+ *
+ *   `revalidateTag('geo', 'default')` is NOT called. The country
+ *   and city action files call it because their mutations change
+ *   the picker's geo hierarchy. A service being paused in Dubai
+ *   does not change the set of cities the picker offers. Two
+ *   different caches.
  *
  * ---------------------------------------------------------------------
- * THE API-SIDE REDIS CACHE -- A TRACKED FOLLOW-UP
+ * THE API-SIDE REDIS CACHE -- STILL A TRACKED FOLLOW-UP
  * ---------------------------------------------------------------------
  *
- *   The API's `catalog.service.ts` caches the (city → service ids)
- *   lookup in Upstash Redis under `bp:catalog:city:<cityId>:serviceIds`
- *   for `GEO_CACHE_TTL_SECONDS` (10 minutes in prod). A pause or
- *   unpause changes which service ids that city SHOULD list, but the
- *   Redis value does not invalidate automatically.
+ *   The tag invalidation above purges the WEB-side (Next.js) fetch
+ *   cache. It does NOT purge the API-side Redis cache. The API's
+ *   `catalog.service.ts` caches the (city → service ids) lookup in
+ *   Upstash Redis under `bp:catalog:city:<cityId>:serviceIds` for
+ *   `GEO_CACHE_TTL_SECONDS` (10 minutes in prod). A pause or
+ *   unpause changes which service ids that city SHOULD list, but
+ *   the Redis value does not invalidate automatically.
  *
  *   THE CONSEQUENCE: in production, a pause/unpause may take up to
- *   10 minutes to reflect on the public catalog for that city.
+ *   10 minutes to reflect on the public catalog for that city --
+ *   even after the Web-side tag cache is purged, because the Web
+ *   fetcher's backend call still hits the stale Redis value.
  *
  *   THE FIX (a follow-up slice, NOT this one): the API's
  *   `admin-service-area.controller.ts` should call
  *   `redis.del('bp:catalog:city:<cityId>:serviceIds')` after a
- *   successful toggle. That requires knowing the city id -- which
- *   the response carries as `area.cityId`. This is a small edit to
- *   the controller and one new import; it belongs in its own commit
- *   so the concern is greppable.
+ *   successful toggle. The response carries `area.cityId` -- the
+ *   controller has what it needs without a lookup. This is a small
+ *   edit to the controller and one new import; it belongs in its
+ *   own commit so the concern is greppable.
  *
  *   IN DEV: the Redis cache is disabled (`tryGetRedisClient()`
  *   returns null when `UPSTASH_REDIS_REST_URL` is unset, which is
  *   the local-dev default). The toggle is immediately visible on
  *   the public catalog. Development does not observe the staleness.
  *
- *   Same posture as the media slice's `revalidateTag` follow-up --
- *   a documented gap, not a shipped bug.
+ *   The Web-side `revalidateTag` is a strict improvement -- it
+ *   closes half the lag today and remains correct once the API-side
+ *   fix lands. The two halves are independent.
  *
  * ---------------------------------------------------------------------
  * FAILURE SHAPE
@@ -161,13 +181,21 @@
  *   `@businessplus/shared-types` and is imported with `import type`
  *   -- it erases at compile time and does not violate the
  *   constraint.
+ *
+ *   `CATALOG_TAGS` is a VALUE import from `../catalog`. It is a
+ *   frozen `const` object literal. Importing it here does NOT pull
+ *   any `'use server'` constraint into play because (a) `catalog.ts`
+ *   is not itself a `'use server'` module and (b) the imported
+ *   binding is a plain object, not a function. Same pattern as
+ *   `admin-services.action.ts`.
  */
 
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 
 import type { AdminServiceAreaView } from '@businessplus/shared-types';
 
 import { ApiError, authedApiFetch } from '../api';
+import { CATALOG_TAGS } from '../catalog';
 
 // -----------------------------------------------------------------------------
 // Result type (module-private)
@@ -214,6 +242,12 @@ type ServiceAreaActionResult =
  * refreshes `updatedAt`. See `admin-service-area.service.ts` "WHY
  * SAME-VALUE TOGGLING PASSES THROUGH".
  *
+ * TAG-CACHE: on success this action purges the affected city's
+ * service-listing fetch via
+ * `revalidateTag(CATALOG_TAGS.services(area.citySlug))`. The
+ * response carries the denormalized `citySlug`; see file header
+ * "REVALIDATION -- TWO LAYERS, NOT ONE".
+ *
  * Failure modes:
  *   - 401 AUTH_REQUIRED           -- no valid admin session
  *   - 403 AUTH_FORBIDDEN          -- signed in but not an admin
@@ -221,8 +255,8 @@ type ServiceAreaActionResult =
  *   - 404 SERVICE_AREA_NOT_FOUND  -- no such row under that service
  *   - 422 VALIDATION_FAILED       -- one of the ids is malformed
  *
- * On success, revalidates the root layout and returns the updated
- * area view. See "REVALIDATION" in the file header.
+ * On success, revalidates the root layout, purges the city-listing
+ * tag, and returns the updated area view.
  */
 export async function pauseServiceArea(
   areaId: string,
@@ -235,6 +269,7 @@ export async function pauseServiceArea(
     );
 
     revalidatePath('/', 'layout');
+    revalidateTag(CATALOG_TAGS.services(area.citySlug));
 
     return { success: true, area };
   } catch (err) {
@@ -256,11 +291,17 @@ export async function pauseServiceArea(
  * IDEMPOTENT: unpausing an already-available row is a legal no-op
  * that refreshes `updatedAt`.
  *
+ * TAG-CACHE: on success this action purges the affected city's
+ * service-listing fetch via
+ * `revalidateTag(CATALOG_TAGS.services(area.citySlug))` -- same
+ * treatment as `pauseServiceArea`. See file header "REVALIDATION
+ * -- TWO LAYERS, NOT ONE".
+ *
  * Failure modes: identical to `pauseServiceArea` -- see that
  * function's JSDoc.
  *
- * On success, revalidates the root layout and returns the updated
- * area view.
+ * On success, revalidates the root layout, purges the city-listing
+ * tag, and returns the updated area view.
  */
 export async function unpauseServiceArea(
   areaId: string,
@@ -273,6 +314,7 @@ export async function unpauseServiceArea(
     );
 
     revalidatePath('/', 'layout');
+    revalidateTag(CATALOG_TAGS.services(area.citySlug));
 
     return { success: true, area };
   } catch (err) {

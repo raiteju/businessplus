@@ -78,26 +78,89 @@
  *   semantics.
  *
  * ---------------------------------------------------------------------
+ * REVALIDATION -- TWO LAYERS, NOT ONE
+ * ---------------------------------------------------------------------
+ *
+ *   Admin service writes must purge BOTH of these caches on success:
+ *
+ *     1. THE RSC TREE under the root layout.
+ *        `revalidatePath('/', 'layout')` invalidates the server-side
+ *        render tree so any subsequent navigation re-renders. Every
+ *        admin write in this codebase does this; see "WHY EVERY
+ *        ACTION CALLS revalidatePath('/', 'layout')" below.
+ *
+ *     2. THE TAG-TAGGED FETCH CACHE.
+ *        The public catalog fetchers in `lib/catalog.ts` opt into
+ *        Next.js's fetch cache with tags:
+ *
+ *          CATALOG_TAGS.service(slug)        -- /services/<slug> detail
+ *          CATALOG_TAGS.services(citySlug)   -- city-scoped service list
+ *
+ *        `revalidatePath('/', 'layout')` does NOT purge tag-tagged
+ *        fetch caches (lesson #472 in handoff v35). To purge them,
+ *        the admin action must call `revalidateTag(...)` explicitly.
+ *        Without it, the public detail page can serve a stale fetch
+ *        for up to `REVALIDATE.service` (5 minutes in prod).
+ *
+ *   THIS FILE COVERS WHAT THE API RESPONSE ALLOWS:
+ *
+ *     updateService  ->  revalidateTag(CATALOG_TAGS.service(newSlug))
+ *                        on success. The response carries the fresh
+ *                        slug, so the detail-page tag is purgeable.
+ *
+ *   THIS FILE CANNOT COVER THREE CASES -- DOCUMENTED, NOT SILENT:
+ *
+ *     createService  ->  CATALOG_TAGS.services(citySlug) cannot be
+ *                        purged for the affected cities. The create
+ *                        response carries `cityCount` but NOT the
+ *                        list of city slugs. A new service may take
+ *                        up to 5 minutes to appear in a city's
+ *                        public listing. Fix requires widening the
+ *                        API create response to include the fan-out
+ *                        city slugs (or passing the admin's known
+ *                        active-city slugs through the caller).
+ *                        Tracked as a follow-up slice.
+ *
+ *     updateService  ->  the OLD slug's tag cannot be purged when the
+ *                        slug itself changes. The action receives the
+ *                        NEW slug from the response; the prior slug
+ *                        is not in scope. A renamed service's former
+ *                        URL may serve a stale page for up to
+ *                        5 minutes. Fix requires the caller to pass
+ *                        the prior slug alongside the input.
+ *
+ *     deleteService  ->  CATALOG_TAGS.service(oldSlug) cannot be
+ *                        purged. The action takes only `id`; the
+ *                        slug lives on the deleted resource and is
+ *                        not returned by the API. The former page
+ *                        may serve a stale render until the TTL
+ *                        expires. Fix requires a signature change
+ *                        to `deleteService(id, slug)` and a caller
+ *                        update. Tracked as a follow-up slice.
+ *
+ *   All three limitations share one shape: an invalidation NARROWER
+ *   than the mutation. They are acceptable today because the TTLs
+ *   are short (5 minutes) and public catalog traffic is low during
+ *   the launch-free phase. They become non-negotiable when a market
+ *   flips to monetized and every stale listing is revenue-visible
+ *   lag. The three fixes ship together in a single follow-up slice
+ *   so the "invalidate what you changed" invariant is restored in
+ *   one place.
+ *
+ * ---------------------------------------------------------------------
  * WHY THIS FILE DOES **NOT** CALL revalidateTag('geo')
  * ---------------------------------------------------------------------
  *
  *   Services are NOT geo-scoped in the caching sense. A service
  *   document is defined ONCE globally; its per-city availability
  *   lives in `service_areas`. A service edit changes what customers
- *   see on `/services/<slug>` pages, but it does not change the set
+ *   see on `/services/<slug>` pages, but it does NOT change the set
  *   of cities or countries a visitor can select from the picker.
  *
- *   `revalidatePath('/', 'layout')` alone is the correct
- *   invalidation. This matches the pattern §6.5 of the master
- *   handoff documents for non-geo admin slices (categories, pricing,
- *   media, moderation, platform-config).
- *
- *   NOTE: the CREATE path DOES write ServiceArea rows for every
- *   active city. Those rows are not cached on the public side today,
- *   so no cache invalidation is owed. If a future slice adds a
- *   `'catalog'` tag or a city-scoped service cache, that slice adds
- *   the corresponding `revalidateTag` call. Today there is nothing
- *   to invalidate beyond the RSC tree.
+ *   Country and city mutations call `revalidateTag('geo', 'default')`
+ *   because they alter the picker's geo hierarchy. Service mutations
+ *   do not. The `CATALOG_TAGS.service(...)` invalidation above is a
+ *   separate cache (the service page fetch), not the geo hierarchy.
  *
  * ---------------------------------------------------------------------
  * WHY EVERY ACTION CALLS revalidatePath('/', 'layout')
@@ -110,6 +173,10 @@
  *   would leave the public catalog stale after an activation
  *   change. The tree-wide invalidation is cheap relative to the
  *   correctness it buys.
+ *
+ *   It is NOT sufficient on its own -- see "REVALIDATION -- TWO
+ *   LAYERS, NOT ONE" above for the tag cache that needs purging in
+ *   addition.
  *
  * ---------------------------------------------------------------------
  * THE FAILURE SHAPE (SERVER ACTION LAYER)
@@ -148,9 +215,17 @@
  *   `AdminServiceView` come from `@businessplus/shared-types` and
  *   are imported with `import type` -- they erase at compile time
  *   and do not violate the constraint.
+ *
+ *   `CATALOG_TAGS` is a VALUE import from `../catalog`. It is a
+ *   frozen `const` object literal. Importing it here does NOT pull
+ *   any `'use server'` constraint into play because (a) `catalog.ts`
+ *   is not itself a `'use server'` module and (b) the imported
+ *   binding is a plain object, not a function. The catalog module
+ *   is server-side-safe (its fetchers use `apiFetch` which is
+ *   server-only), so this import does not change its reachability.
  */
 
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 
 import type {
   AdminServiceView,
@@ -159,6 +234,7 @@ import type {
 } from '@businessplus/shared-types';
 
 import { ApiError, authedApiFetch } from '../api';
+import { CATALOG_TAGS } from '../catalog';
 
 // -----------------------------------------------------------------------------
 // Result types (module-private)
@@ -232,6 +308,15 @@ type DeleteServiceResult =
  * ServiceArea rows for every active city. See the file header
  * "THE SERVICEAREA SIDE EFFECTS ARE TRANSPARENT TO THIS LAYER".
  *
+ * TAG-CACHE LIMITATION (see file header "REVALIDATION -- TWO
+ * LAYERS, NOT ONE"): this action CANNOT purge
+ * `CATALOG_TAGS.services(citySlug)` for the cities the new service
+ * now appears in. The API response carries `cityCount`, not the
+ * city slugs. A new service may therefore take up to
+ * `REVALIDATE.services` (5 minutes in prod) to show up in a city's
+ * public listing. The RSC tree is invalidated immediately by
+ * `revalidatePath` below -- only the tag-tagged fetch cache lags.
+ *
  * Failure modes:
  *   - 401 AUTH_REQUIRED                -- no valid admin session
  *   - 403 AUTH_FORBIDDEN               -- signed in but not an admin
@@ -244,9 +329,7 @@ type DeleteServiceResult =
  *   - 422 VALIDATION_FAILED            -- malformed body
  *
  * On success, revalidates the root layout and returns the created
- * service -- see "WHY EVERY ACTION CALLS revalidatePath" in the
- * file header. There is NO `revalidateTag('geo')` call here; see
- * the same header section for why.
+ * service.
  */
 export async function createService(
   input: CreateServiceInput,
@@ -303,6 +386,19 @@ export async function createService(
  * `admin-service.service.ts` "WHY `SERVICE_CATEGORY_INACTIVE` IS
  * CREATE-ONLY".
  *
+ * TAG-CACHE: on success this action purges the affected
+ * `/services/<slug>` detail-page fetch via
+ * `revalidateTag(CATALOG_TAGS.service(newSlug))`. The response
+ * carries the fresh slug; see file header "REVALIDATION -- TWO
+ * LAYERS, NOT ONE".
+ *
+ * TAG-CACHE LIMITATION: if `input.slug` renames the service, the
+ * OLD slug's tag is NOT purged -- the action does not receive the
+ * prior slug. The former URL may serve a stale render for up to
+ * `REVALIDATE.service` (5 minutes in prod). Documented; fix
+ * requires a caller change to pass the prior slug. Not in this
+ * slice's scope.
+ *
  * Failure modes:
  *   - 401 AUTH_REQUIRED                -- no valid admin session
  *   - 403 AUTH_FORBIDDEN               -- signed in but not an admin
@@ -313,8 +409,8 @@ export async function createService(
  *                                         at a missing category
  *   - 422 VALIDATION_FAILED            -- malformed body
  *
- * On success, revalidates the root layout and returns the updated
- * service.
+ * On success, revalidates the root layout, purges the detail-page
+ * tag, and returns the updated service.
  */
 export async function updateService(
   id: string,
@@ -330,6 +426,7 @@ export async function updateService(
     );
 
     revalidatePath('/', 'layout');
+    revalidateTag(CATALOG_TAGS.service(service.slug));
 
     return { success: true, service };
   } catch (err) {
@@ -358,6 +455,16 @@ export async function updateService(
  * `isActive: false` is the soft-hide (via update); this action is
  * the destructive path. Callers MUST present a confirm step before
  * invoking it.
+ *
+ * TAG-CACHE LIMITATION (see file header "REVALIDATION -- TWO
+ * LAYERS, NOT ONE"): this action CANNOT purge
+ * `CATALOG_TAGS.service(oldSlug)` for the deleted service. The
+ * action takes only `id`; the slug is on the deleted resource's
+ * identity and is not returned by the API. The former page may
+ * serve a stale render for up to `REVALIDATE.service` (5 minutes
+ * in prod). Documented; fix requires changing the signature to
+ * `deleteService(id, slug)` and updating every caller. Not in this
+ * slice's scope.
  *
  * Failure modes:
  *   - 401 AUTH_REQUIRED      -- no valid admin session
