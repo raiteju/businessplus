@@ -20,6 +20,8 @@
  *   Live (href points at a real route):
  *     Dashboard      -> /admin
  *     Pages          -> /admin/pages
+ *     Categories     -> /admin/categories
+ *     Services       -> /admin/services
  *     Media          -> /admin/media
  *     Users          -> /admin/users
  *     Providers      -> /admin/providers
@@ -41,15 +43,34 @@
  *     - Media shipped in the Admin Media Console slice.
  *     - Moderation shipped in the Admin Moderation slice.
  *     - Platform config shipped in the Admin Platform Config slice
- *       (THIS flip) -- the last remaining "Soon" entry.
+ *       -- the last remaining "Soon" entry, which retired the
+ *       placeholder CONVENTION for the current repo state.
  *
- *   The convention itself is NOT removed. The `NavRow` component
- *   still branches on `href === undefined` and renders the disabled
- *   chip; a future admin slice that ships as a placeholder will use
- *   it again. Deleting the branch now would be premature -- the cost
- *   of keeping it is zero (one unreachable code path per render),
- *   and the cost of re-adding it is the same churn we paid to build
- *   it the first time.
+ *   THREE ITEMS WERE NEVER PLACEHOLDERS -- THEY CLOSED CAPABILITY
+ *   GAPS. Categories, Services, and (still pending) ServiceArea
+ *   were never on the sidebar at all: the catalog taxonomy was
+ *   seed-only (`seed-catalog.ts` was its only writer), which meant
+ *   any content change went through editing the seed file and
+ *   re-running. Each of these slices is adding a surface that never
+ *   existed rather than flipping a planned-but-unbuilt item.
+ *
+ *     - Categories shipped in the catalog-taxonomy slice (first gap).
+ *     - Services shipped in the catalog-taxonomy slice (second gap).
+ *     - ServiceArea remains open -- the pause-toggle endpoints and
+ *       the toggle grid will land as their own slice.
+ *
+ *   The distinction matters for anyone reading the history: the
+ *   "flipped live" narrative above ends at Platform config. The
+ *   taxonomy entries start a new narrative -- adding surfaces that
+ *   were never on the sidebar.
+ *
+ *   The `href: undefined` convention is NOT removed. The `NavRow`
+ *   component still branches on `href === undefined` and renders
+ *   the disabled chip; a future admin slice that ships as a
+ *   placeholder will use it again. Deleting the branch now would be
+ *   premature -- the cost of keeping it is zero (one unreachable
+ *   code path per render), and the cost of re-adding it is the same
+ *   churn we paid to build it the first time.
  *
  *   What has changed is the SEMANTICS: previously "there is a
  *   placeholder in the sidebar". Now: "there are no placeholders,
@@ -203,7 +224,7 @@
  *   Not an icon library. Adding one -- lucide-react, heroicons,
  *   react-feather -- is a package install and a bundler decision
  *   that should be made once, deliberately, for the whole app.
- *   For ten icons in one file, inline is the right trade.
+ *   For twelve icons in one file, inline is the right trade.
  */
 
 import Link from 'next/link';
@@ -257,6 +278,16 @@ const NAV_SECTIONS: readonly NavSection[] = [
         label: 'Pages',
         href: '/admin/pages',
         icon: <PageIcon />,
+      },
+      {
+        label: 'Categories',
+        href: '/admin/categories',
+        icon: <CategoryIcon />,
+      },
+      {
+        label: 'Services',
+        href: '/admin/services',
+        icon: <ServicesIcon />,
       },
       {
         label: 'Media',
@@ -459,6 +490,24 @@ function PageIcon() {
       <polyline points="14 2 14 8 20 8" />
       <line x1="9" y1="13" x2="15" y2="13" />
       <line x1="9" y1="17" x2="15" y2="17" />
+    </svg>
+  );
+}
+
+function CategoryIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 2L2 7l10 5 10-5-10-5z" />
+      <polyline points="2 17 12 22 22 17" />
+      <polyline points="2 12 12 17 22 12" />
+    </svg>
+  );
+}
+
+function ServicesIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
     </svg>
   );
 }

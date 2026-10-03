@@ -69,6 +69,7 @@
  *   /api/v1/cart/*          -> cartRouter              (Phase 5)
  *   /api/v1/quote-requests/* -> quoteRequestRouter     (Phase 5-6)
  *   /api/v1/provider/*      -> providerRouter          (Phase 8.1 profile; 8.2 leads; 9 quotations)
+ *   /api/v1/admin/categories/* -> adminCategoryRouter  (Admin category taxonomy CRUD)
  *   /api/v1/admin/cities/*  -> adminCityRouter         (Phase 13 admin city management)
  *   /api/v1/admin/city-catalog/* -> adminCityCatalogRouter (Phase 13 admin catalog search)
  *   /api/v1/admin/countries/* -> adminCountryRouter    (Phase 13 admin country management)
@@ -79,6 +80,7 @@
  *   /api/v1/admin/platform-config/* -> adminPlatformConfigRouter (Admin platform config singleton)
  *   /api/v1/admin/pricing/* -> adminPricingRouter      (Phase 13 admin pricing management)
  *   /api/v1/admin/providers/* -> adminProviderRouter   (Phase 13 admin provider verification)
+ *   /api/v1/admin/services/* -> adminServiceRouter     (Admin service catalog CRUD)
  *   /api/v1/admin/users/*   -> adminUserRouter         (Phase 13 admin user management)
  *   /api/v1/quotations/*    -> quotationCustomerRouter (Phase 9 customer actions)
  *   /api/v1/payments/*      -> paymentRouter           (Phase 10)
@@ -114,13 +116,26 @@
  *   audit trail, shipped in the moderation slice. Admin PLATFORM
  *   CONFIG (`/admin/platform-config`) is the eleventh -- the
  *   singleton editor for the platform mode and the global tunables,
- *   shipped in the platform-config slice.
+ *   shipped in the platform-config slice. Admin CATEGORY management
+ *   (`/admin/categories`) is the twelfth -- the taxonomy editor,
+ *   shipped in the catalog-taxonomy slice. Admin SERVICE management
+ *   (`/admin/services`) is the thirteenth -- the catalog-item editor,
+ *   shipped in the same catalog-taxonomy sequence.
  *
- *   THE ADMIN NAMESPACE IS NOW COMPLETE. Every "Soon" sidebar entry
- *   that was a placeholder for an admin slice now points at a live
- *   route. The `href: undefined` convention in `AdminSidebar.tsx` is
- *   retired for this repo state -- if a future admin slice lands, the
- *   convention returns for that one entry.
+ *   TWO DISTINCT MILESTONES, BOTH NOW GROWING. The platform-config
+ *   slice closed the SIDEBAR milestone: every "Soon" entry that was
+ *   a placeholder for an admin slice pointed at a live route, and
+ *   the `href: undefined` convention in `AdminSidebar.tsx` was
+ *   retired for that repo state. The catalog-taxonomy sequence
+ *   opened a DIFFERENT milestone: filling documented CAPABILITY
+ *   GAPS that never had a sidebar entry at all. The taxonomy
+ *   (`categories` / `services` / `service_areas`) was seed-only up
+ *   to those slices -- editable by editing `seed-catalog.ts` and
+ *   re-running, not by an operator through the console. Categories
+ *   was the first gap closed (its mount landed first); Services is
+ *   the second. ServiceArea remains open -- the pause-toggle
+ *   endpoints and the toggle grid are their own slice, and they
+ *   will land on the same pattern.
  *
  *   Mounting each admin router at its OWN sub-prefix (not at
  *   `/admin`) means additions are strictly additive: new router
@@ -375,6 +390,115 @@
  *   `admin-platform-config.routes.ts` "WHY THE ADMIN CONSOLE IS
  *   EXEMPT FROM MAINTENANCE MODE".
  *
+ * ADMIN CATEGORY MANAGEMENT
+ *
+ *   `adminCategoryRouter` at `/admin/categories` -- ADMIN category
+ *   taxonomy surface. Five endpoints (list, detail, create, update,
+ *   delete). Every route is behind
+ *   `authenticate + authorize('admin')`.
+ *
+ *   THE FIRST CAPABILITY-GAP MOUNT. Unlike every other admin
+ *   surface above, this one was NEVER a sidebar "Soon" placeholder
+ *   -- the taxonomy was simply seed-only, with no console entry at
+ *   all. `seed-catalog.ts` was the only writer for `categories`,
+ *   `services`, and `service_areas`, which meant any content change
+ *   went through editing the seed file and re-running. Categories
+ *   is the first slice to close one of those gaps.
+ *
+ *   HAS A DELETE ENDPOINT -- UNLIKE COUNTRIES, CITIES, AND PRICING.
+ *   A city is a market boundary with downstream data (users,
+ *   providers, orders) hanging off it, so deactivation is terminal.
+ *   A category is pure taxonomy: it can be removed entirely IF
+ *   nothing references it. The service layer enforces the
+ *   precondition -- the delete is refused with 409
+ *   `CATEGORY_IN_USE` when any service in the `services` collection
+ *   still has this category as its parent. Soft-hide remains
+ *   available as `PATCH { isActive: false }`; DELETE is the
+ *   destructive path and is deliberately narrower.
+ *
+ *   NO PAGINATION, NO QUERY FILTERS. Categories are a taxonomy, not
+ *   a queue. The list endpoint returns every row (active and
+ *   inactive) sorted by editorial `order`, decorated with each
+ *   category's service count. The count drives the admin list badge
+ *   AND the delete-button guard in the UI -- a category with
+ *   `serviceCount > 0` cannot be deleted, and the console shows the
+ *   number before the operator clicks.
+ *
+ *   SLUG IS MUTABLE. Unlike Country `code` and City `countryId`,
+ *   a category slug CAN change (rebrand, taxonomy cleanup). The
+ *   service re-checks uniqueness against every OTHER category
+ *   before applying, so the same slug echoed back on a PATCH is a
+ *   no-op, not a conflict. Uniqueness is GLOBAL, matching the
+ *   platform-wide taxonomy model.
+ *
+ *   COMPANION FIX LANDED: `seed-catalog.ts` was changed from
+ *   `$set` to `$setOnInsert` on every admin-owned field, matching
+ *   `seed-config.ts`'s create-only pattern. Re-running the seed
+ *   creates missing rows but never overwrites an admin edit.
+ *
+ * ADMIN SERVICE MANAGEMENT
+ *
+ *   `adminServiceRouter` at `/admin/services` -- ADMIN service
+ *   catalog surface. Five endpoints (list, detail, create, update,
+ *   delete). Every route is behind
+ *   `authenticate + authorize('admin')`.
+ *
+ *   THE SECOND CAPABILITY-GAP MOUNT. Like Categories, this surface
+ *   was never a sidebar "Soon" entry -- the services collection was
+ *   seed-only. This slice is the second gap closed in the
+ *   catalog-taxonomy sequence (Categories was the first). ServiceArea
+ *   remains open -- the pause-toggle endpoints and the toggle grid
+ *   will land as their own slice.
+ *
+ *   THE SUMMARY / VIEW SPLIT. `GET /admin/services` returns
+ *   `AdminServiceSummary[]` -- the row shape for the list, WITHOUT
+ *   the heavy body fields (`description`, `formSchema`,
+ *   `mediaPublicIds`, meta overrides). `GET /admin/services/:id`
+ *   returns `AdminServiceView` -- the summary PLUS those fields.
+ *   The split matters because `formSchema` is a potentially large
+ *   JSON blob and `description` runs up to 20,000 characters;
+ *   returning them on every list row is wasteful the moment an
+ *   operator has more than ~20 services. Same discipline as
+ *   `AdminProviderSummary` / `AdminProviderView`.
+ *
+ *   THE CREATE-TIME SERVICEAREA FAN-OUT. A new service automatically
+ *   gets one ServiceArea row per ACTIVE city, unpaused -- matching
+ *   exactly what `seed-catalog.ts` does. The operator does NOT pick
+ *   cities on create; hiding a service in a specific city is an
+ *   opt-out (a pause) taken later on the detail page. The fan-out is
+ *   a SEPARATE repository call from the service insert -- not atomic,
+ *   accepted and documented in `admin-service.service.ts` "THE
+ *   CREATE FAN-OUT -- ORCHESTRATION". A failed fan-out leaves a
+ *   visible stale state (`cityCount: 0`) that a subsequent update
+ *   re-runs.
+ *
+ *   THE DELETE-TIME SERVICEAREA CASCADE. `DELETE /admin/services/:id`
+ *   cascades every ServiceArea row for the service BEFORE deleting
+ *   the service itself. Order matters -- see
+ *   `admin-service.service.ts` "THE DELETE CASCADE -- ORDER MATTERS".
+ *   There is NO `SERVICE_IN_USE` counterpart to `CATEGORY_IN_USE`:
+ *   nothing structural references a service. `CartItem` and
+ *   `QuoteRequestItem` hold SNAPSHOTS that survive the deletion by
+ *   design.
+ *
+ *   NO PAGINATION, NO QUERY FILTERS. Services are bounded by the
+ *   taxonomy (dozens, not thousands). The list returns every row,
+ *   decorated with its denormalized `categoryName` / `categorySlug`
+ *   and its `cityCount` / `pausedCityCount`, via TWO batch queries
+ *   total (one `$in` find across categories, one `$group`
+ *   aggregation across service_areas) regardless of how many
+ *   services are returned.
+ *
+ *   SLUG AND CATEGORYID ARE MUTABLE. A service can rebrand its slug
+ *   or move between categories; the URL identity is
+ *   `/services/<slug>`, not `/categories/<c>/services/<slug>`, so a
+ *   category move does not break inbound links. Slug uniqueness is
+ *   GLOBAL, matching the platform-wide service model. Category
+ *   existence is re-validated on every `categoryId` change; category
+ *   ACTIVE state is NOT (see `SERVICE_CATEGORY_INACTIVE` in the
+ *   service file -- a service under a now-inactive category can be
+ *   edited freely so the operator is not trapped).
+ *
  * PROVIDER ROUTER SCOPE
  *
  *   `providerRouter` owns both the self-scoped profile endpoints
@@ -432,6 +556,7 @@ import { optionalAuthenticate } from '../shared/middleware/authenticate';
 import { createGeoContextMiddleware } from '../shared/middleware/geoContext';
 
 import { addressRouter } from '../modules/address/address.routes';
+import { adminCategoryRouter } from '../modules/admin/admin-category.routes';
 import { adminCityRouter } from '../modules/admin/admin-city.routes';
 import { adminCityCatalogRouter } from '../modules/admin/admin-city-catalog.routes';
 import { adminCountryRouter } from '../modules/admin/admin-country.routes';
@@ -441,6 +566,7 @@ import { adminPageRouter } from '../modules/admin/admin-page.routes';
 import { adminPlatformConfigRouter } from '../modules/admin/admin-platform-config.routes';
 import { adminPricingRouter } from '../modules/admin/admin-pricing.routes';
 import { adminProviderRouter } from '../modules/admin/admin-provider.routes';
+import { adminServiceRouter } from '../modules/admin/admin-service.routes';
 import { adminUserRouter } from '../modules/admin/admin-user.routes';
 import { matchingAdminRouter } from '../modules/admin/matching.admin.routes';
 import { authRouter } from '../modules/auth/auth.routes';
@@ -520,6 +646,25 @@ routes.use('/provider', providerRouter);
 //      the catalog via the create form's search.
 // Admin city-catalog SEARCH surface (one GET endpoint).
 //   -- read-only reference data; no write endpoints.
+// Admin CATEGORY taxonomy surface (list, detail, create, update,
+// delete).
+//   -- HAS a delete; refused with 409 CATEGORY_IN_USE when any
+//      service still references the category.
+//   -- no pagination, no query filters; taxonomy, not a queue.
+//   -- first admin mount to close a capability gap that was never a
+//      sidebar placeholder (catalog taxonomy was seed-only).
+// Admin SERVICE catalog surface (list, detail, create, update,
+// delete).
+//   -- HAS a delete; cascades ServiceArea rows BEFORE the service
+//      delete. NO SERVICE_IN_USE equivalent -- downstream collections
+//      snapshot the service at submission time and survive the
+//      deletion by design.
+//   -- summary / view split: list rows omit the heavy body fields
+//      (description, formSchema, mediaPublicIds, meta overrides).
+//   -- create auto-fans-out ServiceArea rows for every active city;
+//      no city picker on create.
+//   -- second admin mount to close a capability gap that was never a
+//      sidebar placeholder.
 // Admin PRICING management surface (list, detail, enable, update,
 // activate, deactivate).
 //   -- no delete; deactivation is the terminal operation.
@@ -539,9 +684,14 @@ routes.use('/provider', providerRouter);
 //   -- mode-to-flags derivation on every mode change.
 //   -- admin console is EXEMPT from maintenance mode; otherwise
 //      there would be no way to LEAVE maintenance mode.
-// The admin namespace is now COMPLETE -- every sidebar "Soon"
-// placeholder has a live route. Each admin concern mounts at its own
-// sub-prefix; additions remain strictly additive.
+// The admin namespace has moved BEYOND the sidebar milestone:
+// every sidebar "Soon" placeholder points at a live route (closed
+// with platform-config), and the catalog-taxonomy sequence is
+// closing documented capability gaps that never had a sidebar
+// entry. Categories closed the first; Services closes the second.
+// Each admin concern mounts at its own sub-prefix; additions remain
+// strictly additive.
+routes.use('/admin/categories', adminCategoryRouter);
 routes.use('/admin/cities', adminCityRouter);
 routes.use('/admin/city-catalog', adminCityCatalogRouter);
 routes.use('/admin/countries', adminCountryRouter);
@@ -552,6 +702,7 @@ routes.use('/admin/pages', adminPageRouter);
 routes.use('/admin/platform-config', adminPlatformConfigRouter);
 routes.use('/admin/pricing', adminPricingRouter);
 routes.use('/admin/providers', adminProviderRouter);
+routes.use('/admin/services', adminServiceRouter);
 routes.use('/admin/users', adminUserRouter);
 
 // Phase 9 - Customer-side quotation actions (view / best-value /

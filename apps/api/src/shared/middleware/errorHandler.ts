@@ -34,7 +34,8 @@
  * ---------------------------------------------------------------------
  *
  *   The admin services (`admin-city.service.ts`,
- *   `admin-country.service.ts`, `admin-user.service.ts`,
+ *   `admin-country.service.ts`, `admin-category.service.ts`,
+ *   `admin-service.service.ts`, `admin-user.service.ts`,
  *   `admin-provider.service.ts`, `admin-pricing.service.ts`,
  *   `admin-media.service.ts`, `admin-moderation.service.ts`,
  *   `admin-platform-config.service.ts`) throw DOMAIN ERRORS —
@@ -74,8 +75,9 @@
  *   The map below is the SINGLE SOURCE OF TRUTH for domain error
  *   code -> HTTP status in this API. Every service-layer error
  *   code must appear here. Codes from the handoff's wire contract
- *   tables for admin countries, cities, users, providers, pricing,
- *   media, moderation, and platform config are included.
+ *   tables for admin countries, cities, categories, services,
+ *   users, providers, pricing, media, moderation, and platform
+ *   config are included.
  *
  * ---------------------------------------------------------------------
  * MEDIA CODES -- WHY THEY ARE HERE (EVEN THOUGH media.ts ALSO HAS THEM)
@@ -123,6 +125,29 @@
  *   correct outcome for an attempted duplication. Same reasoning
  *   as `admin-media.service.ts` "PAGINATION -- REUSING THE
  *   USER-SCOPED CODES".
+ *
+ * ---------------------------------------------------------------------
+ * CATEGORY AND SERVICE CODES -- WHY THEY SIT NEXT TO THE GEO GROUP
+ * ---------------------------------------------------------------------
+ *
+ *   The category and service slices are admin taxonomy surfaces
+ *   like Cities: all are small, all use `isActive` as the soft-hide
+ *   toggle. Categories forbid hard-delete when a dependent
+ *   collection still references them (`CATEGORY_IN_USE`). Services
+ *   DO allow hard-delete (with a cascade of their subordinate
+ *   ServiceArea rows), because nothing structural references a
+ *   service — CartItem and QuoteRequestItem hold SNAPSHOTS that
+ *   survive the deletion by design. The two delete postures are
+ *   different for a reason, and both are documented in their
+ *   respective service files.
+ *
+ *   Reading the map top-to-bottom, the eye treats
+ *   "Countries / Cities / Categories / Services" as one editorial
+ *   cluster — the taxonomy admin surface — before it reaches the
+ *   user-facing admin group below.
+ *
+ *   All seven codes (three category, four service) are fresh.
+ *   Nothing is reused from another group.
  *
  * ---------------------------------------------------------------------
  * PLATFORM CONFIG CODES -- THE MIXED-STATUS CASE
@@ -179,15 +204,16 @@
  * ---------------------------------------------------------------------
  *
  *   The cleaner long-term shape is for `AdminCityError`,
- *   `AdminCountryError`, `AdminUserError`, `AdminProviderError`,
- *   `AdminPricingError`, `AdminMediaError`,
- *   `AdminModerationError`, and `AdminPlatformConfigError` to
- *   extend `ApiError` directly — each instance carrying its own
- *   `statusCode` at throw time, no map needed.
+ *   `AdminCountryError`, `AdminCategoryError`, `AdminServiceError`,
+ *   `AdminUserError`, `AdminProviderError`, `AdminPricingError`,
+ *   `AdminMediaError`, `AdminModerationError`, and
+ *   `AdminPlatformConfigError` to extend `ApiError` directly — each
+ *   instance carrying its own `statusCode` at throw time, no map
+ *   needed.
  *
  *   That migration is NOT done here because:
  *
- *     1. It touches eight service files, each with many throw sites.
+ *     1. It touches ten service files, each with many throw sites.
  *
  *     2. It entangles the service layer with the transport layer,
  *        which the current architecture deliberately separates.
@@ -197,7 +223,7 @@
  *
  *   The migration threshold was "when the count of admin services
  *   grows past eight" (documented when the count was six). The
- *   count is now EIGHT — the migration trigger has been reached.
+ *   count is now TEN — the migration trigger has been exceeded.
  *   The work is not done in this slice because it is a
  *   cross-cutting refactor with no functional benefit, and it
  *   deserves its own dedicated slice rather than riding along on
@@ -303,6 +329,48 @@ const DOMAIN_ERROR_STATUS: Readonly<Record<string, number>> = {
   CITY_SLUG_CONFLICT: 409,
   PARENT_COUNTRY_NOT_FOUND: 404,
   PARENT_COUNTRY_NOT_ACTIVE: 400,
+
+  // ── Admin: Categories (admin-category.service.ts) ───────────────
+  //
+  // See "CATEGORY AND SERVICE CODES -- WHY THEY SIT NEXT TO THE GEO
+  // GROUP" in the file header. All three are fresh; nothing is
+  // reused.
+  //
+  // `CATEGORY_IN_USE` is 409 (Conflict), not 400. The request is
+  // well-formed and semantically valid — the category exists and
+  // the caller has permission to delete it. What blocks the
+  // operation is the CURRENT STATE of the `services` collection,
+  // which the caller did not and could not control from the delete
+  // request alone. Conflict is the honest code for "your request
+  // is fine; the world is in the way".
+  CATEGORY_NOT_FOUND: 404,
+  CATEGORY_SLUG_CONFLICT: 409,
+  CATEGORY_IN_USE: 409,
+
+  // ── Admin: Services (admin-service.service.ts) ──────────────────
+  //
+  // See "CATEGORY AND SERVICE CODES -- WHY THEY SIT NEXT TO THE GEO
+  // GROUP" in the file header. All four are fresh.
+  //
+  // `SERVICE_CATEGORY_INACTIVE` is CREATE-ONLY. A service cannot be
+  // created under an inactive category (it would be invisible to
+  // the public catalog regardless of its own `isActive` flag). But
+  // an UPDATE is allowed to leave a service under a category that
+  // LATER became inactive — the operator needs to be able to fix
+  // typos, adjust descriptions, or deactivate the service without
+  // first reactivating the category. Blocking UPDATE here would
+  // trap the operator. Same posture as `PARENT_COUNTRY_NOT_ACTIVE`
+  // on the city slice.
+  //
+  // There is NO `SERVICE_IN_USE` counterpart to `CATEGORY_IN_USE`.
+  // A Service has no structural dependents — CartItem and
+  // QuoteRequestItem hold SNAPSHOTS that survive the deletion by
+  // design. Hard-delete is therefore allowed (with a cascade of the
+  // service's own subordinate ServiceArea rows).
+  SERVICE_NOT_FOUND: 404,
+  SERVICE_SLUG_CONFLICT: 409,
+  SERVICE_CATEGORY_NOT_FOUND: 404,
+  SERVICE_CATEGORY_INACTIVE: 400,
 
   // ── Admin: Users (admin-user.service.ts) ────────────────────────
   USER_NOT_FOUND: 404,
