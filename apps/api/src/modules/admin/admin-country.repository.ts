@@ -21,6 +21,40 @@
  *   that the service calls before writing.
  *
  * ---------------------------------------------------------------------
+ * NO EXPLICIT PROJECTIONS -- AND WHY THAT MATTERS FOR skylinePublicId
+ * ---------------------------------------------------------------------
+ *
+ *   Every read here uses `.lean<AdminCountryRow>()` with NO
+ *   `.select(...)` call. The generic parameter on `.lean<>()` is a
+ *   TYPE ASSERTION about the runtime shape MongoDB returns, not a
+ *   projection that narrows what the server sends. In practice, the
+ *   `.find()` and `.findOne()` calls return every field on the
+ *   document.
+ *
+ *   That means when `Country.model.ts` gained a new field
+ *   (`skylinePublicId` in the skyline slice), this repository
+ *   STARTED RETURNING IT IMMEDIATELY at runtime -- no query change
+ *   was needed. The only change required to make the wire honor the
+ *   new field was widening `AdminCountryRow` (below) so the TypeScript
+ *   view of the row matched what MongoDB was already sending.
+ *
+ *   This is a subtle but load-bearing property: the interface
+ *   `AdminCountryRow` is the CONTRACT between this repository and
+ *   the service's mapper. Every field the mapper needs must appear
+ *   on it. Every field on it is guaranteed present at runtime
+ *   because there is no projection dropping anything.
+ *
+ *   The one place this pattern would break is if someone later added
+ *   an explicit `.select({ ... })` to narrow the wire payload for a
+ *   perf win -- at which point every field listed on
+ *   `AdminCountryRow` must ALSO be listed in the `.select()`, or
+ *   the mapper would silently receive `undefined` for a field the
+ *   type claims is present. Not a concern today (countries are a
+ *   small collection and payload size is irrelevant), but the trap
+ *   is documented here so the next person who thinks "let's trim
+ *   the response" sees it before they trip it.
+ *
+ * ---------------------------------------------------------------------
  * FILTER SEMANTICS
  * ---------------------------------------------------------------------
  *
@@ -73,7 +107,7 @@
  *   needed.
  *
  * ---------------------------------------------------------------------
- * ENABLE-PICKER SUPPORT (this session)
+ * ENABLE-PICKER SUPPORT (added in v30)
  * ---------------------------------------------------------------------
  *
  *   The admin enable-picker needs the set of currently ACTIVE country
@@ -130,6 +164,14 @@ export interface AdminCountryFilter {
  * One row on the admin list. Exactly the field set the
  * `AdminCountryView` wire shape carries, minus the ObjectId-to-string
  * and Date-to-ISO conversions the service performs.
+ *
+ * Every field declared here is guaranteed present at runtime because
+ * the repository uses no explicit projection -- see "NO EXPLICIT
+ * PROJECTIONS" in the file header.
+ *
+ * `skylinePublicId` is `string | null` -- never `undefined`. The
+ * model's `default: null` ensures the key is present on every
+ * document; the type here mirrors that contract field-for-field.
  */
 export interface AdminCountryRow {
   readonly _id: Types.ObjectId;
@@ -137,6 +179,7 @@ export interface AdminCountryRow {
   readonly name: string;
   readonly currency: string;
   readonly slug: string;
+  readonly skylinePublicId: string | null;
   readonly isActive: boolean;
   readonly createdAt: Date;
   readonly updatedAt: Date;

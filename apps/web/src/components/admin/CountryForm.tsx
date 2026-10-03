@@ -80,6 +80,44 @@
  *   matches the rest of the admin console's vocabulary.
  *
  * ---------------------------------------------------------------------
+ * THE SKYLINE FIELD IS FULLY EDITABLE
+ * ---------------------------------------------------------------------
+ *
+ *   `skylinePublicId` is the ONE field on this form that is
+ *   editable AND optional AND nullable. Its presence, absence, and
+ *   exact value are all under the operator's control.
+ *
+ *   State shape on this form: `string | null`. Never `undefined`.
+ *   The wire contract (`UpdateCountryInput.skylinePublicId`:
+ *   `string | null | undefined`) reserves `undefined` for "leave
+ *   untouched", but this form ALWAYS sends the current state --
+ *   matching the discipline of `name`, `slug`, and `isActive`,
+ *   which are also always sent on submit. A form that always
+ *   sends a complete payload is easier to reason about than one
+ *   that computes a sparse PATCH from a diff.
+ *
+ *   CONSEQUENCE: submitting the form without touching the skyline
+ *   writes the same value back to the country. The service's
+ *   `$set.skylinePublicId = <same>` is a no-op write that bumps
+ *   `updatedAt` -- identical to what happens when the operator
+ *   clicks Save without editing `name`. Acceptable; the short-
+ *   circuit optimization in the service only fires when the ENTIRE
+ *   `$set` is empty, which never happens on this form today.
+ *
+ *   NULL MEANS "NO SKYLINE": clicking the × on the preview calls
+ *   `setSkylinePublicId(null)`. On submit, `skylinePublicId: null`
+ *   reaches the API, the service writes `null`, and the public
+ *   `HeroSkyline` component renders nothing on the hero band.
+ *
+ *   THREE-STATE DISTINCTION AT THE FORM LEVEL: there is NO
+ *   "untouched" state on this form. The operator either has a
+ *   skyline (state = string) or does not (state = null). The
+ *   `undefined` case exists on the WIRE for direct API consumers
+ *   (scripts, integrations) that want to PATCH only one field; a
+ *   form that owns the whole record always knows the current
+ *   value, so it always sends one.
+ *
+ * ---------------------------------------------------------------------
  * WHY NO `useTransition`
  * ---------------------------------------------------------------------
  *
@@ -100,6 +138,13 @@
  *   server is the authoritative gate; a caller that bypasses this
  *   form still gets a 422 on a malformed body.
  *
+ *   The skyline is NOT validated client-side. The API's Zod schema
+ *   enforces the 300-char cap and rejects the empty string; the
+ *   picker never produces either (uploads get a Cloudinary-generated
+ *   public ID; picking from the library copies an existing valid
+ *   one; removing sets `null`). Duplicating the check here would be
+ *   rule drift for zero gain.
+ *
  * ---------------------------------------------------------------------
  * NO DELETE, NO CASCADE
  * ---------------------------------------------------------------------
@@ -116,6 +161,13 @@
  *   above the fields. The banner is cleared at the start of every
  *   submit attempt.
  *
+ *   The skyline picker has its OWN internal error state (upload
+ *   failures, library fetch failures), rendered INSIDE the picker
+ *   component. Those are local to the picker's sub-flow and do not
+ *   propagate to this form's banner -- an upload that failed is not
+ *   a form-level problem, and clearing it when the operator retries
+ *   the upload is the picker's job.
+ *
  * ---------------------------------------------------------------------
  * WHAT THIS FILE DOES NOT DO
  * ---------------------------------------------------------------------
@@ -124,6 +176,8 @@
  *   - No cache invalidation. That lives in the Server Action
  *     (`admin-countries.action.ts` calls `revalidateTag('geo')`).
  *   - No metadata. That lives on the page.
+ *   - No Cloudinary calls. The skyline picker owns the upload
+ *     flow; this form only holds the resulting public ID string.
  */
 
 import { useRouter } from 'next/navigation';
@@ -132,6 +186,8 @@ import { useState } from 'react';
 import type { AdminCountryView } from '@businessplus/shared-types';
 
 import { updateCountry } from '../../lib/actions/admin-countries.action';
+
+import { SkylinePicker } from './SkylinePicker';
 
 import styles from './CountryForm.module.css';
 
@@ -185,6 +241,14 @@ export function CountryForm({ country }: CountryFormProps) {
   const [slug, setSlug] = useState<string>(country.slug);
   const [isActive, setIsActive] = useState<boolean>(country.isActive);
 
+  // -- Skyline state. `string | null`, seeded from the country's
+  //    current value. See the file header "THE SKYLINE FIELD IS
+  //    FULLY EDITABLE" for why this is never `undefined` at the
+  //    form level. --
+  const [skylinePublicId, setSkylinePublicId] = useState<string | null>(
+    country.skylinePublicId,
+  );
+
   // -- Pending + error state --
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -206,6 +270,12 @@ export function CountryForm({ country }: CountryFormProps) {
    * `updateCountry` treats `undefined` as "no change attempted" and
    * leaves the stored value untouched. See "WHY `code` AND `currency`
    * ARE BOTH READ-ONLY" in the file header.
+   *
+   * `skylinePublicId` is ALWAYS sent -- `string` when the operator
+   * has a skyline, `null` when they explicitly cleared it, and the
+   * current value when they did not touch the picker. See "THE
+   * SKYLINE FIELD IS FULLY EDITABLE" in the file header for why the
+   * form never uses the `undefined` "leave untouched" branch.
    */
   async function handleSubmit(
     e: FormEvent<HTMLFormElement>,
@@ -222,6 +292,7 @@ export function CountryForm({ country }: CountryFormProps) {
       code: country.code,
       name: name.trim(),
       slug: slug.trim().toLowerCase(),
+      skylinePublicId,
       isActive,
       // currency intentionally omitted -- read-only
     });
@@ -254,6 +325,9 @@ export function CountryForm({ country }: CountryFormProps) {
     trimmedSlug.length <= SLUG_MAX &&
     SLUG_REGEX.test(trimmedSlug);
 
+  // The skyline is intentionally NOT a validation input -- see
+  // "CLIENT-SIDE VALIDATION IS A UX GUARD" in the file header. A
+  // country with or without a skyline is equally valid.
   const isFormValid = isNameValid && isSlugValid;
 
   const submitLabel = isSubmitting ? 'Saving...' : 'Save changes';
@@ -351,6 +425,16 @@ export function CountryForm({ country }: CountryFormProps) {
           URL-safe identifier. Lowercase letters, numbers, and single
           hyphens.
         </p>
+      </div>
+
+      {/* -- Skyline -- */}
+      <div className={styles.fieldGroup}>
+        <span className={styles.fieldLabel}>Skyline</span>
+        <SkylinePicker
+          skylinePublicId={skylinePublicId}
+          onChange={setSkylinePublicId}
+          disabled={isSubmitting}
+        />
       </div>
 
       {/* -- isActive toggle -- */}

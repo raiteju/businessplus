@@ -16,7 +16,7 @@
  *   wire shape for `GET /geo/countries`. That type carries every
  *   business field the admin console needs:
  *
- *     id, code, name, currency, slug, isActive
+ *     id, code, name, currency, slug, skylinePublicId, isActive
  *
  *   This file does NOT redefine it. A second definition would drift,
  *   and drift between an admin view and a public view of the SAME
@@ -32,14 +32,21 @@
  *   direction. So the admin view is declared as an INTERSECTION:
  *   every public field, plus the audit pair.
  *
+ *   The `skylinePublicId` field therefore flows to the admin view
+ *   AUTOMATICALLY through the intersection -- no edit to
+ *   `AdminCountryView` is required to add it, and none was made. That
+ *   is the correct shape: the field is a public asset URL, not an
+ *   admin-only field, and both surfaces should render the same value.
+ *
  * ---------------------------------------------------------------------
  * WHY THERE IS NO AdminCountrySummary / AdminCountryView SPLIT
  * ---------------------------------------------------------------------
  *
  *   Country has no such split. A country is a flat record with six
- *   business fields. The list row and the detail view render the
- *   same columns. Inventing a split now would produce two identical
- *   types and a mapper that does nothing.
+ *   business fields (now seven with `skylinePublicId`). The list row
+ *   and the detail view render the same columns. Inventing a split
+ *   now would produce two identical types and a mapper that does
+ *   nothing.
  *
  *   When the field count grows -- e.g. a future `localizedNames` map
  *   -- split then. The extraction is mechanical.
@@ -65,6 +72,46 @@
  *   attempt to change it with `COUNTRY_CODE_IMMUTABLE`.
  *
  * ---------------------------------------------------------------------
+ * THE `skylinePublicId` FIELD IS SET POST-CREATE, AND MUTABLE
+ * ---------------------------------------------------------------------
+ *
+ *   `CreateCountryInput` does NOT carry `skylinePublicId`. Countries
+ *   are created from the ISO reference list (via the enable-picker
+ *   or the manual create form), and the ISO list has no knowledge of
+ *   our Cloudinary asset library. Requiring a skyline at create time
+ *   would force every create flow to first upload an image, turning
+ *   a one-click enable into a two-step chore for a field that is
+ *   purely decorative.
+ *
+ *   Instead: create without a skyline (`null` on the model), then
+ *   PATCH one in via `UpdateCountryInput` once the art is ready.
+ *   Countries backfilled before this field existed follow the same
+ *   path -- their value is `null` until an operator edits them.
+ *
+ *   THE THREE-STATE CONTRACT on `UpdateCountryInput.skylinePublicId`:
+ *
+ *     absent       -- leave the existing value untouched
+ *     `null`       -- clear the value (remove the skyline)
+ *     a value      -- set the value to this Cloudinary public ID
+ *
+ *   This is the SAME contract as `UpdateServiceInput.startingPrice` /
+ *   `metaTitle` / `metaDescription` and the three-state fields on
+ *   `UpdateBannerInput` (tracked for the upcoming banner slice). The
+ *   API's Zod schema accepts `z.string().nullable().optional()` and
+ *   the service layer translates `undefined` -> skip, `null` -> set
+ *   null, value -> set value.
+ *
+ *   Note that `AdminCountryView` DOES carry `skylinePublicId`
+ *   (inherited from `Country`). The asymmetry is deliberate: reads
+ *   surface everything the entity carries, writes carry only the
+ *   fields the operator can change through this surface, and the
+ *   create/update split is "what you can say when you create" vs
+ *   "what you can change after". A country's name, currency, and
+ *   slug have the same shape (present on Create AND Update); the
+ *   skyline is in the narrower club of "post-create only", alongside
+ *   nothing else today.
+ *
+ * ---------------------------------------------------------------------
  * NO DELETE ENDPOINT
  * ---------------------------------------------------------------------
  *
@@ -74,7 +121,7 @@
  *   flag already serves the market-retirement use case.
  *
  * ---------------------------------------------------------------------
- * THE ENABLE-PICKER (added this session)
+ * THE ENABLE-PICKER (added in v30)
  * ---------------------------------------------------------------------
  *
  *   `AdminCountryPickerEntry` and `EnableCountryInput` support the
@@ -115,6 +162,12 @@ import type { Country } from './geo';
  *
  * Built as an intersection of the public wire `Country` type with
  * the two audit fields the admin console needs.
+ *
+ * The intersection means `skylinePublicId` is ALREADY on this type
+ * -- it was added to `Country` in the skyline slice and flows
+ * through here without a second declaration. The list row can render
+ * a thumbnail of the skyline; the detail page can render the full
+ * skyline; both read the same field.
  */
 export type AdminCountryView = Country & {
   /** ISO 8601. When the country row was created. */
@@ -137,6 +190,11 @@ export type AdminCountryView = Country & {
  * ABSENT -- new countries are created active (matching the model's
  * default). To stage a market as inactive, create it active, then
  * PATCH `{ isActive: false }`.
+ *
+ * `skylinePublicId` is DELIBERATELY ABSENT -- see the file header
+ * "THE `skylinePublicId` FIELD IS SET POST-CREATE, AND MUTABLE".
+ * The create flow never blocks on an image upload; the operator
+ * uploads the skyline via a subsequent PATCH once the art is ready.
  */
 export interface CreateCountryInput {
   readonly code: string;
@@ -153,12 +211,27 @@ export interface CreateCountryInput {
  * rename-to-self); a DIFFERING code produces `COUNTRY_CODE_IMMUTABLE`.
  * If we simply omitted `code`, a client that tried to rename a
  * country would silently succeed with no visible change.
+ *
+ * `skylinePublicId` carries THREE-STATE semantics -- see the file
+ * header "THE `skylinePublicId` FIELD IS SET POST-CREATE, AND
+ * MUTABLE":
+ *
+ *   absent    -- leave the current skyline as-is
+ *   `null`    -- clear the skyline (remove the image)
+ *   a value   -- set the skyline to this Cloudinary public ID
+ *
+ * A consumer building a PATCH body by spreading a form state object
+ * must be careful to OMIT the key (rather than pass `undefined`
+ * explicitly) when it means "untouched". Under `exactOptionalProperty
+ * Types`, `undefined` is not assignable to `string | null`, so the
+ * compiler catches the mistake at the call site.
  */
 export interface UpdateCountryInput {
   readonly code?: string;
   readonly name?: string;
   readonly currency?: CurrencyCode;
   readonly slug?: string;
+  readonly skylinePublicId?: string | null;
   readonly isActive?: boolean;
 }
 
@@ -225,9 +298,9 @@ export interface AdminCountryPickerEntry {
  * The code is sent as a body field rather than as a URL segment
  * (`POST /admin/countries/:code/enable`) because the code is
  * NOT a resource identifier in the DB sense -- the operation is
- * "enable this well-known country", not "act on this resource".
- * The distinction matches the user-slice's `POST /:id/suspend`,
- * which sends the transition as an action, not a field update.
+ * "enable this well-known country", not "act on this resource". The
+ * distinction matches the user-slice's `POST /:id/suspend`, which
+ * sends the transition as an action, not a field update.
  */
 export interface EnableCountryInput {
   /** ISO 3166-1 alpha-2 code, uppercase. */

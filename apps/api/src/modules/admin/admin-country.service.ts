@@ -103,6 +103,36 @@
  *   authoritative gate.
  *
  * ---------------------------------------------------------------------
+ * THE SKYLINE FIELD IS FULLY MUTABLE, THREE-STATE
+ * ---------------------------------------------------------------------
+ *
+ *   `skylinePublicId` does NOT carry a guard. It is a decorative
+ *   asset the operator owns end-to-end -- upload, replace, remove --
+ *   with no cross-document invariants to protect.
+ *
+ *   The three-state contract from the wire (`string | null |
+ *   undefined`) maps to three write behaviors in `updateCountry`:
+ *
+ *     undefined  -- key absent from the PATCH body; leave the
+ *                   current value untouched
+ *     null       -- explicit clear; write `skylinePublicId: null`
+ *                   to remove the skyline
+ *     string     -- set the value to this Cloudinary public ID
+ *
+ *   The check is `!== undefined`, NOT a truthiness test. A
+ *   truthiness check would silently strip `null` (which is the
+ *   "clear" signal) -- exactly the bug class the three-state
+ *   contract exists to prevent. The pattern matches the sibling
+ *   `startingPrice` / `metaTitle` / `metaDescription` handling on
+ *   the admin-service slice.
+ *
+ *   Schema-level validators (`maxlength: 300`, `trim`) fire on the
+ *   new value because `findByIdAndUpdate` is called with
+ *   `runValidators: true`. A malformed value is rejected by Mongoose
+ *   before the write lands, and the resulting ValidationError is
+ *   surfaced by the controller's error path as a 422.
+ *
+ * ---------------------------------------------------------------------
  * THE ERROR CLASS
  * ---------------------------------------------------------------------
  *
@@ -138,6 +168,12 @@
  *   Never the other way. Handlers downstream of this file never see
  *   a Mongoose type.
  *
+ *   `skylinePublicId` is a plain `string | null` on both sides --
+ *   no conversion is needed. The model defaults it to `null`, so
+ *   the field is guaranteed present on every document and the wire
+ *   contract (`string | null`, never `undefined`) is honored
+ *   without a defensive `??` at the mapper.
+ *
  * ---------------------------------------------------------------------
  * WHAT THIS FILE DOES NOT DO
  * ---------------------------------------------------------------------
@@ -155,6 +191,11 @@
  *
  *   - NO cascade to City documents on `isActive` change. The
  *     cascade is a READ-layer concern.
+ *
+ *   - NO Cloudinary API calls. The service stores the public ID the
+ *     operator uploaded via the media library. The actual file
+ *     management (upload, delete) lives in the media slice. This
+ *     service never talks to Cloudinary directly.
  *
  *   - NO transaction / locking around the enable action. See
  *     "ACCEPTED TOCTOU RACE" at the bottom of `enableCountry`.
@@ -252,8 +293,10 @@ export class AdminCountryError extends Error {
  * Map a repository row to the AdminCountryView wire shape.
  *
  * A straight field copy with two type conversions (`ObjectId` and
- * `Date` to their string forms). No null coercion is needed -- every
- * field the Country model declares is required and non-nullable.
+ * `Date` to their string forms). No null coercion is needed --
+ * `skylinePublicId` is the only nullable field and the model's
+ * `default: null` guarantees it is always present as either a
+ * string or an explicit null.
  */
 function toAdminCountryView(row: AdminCountryRow): AdminCountryView {
   return {
@@ -262,6 +305,7 @@ function toAdminCountryView(row: AdminCountryRow): AdminCountryView {
     name: row.name,
     currency: row.currency as AdminCountryView['currency'],
     slug: row.slug,
+    skylinePublicId: row.skylinePublicId,
     isActive: row.isActive,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -274,9 +318,10 @@ function toAdminCountryView(row: AdminCountryRow): AdminCountryView {
  * they take the "insert" path.
  *
  * The cast is safe: the created document's `_id`, `createdAt`, and
- * `updatedAt` are populated by Mongoose's `timestamps: true`, and
- * all business fields are guaranteed present by the schema's
- * `required` constraints.
+ * `updatedAt` are populated by Mongoose's `timestamps: true`, all
+ * business fields are guaranteed present by the schema's `required`
+ * constraints, and `skylinePublicId` is populated by the schema's
+ * `default: null` even when the caller does not supply it.
  */
 function toAdminCountryViewFromDoc(doc: {
   _id: unknown;
@@ -284,6 +329,7 @@ function toAdminCountryViewFromDoc(doc: {
   name: string;
   currency: string;
   slug: string;
+  skylinePublicId: string | null;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -294,6 +340,7 @@ function toAdminCountryViewFromDoc(doc: {
     name: doc.name,
     currency: doc.currency as AdminCountryView['currency'],
     slug: doc.slug,
+    skylinePublicId: doc.skylinePublicId,
     isActive: doc.isActive,
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
@@ -428,6 +475,12 @@ export async function listPickerCatalog(): Promise<
  *   1. COUNTRY_CODE_CONFLICT -- a country already owns the code
  *   2. COUNTRY_SLUG_CONFLICT -- a country already owns the slug
  *
+ * `skylinePublicId` is NOT settable on create -- see the shared-types
+ * file header "THE `skylinePublicId` FIELD IS SET POST-CREATE, AND
+ * MUTABLE". New countries land with the model's `default: null` and
+ * the operator attaches the skyline via a subsequent PATCH once the
+ * art is ready.
+ *
  * On success, uses `Country.create(...)` (not `insertOne`) so the
  * schema's `default` and `required` validators fire.
  */
@@ -458,7 +511,8 @@ export async function createCountry(
     name: input.name,
     currency: input.currency,
     slug: normalizedSlug,
-    // isActive not set -- schema default `true`
+    // isActive and skylinePublicId not set -- schema defaults apply
+    // (`true` and `null` respectively).
   });
 
   return toAdminCountryViewFromDoc(created as unknown as {
@@ -467,6 +521,7 @@ export async function createCountry(
     name: string;
     currency: string;
     slug: string;
+    skylinePublicId: string | null;
     isActive: boolean;
     createdAt: Date;
     updatedAt: Date;
@@ -510,9 +565,15 @@ export async function createCountry(
  *   it WITHOUT a write -- skipping the write avoids a pointless
  *   `updatedAt` bump when nothing changed.
  *
+ *   `skylinePublicId` uses the `!== undefined` check (not a
+ *   truthiness test) so that an explicit `null` is treated as
+ *   "clear the value" rather than "skip". See the file header "THE
+ *   SKYLINE FIELD IS FULLY MUTABLE, THREE-STATE" for the full
+ *   contract.
+ *
  * `runValidators: true` is set so the schema's field-level
- * validators (`slug` regex, `name` length) fire on the updated
- * values.
+ * validators (`slug` regex, `name` length, `skylinePublicId`
+ * maxlength) fire on the updated values.
  */
 export async function updateCountry(
   id: string,
@@ -567,6 +628,14 @@ export async function updateCountry(
     $set.isActive = input.isActive;
   }
 
+  // Three-state: absent (undefined) -> skip, null -> clear,
+  // string -> set. The `!== undefined` check is what preserves
+  // `null` as a first-class "clear" signal -- a truthiness check
+  // would silently drop the null and leave the old value in place.
+  if (input.skylinePublicId !== undefined) {
+    $set.skylinePublicId = input.skylinePublicId;
+  }
+
   if (input.slug !== undefined) {
     const normalizedSlug = input.slug.toLowerCase();
 
@@ -592,6 +661,15 @@ export async function updateCountry(
   // current row without a write. This avoids a pointless
   // `updatedAt` bump on an empty PATCH and keeps the read path
   // idempotent.
+  //
+  // Note that setting `skylinePublicId: null` when the value was
+  // already null DOES count as a change here (the key is in $set),
+  // and the write proceeds. That is intentional: the operator's
+  // intent was "clear the skyline", and a re-clear that bumps
+  // `updatedAt` is a costless confirmation that the write landed.
+  // Detecting the "was already null" case would require a
+  // client-side comparison the caller may not have made; simpler
+  // and honest to just let the write happen.
   if (Object.keys($set).length === 0) {
     return toAdminCountryView(existing);
   }
@@ -627,10 +705,14 @@ export async function updateCountry(
  *   CASE A -- country not in the DB:
  *     Creates the country from canonical ISO reference data
  *     (`name`, `currency`, `slug` from `ISO_COUNTRIES`) with
- *     `isActive: true`.
+ *     `isActive: true`. `skylinePublicId` lands as the schema
+ *     default (`null`) -- the operator attaches art via a
+ *     subsequent PATCH once the skyline is uploaded.
  *
  *   CASE B -- country in the DB as inactive:
- *     Activates it (`isActive: true`).
+ *     Activates it (`isActive: true`). The `skylinePublicId` value
+ *     is preserved byte-identical -- reactivating a market does NOT
+ *     clear its skyline.
  *
  * GUARDS (in order):
  *   1. COUNTRY_NOT_IN_ISO_LIST     -- the code is not in the reference
@@ -686,7 +768,8 @@ export async function enableCountry(
   const existing = await findCountryByCode(normalizedCode);
 
   if (existing === null) {
-    // Case A: not in DB -- create it active.
+    // Case A: not in DB -- create it active. skylinePublicId is
+    // left unset so the schema default `null` applies.
     const created = await Country.create({
       code: isoCountry.code,
       name: isoCountry.name,
@@ -700,6 +783,7 @@ export async function enableCountry(
       name: string;
       currency: string;
       slug: string;
+      skylinePublicId: string | null;
       isActive: boolean;
       createdAt: Date;
       updatedAt: Date;
@@ -714,7 +798,9 @@ export async function enableCountry(
     );
   }
 
-  // Case B: in DB as inactive -- activate it.
+  // Case B: in DB as inactive -- activate it. The $set only touches
+  // `isActive`; `skylinePublicId` is preserved byte-identical so
+  // reactivating a market does not lose its uploaded art.
   const updated = await Country.findByIdAndUpdate(
     existing._id,
     { $set: { isActive: true } },

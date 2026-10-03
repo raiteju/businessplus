@@ -19,6 +19,26 @@
  *   If that ever changes, a City-level override wins — but we're not
  *   building that path until we have a real need (YAGNI).
  *
+ * Skyline asset:
+ *   `skylinePublicId` is a nullable Cloudinary public ID for the
+ *   country's decorative skyline silhouette (typically an SVG),
+ *   rendered by the marketing hero band on every page of every city
+ *   in this country. See shared-types/src/geo.ts
+ *   `Country.skylinePublicId` for the full rationale — per-country
+ *   not per-city, decorative layer not banner, on Country not a
+ *   separate collection, format-agnostic on the wire.
+ *
+ *   This field is NULLABLE, not optional. Every country document
+ *   carries the key; countries without art yet carry `null`. The
+ *   `default: null` below enforces that at write time, so a read
+ *   never observes `undefined` and the wire contract
+ *   (`skylinePublicId: string | null`) is honored exactly.
+ *
+ *   NOT INDEXED. Skyline reads happen via `countryId` (the primary
+ *   key) on the geo middleware's hot path — no query filters by
+ *   `skylinePublicId`. Adding an index for a field nothing looks up
+ *   by would be pure write overhead.
+ *
  * Indexes:
  *   - code  -> unique. The hot path for geo lookups by ISO code.
  *   - slug  -> unique. Used in SEO routes and the admin UI.
@@ -79,6 +99,22 @@ export interface CountrySchema {
   /** URL-safe identifier. Lowercase, hyphenated, no spaces. */
   slug: string;
 
+  /**
+   * Cloudinary public ID for the country's skyline silhouette.
+   *
+   * Nullable — `null` means "no skyline uploaded yet", which the
+   * marketing hero renders as a plain background (the hero band
+   * without its base decorative layer). Countries backfilled before
+   * this field existed carry `null` and stay valid until an operator
+   * uploads art via the admin country edit form.
+   *
+   * Storing a public ID (not a full URL) matches the pattern on
+   * `Service.mediaPublicIds` and `Banner.imagePublicId`: the frontend
+   * derives the render URL at request time so a format or transform
+   * change is a render-side decision, not a data migration.
+   */
+  skylinePublicId: string | null;
+
   /** Whether this country is currently accepting new traffic. */
   isActive: boolean;
 
@@ -126,6 +162,22 @@ const countrySchema = new Schema<CountrySchema>(
       minlength: [2, 'slug must be at least 2 characters'],
       maxlength: [80, 'slug must be at most 80 characters'],
     },
+    /**
+     * Nullable Cloudinary public ID. `default: null` ensures the key
+     * is present on every document (matching the wire's
+     * `string | null`, never `undefined`). `trim: true` strips stray
+     * whitespace from paste-in values; the 300-char cap matches the
+     * sibling `Banner.imagePublicId` limit and is generous enough for
+     * the deepest nested folder paths Cloudinary permits.
+     *
+     * NOT required — see the file header "Skyline asset".
+     */
+    skylinePublicId: {
+      type: String,
+      default: null,
+      trim: true,
+      maxlength: [300, 'skylinePublicId must be at most 300 characters'],
+    },
     isActive: {
       type: Boolean,
       required: true,
@@ -148,6 +200,9 @@ const countrySchema = new Schema<CountrySchema>(
 // `code` and `slug` are required fields, so neither index is sparse —
 // uniqueness applies to every document. (Sparse / partialFilterExpression
 // is only correct when the field may be absent, e.g. User.googleId.)
+//
+// `skylinePublicId` is deliberately NOT indexed — see the file header
+// "Skyline asset".
 // ─────────────────────────────────────────────────────────────────────────────
 
 countrySchema.index({ code: 1 }, { unique: true, name: 'code_unique' });

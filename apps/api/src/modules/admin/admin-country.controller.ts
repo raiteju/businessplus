@@ -55,6 +55,40 @@
  *   ordering fix lives in `admin-country.routes.ts`.
  *
  * ---------------------------------------------------------------------
+ * THE skylinePublicId FIELD -- THREE-STATE, UPDATE-ONLY
+ * ---------------------------------------------------------------------
+ *
+ *   `skylinePublicId` is NOT on `createCountryBodySchema`. This
+ *   mirrors the wire contract: `CreateCountryInput` deliberately
+ *   omits it (see shared-types/src/admin-country.ts
+ *   "THE skylinePublicId FIELD IS SET POST-CREATE, AND MUTABLE").
+ *   New countries land with the model's `default: null` and the
+ *   operator attaches art via a subsequent PATCH once the skyline
+ *   is uploaded to Cloudinary.
+ *
+ *   The schema accepts THREE states on update:
+ *
+ *     key absent   -- passes `.optional()`, service leaves the
+ *                     current value untouched
+ *     key = null   -- passes `.nullable()`, service writes null
+ *                     (clears the skyline)
+ *     key = string -- passes `.trim().min(1).max(300)`, service
+ *                     writes the value
+ *
+ *   THE `.min(1)` IS LOAD-BEARING. It rejects the empty string and
+ *   whitespace-only strings, forcing the client to use `null` as
+ *   the unambiguous "clear" signal. Without it, `""` would be a
+ *   legal payload that stored an empty public ID -- a value that is
+ *   neither a valid Cloudinary reference nor a clean null, and that
+ *   the renderer would have to special-case. Rejecting it at the
+ *   boundary is cheaper than defending against it downstream.
+ *
+ *   `.trim()` runs BEFORE `.min(1)`, so `"   "` trims to `""` and
+ *   fails the min check -- which is correct: a whitespace-only
+ *   public ID is nonsense. `null` bypasses both string-only checks
+ *   because `.nullable()` is applied AFTER them in the chain.
+ *
+ * ---------------------------------------------------------------------
  * RESPONSE ENVELOPE
  * ---------------------------------------------------------------------
  *
@@ -62,6 +96,12 @@
  *   Error responses are shaped by `errorHandler`; the `code` field
  *   surfaces from every `AdminCountryError` throw site in
  *   `admin-country.service.ts`.
+ *
+ *   Every view returned by the service now carries
+ *   `skylinePublicId: string | null`. The list, detail, create,
+ *   update, and enable responses all include it transparently --
+ *   no controller-level change beyond the PATCH schema was needed,
+ *   because the service mapper owns the field set.
  */
 
 import { z } from 'zod';
@@ -124,6 +164,22 @@ const slugString = z
     'slug must contain only lowercase letters, numbers, and single hyphens',
   );
 
+/**
+ * A Cloudinary public ID. A non-empty, trimmed string of at most 300
+ * characters. The 300-char ceiling matches the model's `maxlength`
+ * and the sibling `Banner.imagePublicId` limit -- generous enough
+ * for the deepest nested folder paths Cloudinary permits.
+ *
+ * `.min(1)` after `.trim()` rejects both `""` and whitespace-only
+ * strings. See "THE skylinePublicId FIELD -- THREE-STATE, UPDATE-ONLY"
+ * in the file header for why the empty string is not a valid value.
+ */
+const skylinePublicIdString = z
+  .string()
+  .trim()
+  .min(1, 'skylinePublicId cannot be empty')
+  .max(300, 'skylinePublicId must be at most 300 characters');
+
 // ---------------------------------------------------------------------
 // Schemas -- exported for the routes file to wire into middleware
 // ---------------------------------------------------------------------
@@ -146,6 +202,12 @@ export type AdminCountryIdParam = z.infer<
  * The `currency` field accepts any code in `SUPPORTED_CURRENCY_CODES`
  * (imported from `@businessplus/shared-config`) -- not just the
  * three launch currencies.
+ *
+ * `skylinePublicId` is NOT accepted here. See "THE skylinePublicId
+ * FIELD -- THREE-STATE, UPDATE-ONLY" in the file header. A client
+ * that includes the key has it silently stripped by Zod's default
+ * (non-strict) object behavior -- matching the discipline of every
+ * sibling schema in this codebase, none of which use `.strict()`.
  */
 export const createCountryBodySchema = z.object({
   code: countryCodeString,
@@ -170,6 +232,16 @@ export type CreateCountryBody = z.infer<typeof createCountryBodySchema>;
  * `UpdateCountryInput`.
  *
  * Every field is optional -- an empty body `{}` is a legal no-op.
+ *
+ * `skylinePublicId` carries THREE-STATE semantics:
+ *
+ *   absent      -- leave the current value untouched
+ *   `null`      -- clear the skyline
+ *   a value     -- set the skyline to this public ID
+ *
+ * See "THE skylinePublicId FIELD -- THREE-STATE, UPDATE-ONLY" in
+ * the file header for why `.min(1)` sits between `.trim()` and
+ * `.max(300)` in the string branch.
  */
 export const updateCountryBodySchema = z.object({
   code: countryCodeString.optional(),
@@ -188,6 +260,7 @@ export const updateCountryBodySchema = z.object({
     )
     .optional(),
   slug: slugString.optional(),
+  skylinePublicId: skylinePublicIdString.nullable().optional(),
   isActive: z.boolean().optional(),
 });
 
@@ -339,6 +412,10 @@ export const getAdminCountry: RequestHandler = asyncHandler(
  * `POST /api/v1/admin/countries`
  *
  * Create a new country. Body validated by `createCountryBodySchema`.
+ *
+ * `skylinePublicId` is not part of the accepted body -- new countries
+ * land with the model's `default: null` and the operator sets the
+ * skyline via a subsequent PATCH.
  */
 export const createAdminCountry: RequestHandler = asyncHandler(
   async (req, res) => {
@@ -358,6 +435,10 @@ export const createAdminCountry: RequestHandler = asyncHandler(
  *
  * Update an existing country. Body validated by
  * `updateCountryBodySchema`.
+ *
+ * The response includes the fresh `skylinePublicId` (string or null)
+ * via the service's wire mapper. The controller does not touch the
+ * field beyond forwarding the validated body.
  */
 export const updateAdminCountry: RequestHandler = asyncHandler(
   async (req, res) => {

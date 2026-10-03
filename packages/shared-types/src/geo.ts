@@ -29,6 +29,14 @@
  *    address belongs to exactly one city. This is what makes the
  *    "Select Job Location" screen work — the user picks from their
  *    saved addresses, and we know the city for filtering.
+ *
+ * 5. Country skylines are a per-country decorative asset.
+ *    Each active country may carry a `skylinePublicId` pointing to a
+ *    Cloudinary-hosted skyline silhouette (typically an SVG). The
+ *    marketing hero band renders this silhouette on every city in
+ *    the country, giving each market a local visual signature while
+ *    keeping one image per country. See "Country.skylinePublicId"
+ *    below for the full rationale.
  */
 
 import type { CurrencyCode } from './currency';
@@ -102,6 +110,60 @@ export interface Country {
    * Kept lowercase, hyphenated, no spaces.
    */
   readonly slug: string;
+
+  /**
+   * Cloudinary public ID for the country's skyline silhouette.
+   *
+   * A single decorative image — typically an SVG silhouette (Burj
+   * Khalifa for AE, Everest ridge for NP, Manhattan skyline for US,
+   * CN Tower / Rockies for CA) — that the marketing hero band renders
+   * as its base layer on every page of every city in this country.
+   *
+   * WHY PER-COUNTRY, NOT PER-CITY:
+   *   Cities within a country share a visual identity. Dubai, Abu
+   *   Dhabi, and Sharjah all read as "UAE". Duplicating a near-
+   *   identical silhouette per city would mean N uploads to maintain
+   *   when the art is refreshed, for a distinction no visitor would
+   *   recognize. One image per country, N cities served.
+   *
+   * WHY A DECORATIVE LAYER, NOT A BANNER:
+   *   Banners (`Banner` in catalog.ts) are scheduled advertising
+   *   placements — many per slot, time-windowed, priority-sorted,
+   *   owned by marketing campaigns. The skyline is permanent identity
+   *   art, one per country, owned by platform design. Mixing them into
+   *   one collection would force the banner model to grow a
+   *   `countryId` axis it has no other use for, and would make
+   *   "expire this ad" and "refresh our skyline" the same operation.
+   *   They are separate concerns; they live on separate documents.
+   *
+   * WHY ON Country, NOT A SEPARATE COLLECTION:
+   *   `GeoContext.country` is already attached to every request by the
+   *   geo middleware. Putting the skyline here means the hero reads
+   *   `geo.country.skylinePublicId` with zero extra fetches — no join,
+   *   no second read, no cache to invalidate separately. A
+   *   `country_assets` collection would add a hop for a single image
+   *   and delay the read path while offering no current benefit.
+   *
+   * FORMAT IS NOT DECLARED HERE:
+   *   The wire carries a public ID string. Whether the underlying
+   *   asset is SVG, PNG, or WebP is a delivery detail decided by the
+   *   renderer (`HeroSkyline.tsx` on the web side), which inspects
+   *   the file extension on the public ID and picks the appropriate
+   *   Cloudinary URL branch. An SVG silhouette wants no transform
+   *   flags; a raster skyline wants `w_1920` and quality. Keeping the
+   *   DTO format-agnostic means changing the asset type later is a
+   *   reupload, not a schema migration.
+   *
+   * NULL MEANS "NO SKYLINE YET":
+   *   Countries backfilled before this field existed (and any future
+   *   country enabled before its art is ready) carry `null`. The
+   *   `HeroSkyline` component renders nothing in that case — the
+   *   hero band shows only its plain background, which is a valid
+   *   (if visually plainer) state. There is no fallback to another
+   *   country's skyline; a Canadian visitor seeing the Dubai skyline
+   *   would be worse than seeing no skyline at all.
+   */
+  readonly skylinePublicId: string | null;
 
   /**
    * Whether the country is currently accepting new traffic.
@@ -234,6 +296,9 @@ export interface GeoContext {
    * it here so downstream code doesn't have to do a second lookup
    * on every request. It's cheap at write time and saves a DB call
    * on the hot path.
+   *
+   * Carries `skylinePublicId` — the marketing hero reads it from
+   * here with no additional fetch. See `Country.skylinePublicId`.
    */
   readonly country: Country;
 

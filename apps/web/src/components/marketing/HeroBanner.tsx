@@ -6,7 +6,7 @@
  * row and popular-searches strip — to Client Components.
  *
  * ═════════════════════════════════════════════════════════════════════
- * THREE READS — CITY, USER, CART COUNT
+ * FOUR READS — CITY, USER, COUNTRIES, CART COUNT
  * ═════════════════════════════════════════════════════════════════════
  *
  *   `getCurrentUser()` reads the session cookies via `next/headers`
@@ -15,14 +15,79 @@
  *   `getResolvedCity()` reads the `x-resolved-city-*` request headers
  *   set by `proxy.ts`.
  *
+ *   `fetchCountries()` reads the geo country list — see "SKYLINE"
+ *   below for why the hero needs it. Cached for an hour under the
+ *   `'geo'` tag; the admin country write revalidates it, so a
+ *   freshly uploaded skyline appears on the next request.
+ *
  *   `getCartItemCount()` reads the authenticated cart via `GET /cart`.
  *   Role-gated: only `role === 'customer'` pays the fetch cost.
  *
- *   Phase 1 (parallel):    city + user
+ *   Phase 1 (parallel):    city + user + countries
  *   Phase 2 (conditional): cart count — depends on `user.role`.
  *
  *   All reads run HERE because this is a Server Component and
  *   `HeroNav` is a Client Component.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * SKYLINE — COUNTRY-SCOPED, WITH A HARDCODED FALLBACK
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   The hero band carries a decorative skyline silhouette at its
+ *   bottom edge. Two possible sources:
+ *
+ *     1. COUNTRY-SPECIFIC. Each country can carry a `skylinePublicId`
+ *        (a Cloudinary public ID for a country-branded silhouette —
+ *        Burj Khalifa for AE, Everest ridge for NP, etc.). When the
+ *        visitor's resolved city maps to a country that has one, that
+ *        asset renders.
+ *
+ *     2. HARDCODED FALLBACK. When the visitor's city is unsupported,
+ *        when no country match is found, or when the resolved country
+ *        has no skyline art yet, the ORIGINAL inline `SkylineSVG`
+ *        renders. This is the current state for every country today —
+ *        the country art is being rolled out incrementally.
+ *
+ *   RESOLUTION CHAIN:
+ *
+ *     city.slug  -->  findCityBySlug  -->  LaunchCity.countryCode
+ *                        |
+ *                        v
+ *                countries.find(c => c.code === countryCode)
+ *                        |
+ *                        v
+ *                country.skylinePublicId (string | null)
+ *
+ *   WHY VIA `lib/cities.ts` AND NOT `ResolvedCity`:
+ *
+ *     `ResolvedCity` (from `lib/city.ts`) carries only `{ slug, name,
+ *     supported }` — no country code. The launch-city list is where
+ *     the slug-to-countryCode mapping lives, and it is already a
+ *     synchronous, edge-safe read. Rather than widen `ResolvedCity`
+ *     (which would touch the header contract and its other consumer,
+ *     the marketing header), we do the lookup here.
+ *
+ *   WHY WE FETCH ALL COUNTRIES INSTEAD OF A SINGLE-COUNTRY ENDPOINT:
+ *
+ *     The public geo surface exposes `GET /geo/countries` (list) and
+ *     `GET /geo/cities?countryCode=AE` (per-country cities). There is
+ *     no `GET /geo/countries/:code`. The list read is cached for an
+ *     hour under the `'geo'` tag, so on virtually every request this
+ *     is a cache hit. A new single-country endpoint would save nothing
+ *     measurable; the list is bounded by the number of countries on
+ *     Earth, not by user activity.
+ *
+ *   WHY `?? null` ON THE FIELD READ:
+ *
+ *     The wire contract declares `skylinePublicId: string | null` —
+ *     never `undefined`. If a future API change ever drops the field
+ *     from the public payload (a projection tightened, a serializer
+ *     oversight), the runtime value would be `undefined`. Without
+ *     the `?? null`, `undefined !== null` is `true` and the empty
+ *     value would flow into `<HeroSkyline>` as if it were a valid
+ *     public ID, producing a broken URL. The coercion makes the
+ *     "no skyline" case collapse to `null` regardless of which of
+ *     the two the API actually sent.
  *
  * ═════════════════════════════════════════════════════════════════════
  * CART COUNT — DELEGATED TO `lib/cart.ts`
@@ -37,8 +102,11 @@
 import { getCurrentUser } from '../../lib/auth';
 import { getCartItemCount } from '../../lib/cart';
 import { getResolvedCity } from '../../lib/city';
+import { findCityBySlug } from '../../lib/cities';
+import { fetchCountries } from '../../lib/geo';
 
 import { HeroNav } from './HeroNav';
+import { HeroSkyline } from './HeroSkyline';
 import { PopularSearches } from './PopularSearches';
 
 import styles from './HeroBanner.module.css';
@@ -49,9 +117,14 @@ import styles from './HeroBanner.module.css';
 
 export async function HeroBanner() {
   // Phase 1 — independent Server-side reads, run in parallel.
-  const [city, user] = await Promise.all([
+  //
+  // `fetchCountries()` is the third read, added for the skyline.
+  // See "SKYLINE" in the file header for why the country list is
+  // needed here and not in a child component.
+  const [city, user, countries] = await Promise.all([
     getResolvedCity(),
     getCurrentUser(),
+    fetchCountries(),
   ]);
 
   // Phase 2 — conditional read, gated on role. Providers and admins
@@ -60,9 +133,65 @@ export async function HeroBanner() {
   const cartCount =
     user?.role === 'customer' ? await getCartItemCount() : 0;
 
+  // ── Skyline resolution ──────────────────────────────────────────────
+  //
+  // Two-step lookup, both in-memory:
+  //
+  //   1. slug -> countryCode (via the launch-city list)
+  //   2. countryCode -> Country (via the fetched list)
+  //
+  // Each step can miss, and each miss is handled by falling back to
+  // the hardcoded SVG below:
+  //
+  //   - `city.supported === false`     -> no slug to look up
+  //   - `findCityBySlug` returns null  -> slug is not in LAUNCH_CITIES
+  //                                       (e.g. a market added to the
+  //                                       API's `cities` collection
+  //                                       but not yet to the launch
+  //                                       list — a known transitional
+  //                                       state documented in
+  //                                       `lib/cities.ts`)
+  //   - `countries.find` returns null  -> the country is inactive, or
+  //                                       the geo fetch was degraded
+  //   - `skylinePublicId` is null      -> art not uploaded yet
+  //
+  // All four cases collapse to the same fallback, which is why the
+  // expression is a single chained null-coalesce rather than four
+  // separate branches.
+  const launchCity = city.supported ? findCityBySlug(city.slug) : null;
+
+  const country =
+    launchCity !== null
+      ? countries.find((c) => c.code === launchCity.countryCode) ?? null
+      : null;
+
+  // `?? null` guards against a defensive `undefined` from the API.
+  // See "WHY `?? null` ON THE FIELD READ" in the file header.
+  const skylinePublicId = country?.skylinePublicId ?? null;
+
   return (
     <section className={styles.root}>
-      <SkylineSVG className={styles.skyline} />
+      {/*
+       * Skyline layer. Two sources, one slot:
+       *
+       *   - country-specific  -> <HeroSkyline> reads the Cloudinary
+       *                          public ID and renders the country's
+       *                          own silhouette.
+       *
+       *   - everything else   -> <SkylineSVG> renders the hardcoded
+       *                          generic skyline that has always
+       *                          been here.
+       *
+       * Both occupy the same visual layer at the bottom of the hero
+       * band. Only one is ever in the DOM at a time, so there is no
+       * stacking-context change and no `HeroBanner.module.css`
+       * adjustment. See "SKYLINE" in the file header.
+       */}
+      {skylinePublicId !== null ? (
+        <HeroSkyline skylinePublicId={skylinePublicId} />
+      ) : (
+        <SkylineSVG className={styles.skyline} />
+      )}
 
       <div className={styles.content}>
         {/* ── Section 1: nav row (Client Component) ── */}
@@ -152,7 +281,13 @@ function SignupBand() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Decorative: skyline silhouette
+// Decorative: skyline silhouette (hardcoded fallback)
+//
+// Retained as the FALLBACK branch of the skyline slot. Every country
+// without a `skylinePublicId` (all of them, at the time of this
+// writing) renders this generic silhouette. As country art is
+// uploaded through the admin console, individual markets switch to
+// their branded version; the fallback remains for the rest.
 // ─────────────────────────────────────────────────────────────────────────────
 
 function SkylineSVG({ className }: { readonly className?: string }) {
