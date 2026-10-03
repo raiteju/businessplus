@@ -83,6 +83,79 @@
  *   cache hits vs misses - a class of bug that surfaces only under
  *   load, never in dev. Caching wire form eliminates the category.
  *
+ *   IMPLICATION FOR WIRE-SHAPE CHANGES (learned the hard way --
+ *   see "THE skylinePublicId SLICE" below):
+ *
+ *   A change to the wire shape of `Country` or `City` (adding a
+ *   field, renaming one, changing a type) invalidates every cached
+ *   entry under the affected key pattern, but Redis does NOT know
+ *   that. The old wire shape is served until the TTL expires --
+ *   up to `GEO_CACHE_TTL_SECONDS` (10 minutes in prod).
+ *
+ *   In DEV, Redis is disabled (`tryGetRedisClient()` returns null
+ *   when `UPSTASH_REDIS_REST_URL` is unset, which is the local-dev
+ *   default), so this file always reads from the DB and a shape
+ *   change is visible immediately.
+ *
+ *   In PROD, a wire-shape migration must flush the affected keys.
+ *   Two options at that time:
+ *
+ *     1. Bump a version segment in `CACHE_PREFIX` (`bp:geo:v2`).
+ *        Old keys become unreachable and expire naturally. Zero
+ *        operational work, at the cost of duplicated storage for
+ *        one TTL window.
+ *
+ *     2. Run `redis.del` on the affected key patterns during the
+ *        deploy. Requires a script and a maintenance window.
+ *
+ *   Option 1 is the standard approach and is what a future slice
+ *   should do the moment a `Country` or `City` wire field changes
+ *   in a way that matters to clients. NOT done in the current
+ *   skylinePublicId slice because (a) the field was already absent
+ *   from the payload, so every cache entry was ALREADY missing it
+ *   and would be missing it either way, and (b) the fix adds the
+ *   field on the read path, so a stale cache entry just shows the
+ *   previous (missing-field) behavior until TTL. No client breakage;
+ *   a bounded visual lag.
+ *
+ * ---------------------------------------------------------------------
+ * THE skylinePublicId SLICE -- WHAT WENT WRONG, AND WHY THE FIX
+ * IS HERE
+ * ---------------------------------------------------------------------
+ *
+ *   `Country` gained a nullable `skylinePublicId` field (see
+ *   shared-types/src/geo.ts "Country.skylinePublicId"). The admin
+ *   surface was updated end-to-end: the model, the repository, the
+ *   service mapper, the controller Zod schema, the admin form, the
+ *   skyline picker, and the public `HeroBanner` resolution chain.
+ *
+ *   The PUBLIC geo endpoint (`GET /geo/countries`) was missed. Its
+ *   mapper -- `toWireCountry` below -- was written as a hand-rolled
+ *   object literal BEFORE the field existed, and it did not copy
+ *   `skylinePublicId` through. The repository returned the field
+ *   (no projection), the controller passed the mapped object
+ *   straight through (no second filter), so the only place the
+ *   field could vanish was the mapper. It did.
+ *
+ *   The fix is the one-line addition to `toWireCountry` below. The
+ *   lesson -- worth recording because it will recur -- is that a
+ *   HAND-WRITTEN WIRE MAPPER is a silent filter. Every field that
+ *   should appear on the wire must be listed explicitly; a new
+ *   field is invisible until it is added here. The admin service's
+ *   mapper carries the same discipline; the difference is that the
+ *   admin mapper was updated in the same slice as its field.
+ *
+ *   A defensive mitigation for the FUTURE (not adopted today,
+ *   because it would touch every mapper in the codebase): prefer
+ *   `lean` + `Object.assign` over a hand-written literal, so any
+ *   new field is copied by default. The tradeoff is that the
+ *   mapper no longer documents the wire shape in one place -- the
+ *   reader must diff the wire contract against the lean shape to
+ *   know what is exposed. Both patterns are legitimate; this
+ *   codebase consistently chooses explicit literals, so the fix
+ *   here stays consistent with that choice and the awareness note
+ *   lives in this header.
+ *
  * ---------------------------------------------------------------------
  * CACHE OPERATION TIMEOUT - WHY 500ms AND WHY Promise.race
  * ---------------------------------------------------------------------
@@ -190,6 +263,12 @@ export interface GeoResolverDeps {
 //
 // Private. Do not export - the wire contract belongs to shared-types;
 // exposing these would tempt callers to leak storage shapes.
+//
+// FIELD-BY-FIELD DISCIPLINE: every field on the wire contract MUST
+// appear in the corresponding literal below. A field that exists on
+// the model but is not listed here is invisible to every client of
+// the public geo endpoints. See "THE skylinePublicId SLICE" in the
+// file header for the concrete case that motivated this reminder.
 // -----------------------------------------------------------------------------
 
 function toWireCity(city: LeanCity): City {
@@ -213,6 +292,7 @@ function toWireCountry(country: LeanCountry): Country {
     name: country.name,
     currency: country.currency,
     slug: country.slug,
+    skylinePublicId: country.skylinePublicId,
     isActive: country.isActive,
   };
 }
@@ -411,6 +491,10 @@ async function loadFirstCityByCountryId(countryId: string): Promise<City | null>
 
 /**
  * All active countries, alphabetized. Backs `GET /api/v1/geo/countries`.
+ *
+ * Every returned `Country` carries `skylinePublicId` (string or null)
+ * via `toWireCountry`. See the file header "THE skylinePublicId
+ * SLICE" for the earlier miss that this file now corrects.
  */
 export async function listCountries(): Promise<Country[]> {
   return cachedList(`${CACHE_PREFIX}:countries:all`, async () => {

@@ -1,0 +1,205 @@
+/*
+ * @businessplus/web -- HeroSkyline styles
+ *
+ * The decorative country skyline strip that renders at the bottom of
+ * the marketing hero band. A single absolutely-positioned layer with
+ * one image inside it.
+ *
+ * ---------------------------------------------------------------------
+ * NATURAL ASPECT -- NO FIXED HEIGHT, NO CROP
+ * ---------------------------------------------------------------------
+ *
+ *   The wrapper has no explicit height. Its height is derived from
+ *   the image, which uses `height: auto` and `width: 100%` so the
+ *   browser computes a height that preserves the asset's intrinsic
+ *   aspect ratio.
+ *
+ *   WHY (and what was wrong with the previous version):
+ *
+ *     An earlier revision pinned the wrapper to `height: 12vw;
+ *     max-height: 200px` and gave the image `height: 100%;
+ *     object-fit: cover`. That combination CROPPED the image
+ *     whenever the wrapper's aspect differed from the asset's. A
+ *     typical skyline asset is roughly 7.6:1 (e.g. 1520x200). At a
+ *     1440px viewport the wrapper's aspect was 1440/173 ~= 8.3:1 --
+ *     wider than the asset, so `cover` scaled the image to fill
+ *     width and cropped the top of the silhouette. The Burj
+ *     Khalifa's spire disappeared.
+ *
+ *     `height: auto` removes the crop entirely. The image renders
+ *     at its native proportion, top of the spire to bottom of the
+ *     building bases, at whatever the viewport width implies.
+ *
+ *   TRADE-OFF -- VERY WIDE VIEWPORTS:
+ *
+ *     At 2560px wide, a 7.6:1 asset renders ~337px tall. That is
+ *     taller than the previous 200px cap. For a decorative
+ *     silhouette that occupies the bottom of a hero band, 337px is
+ *     acceptable -- the hero itself is hundreds of pixels tall.
+ *
+ *     If a future asset is unusually tall (a 3:1 squarish skyline),
+ *     this wrapper would render it 850px tall at 2560px viewport.
+ *     That is a per-asset concern, not a per-component one -- the
+ *     operator should upload art in a landscape strip format. The
+ *     helper text in the admin picker already says "Wide landscape
+ *     silhouettes (SVG preferred) read best."
+ *
+ *     Should a hard ceiling become necessary later, add
+ *     `max-height: <px>` to the image together with
+ *     `object-fit: contain; object-position: bottom center` -- NOT
+ *     `cover`. Contain preserves the aspect and letterboxes;
+ *     cover crops. Both are legitimate; contain is what a decorative
+ *     strip wants.
+ *
+ * ---------------------------------------------------------------------
+ * RENDERS THE UPLOADED ASSET AS-IS
+ * ---------------------------------------------------------------------
+ *
+ *   No color filter, no opacity adjustment. The image is delivered
+ *   to the browser exactly as the operator uploaded it.
+ *
+ *   WHY THE PREVIOUS NORMALIZATION WAS REMOVED:
+ *
+ *     An earlier revision carried two rules -- `filter: brightness(0)`
+ *     to force every silhouette to black, and `opacity: 0.4` to dial
+ *     the weight back so it read as a subtle texture.
+ *
+ *     The intent was to normalize any uploaded silhouette to a single
+ *     predictable visual weight regardless of the operator's source
+ *     art. In practice it destroyed the color information the
+ *     operator uploaded -- a dark-blue Burj Khalifa silhouette
+ *     arrived as flat black, a multi-tone city skyline became a
+ *     monochrome mass, and the asset never matched what the operator
+ *     saw in the admin picker.
+ *
+ *     The correct behavior for a COUNTRY-OWNED identity asset is to
+ *     show it exactly as uploaded. The operator previews it in the
+ *     admin picker; the public hero should match that preview. If a
+ *     country's skyline reads poorly against the hero background,
+ *     the fix is a better-uploaded asset, not a runtime filter that
+ *     silently rewrites every country's art.
+ *
+ * ---------------------------------------------------------------------
+ * POSITIONING -- BOTTOM ANCHORED, 60px ABOVE THE HERO'S BOTTOM
+ * ---------------------------------------------------------------------
+ *
+ *   `position: absolute; left: 0; right: 0; bottom: 60px`. The
+ *   wrapper pins to the bottom edge of the hero band (which
+ *   `HeroBanner.module.css` establishes as the containing block via
+ *   `position: relative`), with a 60px gap below the skyline's
+ *   bottom edge.
+ *
+ *   WHY THE 60px GAP: many skyline assets carry transparent padding
+ *   at the bottom of their frame (the buildings' bases do not reach
+ *   the image's own bottom edge). Pinning the wrapper flush to the
+ *   hero's bottom would place that transparent padding on the
+ *   boundary, so the visible buildings would appear to float above
+ *   it by however many pixels of padding the asset carries. A
+ *   fixed 60px lift normalizes that for the common case. If an
+ *   operator uploads an asset whose buildings reach the very bottom
+ *   edge of the frame, the same 60px lift leaves a slightly larger
+ *   gap than ideal -- a per-asset cosmetic concern, not a
+ *   functional one.
+ *
+ * ---------------------------------------------------------------------
+ * STACKING CONTRACT -- HERO CONTENT MUST SIT ABOVE
+ * ---------------------------------------------------------------------
+ *
+ *   The wrapper is `position: absolute` so it can pin to the bottom
+ *   edge of the hero band regardless of the hero's own height. In
+ *   CSS paint order, a positioned element renders ABOVE non-positioned
+ *   siblings that appear BEFORE it in the DOM.
+ *
+ *   The hero component (`HeroBanner.tsx`) has already satisfied this
+ *   contract -- `.root` is `position: relative` (establishing the
+ *   containing block) and `.content` is `position: relative;
+ *   z-index: 1` (placing all hero content on a higher layer than
+ *   this wrapper's `z-index: 0`).
+ *
+ *   The wrapper's `z-index: 0` (rather than a negative value) is
+ *   deliberate: a negative value would push the skyline BEHIND the
+ *   hero's own blue gradient if the hero establishes a stacking
+ *   context, making it invisible.
+ *
+ * ---------------------------------------------------------------------
+ * NO POINTER EVENTS
+ * ---------------------------------------------------------------------
+ *
+ *   `pointer-events: none` on the wrapper. The skyline is decorative
+ *   and sits behind the hero's interactive elements (the search bar
+ *   in particular may overlap its upper edge on some viewports). A
+ *   click on the skyline must pass through to whatever is behind it
+ *   -- if anything is -- rather than being swallowed by an invisible
+ *   div.
+ *
+ * ---------------------------------------------------------------------
+ * NO OVERFLOW HIDDEN, NO MEDIA QUERIES
+ * ---------------------------------------------------------------------
+ *
+ *   `overflow: hidden` was removed in the same pass that removed the
+ *   fixed height. With no fixed box to clip against, and with
+ *   `height: auto` on the image, the wrapper sizes to its content
+ *   exactly and there is nothing left to clip. Adding it back would
+ *   do nothing.
+ *
+ *   No media queries. The image's natural aspect handles every
+ *   viewport width proportionally.
+ *
+ * ---------------------------------------------------------------------
+ * `noUncheckedIndexedAccess`
+ * ---------------------------------------------------------------------
+ *
+ *   The TSX reads `styles.wrapper` and `styles.image` as
+ *   `string | undefined` under the Web app's tsconfig. Both
+ *   classes are declared below. No others are referenced.
+ */
+
+/* ─────────────────────────────────────────────────────────────────
+ * Wrapper -- the absolutely positioned strip at the bottom
+ * ───────────────────────────────────────────────────────────────── */
+
+.wrapper {
+  /* Pin to the bottom edge of the hero band, lifted 60px so the
+   * skyline's own transparent bottom padding does not sit on the
+   * boundary. See "POSITIONING" in the file header. */
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 60px;
+
+  /* Full width. No explicit height -- the image defines it. See
+   * "NATURAL ASPECT" in the file header. */
+  width: 100%;
+
+  /* Decorative layer -- must never intercept clicks, focus, or
+   * pointer events. See "NO POINTER EVENTS" in the file header. */
+  pointer-events: none;
+
+  /* Sits above the hero's background, below the hero's content.
+   * See "STACKING CONTRACT" in the file header. */
+  z-index: 0;
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Image -- the skyline silhouette itself
+ * ───────────────────────────────────────────────────────────────── */
+
+.image {
+  display: block;
+  width: 100%;
+  height: auto;
+
+  /* NO COLOR FILTER, NO OPACITY. The uploaded asset renders
+   * exactly as the operator uploaded it. See "RENDERS THE UPLOADED
+   * ASSET AS-IS" in the file header. */
+
+  /* The wrapper already has `pointer-events: none`; this is a
+   * belt-and-braces repetition for the case where the wrapper's
+   * rule is ever overridden by a more specific selector. */
+  pointer-events: none;
+
+  /* Prevent the browser's native image drag affordance -- a
+   * decorative background should not be draggable. */
+  user-select: none;
+  -webkit-user-drag: none;
+}
