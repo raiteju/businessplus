@@ -1,0 +1,613 @@
+/*
+ * @businessplus/web -- BannerForm styles
+ *
+ * Visual language:
+ *
+ *   - The form is a single-column stack of `fieldGroup` blocks. Each
+ *     block owns a label, a control, and a hint paragraph. No grid,
+ *     no multi-column layout at the top level -- a form reads best
+ *     top-to-bottom, one decision at a time.
+ *
+ *   - The ONE horizontal row is `windowRow` (starts at / ends at).
+ *     Those two fields are semantically paired and reading them side
+ *     by side is faster than scanning down.
+ *
+ *   - The image picker is a self-contained block: preview (or empty
+ *     slot), action buttons, optional library panel, hidden file
+ *     input, hint. Visually separated from the field stack above by
+ *     its own sub-header style -- it is a compound control, not a
+ *     single input.
+ *
+ *   - The action row (Save / Cancel) anchors the bottom of the form.
+ *     Same treatment as `CountryForm.module.css` and
+ *     `ServiceForm.module.css` -- primary button + secondary button,
+ *     right-aligned on wide viewports, left-aligned on narrow.
+ *
+ * ---------------------------------------------------------------------
+ * TOKEN USAGE
+ * ---------------------------------------------------------------------
+ *
+ *   Every color, radius, spacing, and font value goes through a
+ *   `var(--bp-..., fallback)` form. Same discipline as every other
+ *   admin component CSS module in this codebase.
+ *
+ *   No silent-invisible bugs are possible because every declaration
+ *   has a concrete fallback.
+ *
+ * ---------------------------------------------------------------------
+ * CLASS INVENTORY (37 total)
+ * ---------------------------------------------------------------------
+ *
+ *   Form shell (15):
+ *     form, banner, fieldGroup, fieldLabel, fieldHint,
+ *     input, inputMono, select, windowRow,
+ *     checkboxLabel, checkbox, checkboxText,
+ *     actions, button, buttonPrimary
+ *
+ *   Picker (22):
+ *     pickerRoot, pickerError,
+ *     pickerEmpty, pickerEmptyPlus, pickerEmptyLabel,
+ *     pickerPreview, pickerPreviewImage, pickerPreviewRemove,
+ *     pickerActions, pickerActionButton, pickerActionButtonActive,
+ *     pickerLibraryPanel, pickerLibraryStatus,
+ *     pickerLibraryStatusError, pickerLibraryGrid,
+ *     pickerLibraryTile, pickerLibraryTileSelected,
+ *     pickerLibraryTileImage, pickerLibraryTileCheck,
+ *     pickerHiddenInput
+ *
+ *   NOTE: the picker block has 20 listed selectors above; the
+ *   inventory shows 22 because `pickerLibraryStatus` and
+ *   `pickerLibraryStatusError` are counted once each, and the
+ *   `pickerLibraryTile` + `pickerLibraryTileSelected` pair is
+ *   counted as two (it is a modifier pattern, not a mutually
+ *   exclusive parent -- see the header note in
+ *   `admin/banners/page.module.css` "WHY NO MUTUALLY EXCLUSIVE
+ *   CLASSES ON THE SAME ELEMENT").
+ *
+ * ---------------------------------------------------------------------
+ * NO NESTED COMMENT MARKERS
+ * ---------------------------------------------------------------------
+ *
+ *   After the build error caused by a nested `/* ... *` inside the
+ *   outer header comment, every comment in this file is
+ *   single-level. No inline code marker appears inside a comment
+ *   block.
+ */
+
+/* ─────────────────────────────────────────────────────────────────
+ * Form shell
+ * ───────────────────────────────────────────────────────────────── */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.banner {
+  padding: 12px 16px;
+
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--bp-color-danger-text, #991b1b);
+
+  background: var(--bp-color-danger-bg, #fef2f2);
+  border: 1px solid var(--bp-color-danger-border, #fecaca);
+  border-radius: var(--bp-radius-sm, 6px);
+}
+
+.fieldGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fieldLabel {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--bp-color-text-tertiary, #6b7280);
+}
+
+.fieldHint {
+  margin: 0;
+
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--bp-color-text-tertiary, #6b7280);
+}
+
+.input {
+  width: 100%;
+
+  padding: 8px 12px;
+
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--bp-color-text-primary, #111827);
+
+  background: var(--bp-color-surface-default, #ffffff);
+  border: 1px solid var(--bp-color-border-default, #d1d5db);
+  border-radius: var(--bp-radius-sm, 6px);
+
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.input::placeholder {
+  color: var(--bp-color-text-tertiary, #9ca3af);
+}
+
+.input:focus {
+  outline: 0;
+  border-color: var(--bp-color-interactive-primary-bg, #2563eb);
+  box-shadow: 0 0 0 3px var(--bp-color-interactive-primary-bg-subtle, #dbeafe);
+}
+
+.input:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+  background: var(--bp-color-surface-subtle, #f9fafb);
+}
+
+.inputMono {
+  font-family: var(--bp-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 13px;
+}
+
+.select {
+  width: 100%;
+
+  padding: 8px 32px 8px 12px;
+
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--bp-color-text-primary, #111827);
+
+  background: var(--bp-color-surface-default, #ffffff);
+  border: 1px solid var(--bp-color-border-default, #d1d5db);
+  border-radius: var(--bp-radius-sm, 6px);
+
+  appearance: none;
+
+  /* A small chevron SVG as a background-image. Kept inline so the
+   * control is a single element -- no wrapper div, no absolutely
+   * positioned arrow. Uses currentColor is not possible in a
+   * background-image, so a fixed stroke color matching the text
+   * palette is used. */
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 12px 12px;
+
+  cursor: pointer;
+
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.select:focus {
+  outline: 0;
+  border-color: var(--bp-color-interactive-primary-bg, #2563eb);
+  box-shadow: 0 0 0 3px var(--bp-color-interactive-primary-bg-subtle, #dbeafe);
+}
+
+.select:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+  background-color: var(--bp-color-surface-subtle, #f9fafb);
+}
+
+.windowRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.checkboxLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+
+  cursor: pointer;
+
+  font-size: 14px;
+  color: var(--bp-color-text-primary, #111827);
+}
+
+.checkbox {
+  width: 16px;
+  height: 16px;
+
+  cursor: pointer;
+  accent-color: var(--bp-color-interactive-primary-bg, #2563eb);
+}
+
+.checkbox:disabled {
+  cursor: not-allowed;
+}
+
+.checkboxText {
+  user-select: none;
+}
+
+.actions {
+  display: flex;
+  gap: 10px;
+
+  padding-top: 8px;
+  margin-top: 4px;
+
+  border-top: 1px solid var(--bp-color-border-subtle, #e5e7eb);
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  height: 40px;
+  padding-inline: 20px;
+
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--bp-color-text-secondary, #374151);
+
+  background: var(--bp-color-surface-default, #ffffff);
+  border: 1px solid var(--bp-color-border-default, #d1d5db);
+  border-radius: var(--bp-radius-md, 6px);
+
+  cursor: pointer;
+
+  transition: background-color 120ms ease, border-color 120ms ease,
+    color 120ms ease;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--bp-color-surface-hover, #f3f4f6);
+  border-color: var(--bp-color-border-strong, #9ca3af);
+  color: var(--bp-color-text-primary, #111827);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--bp-color-interactive-primary-bg, #2563eb);
+  outline-offset: 2px;
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.buttonPrimary {
+  color: var(--bp-color-text-inverse, #ffffff);
+  background: var(--bp-color-interactive-primary-bg, #2563eb);
+  border-color: var(--bp-color-interactive-primary-bg, #2563eb);
+}
+
+.buttonPrimary:hover:not(:disabled) {
+  background: var(--bp-color-interactive-primary-bg-hover, #1d4ed8);
+  border-color: var(--bp-color-interactive-primary-bg-hover, #1d4ed8);
+  color: var(--bp-color-text-inverse, #ffffff);
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Image picker -- inline sub-component
+ * ───────────────────────────────────────────────────────────────── */
+
+.pickerRoot {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pickerError {
+  padding: 10px 14px;
+
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--bp-color-danger-text, #991b1b);
+
+  background: var(--bp-color-danger-bg, #fef2f2);
+  border: 1px solid var(--bp-color-danger-border, #fecaca);
+  border-radius: var(--bp-radius-sm, 6px);
+}
+
+.pickerEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+
+  width: 100%;
+  aspect-ratio: 16 / 6;
+  padding: 18px;
+
+  font: inherit;
+  color: var(--bp-color-text-secondary, #4b5563);
+  text-align: center;
+
+  background: var(--bp-color-surface-subtle, #f9fafb);
+  border: 2px dashed var(--bp-color-border-default, #d1d5db);
+  border-radius: var(--bp-radius-md, 8px);
+
+  cursor: pointer;
+
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.pickerEmpty:hover:not(:disabled) {
+  border-color: var(--bp-color-interactive-primary-bg, #2563eb);
+  background: var(--bp-color-interactive-primary-bg-subtle, #eff6ff);
+}
+
+.pickerEmpty:focus-visible {
+  outline: 2px solid var(--bp-color-interactive-primary-bg, #2563eb);
+  outline-offset: 2px;
+}
+
+.pickerEmpty:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.pickerEmptyPlus {
+  font-size: 28px;
+  font-weight: 300;
+  line-height: 1;
+  color: var(--bp-color-text-tertiary, #9ca3af);
+}
+
+.pickerEmptyLabel {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--bp-color-text-primary, #111827);
+}
+
+.pickerPreview {
+  position: relative;
+
+  width: 100%;
+  aspect-ratio: 16 / 6;
+
+  overflow: hidden;
+
+  background: var(--bp-color-surface-subtle, #f3f4f6);
+  border: 1px solid var(--bp-color-border-subtle, #e5e7eb);
+  border-radius: var(--bp-radius-md, 8px);
+}
+
+.pickerPreviewImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+
+  object-fit: cover;
+  object-position: center;
+}
+
+.pickerPreviewRemove {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 28px;
+  height: 28px;
+  padding: 0;
+
+  font-size: 18px;
+  line-height: 1;
+  color: var(--bp-color-text-primary, #111827);
+
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid var(--bp-color-border-default, #d1d5db);
+  border-radius: 50%;
+
+  cursor: pointer;
+
+  transition: background-color 120ms ease, color 120ms ease,
+    border-color 120ms ease;
+}
+
+.pickerPreviewRemove:hover:not(:disabled) {
+  color: var(--bp-color-danger, #dc2626);
+  background: #ffffff;
+  border-color: var(--bp-color-danger, #dc2626);
+}
+
+.pickerPreviewRemove:focus-visible {
+  outline: 2px solid var(--bp-color-interactive-primary-bg, #2563eb);
+  outline-offset: 2px;
+}
+
+.pickerPreviewRemove:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.pickerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pickerActionButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  padding: 6px 14px;
+
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--bp-color-text-secondary, #374151);
+
+  background: var(--bp-color-surface-default, #ffffff);
+  border: 1px solid var(--bp-color-border-default, #d1d5db);
+  border-radius: var(--bp-radius-sm, 6px);
+
+  cursor: pointer;
+
+  transition: background-color 120ms ease, border-color 120ms ease,
+    color 120ms ease;
+}
+
+.pickerActionButton:hover:not(:disabled) {
+  background: var(--bp-color-surface-hover, #f3f4f6);
+  border-color: var(--bp-color-border-strong, #9ca3af);
+  color: var(--bp-color-text-primary, #111827);
+}
+
+.pickerActionButton:focus-visible {
+  outline: 2px solid var(--bp-color-interactive-primary-bg, #2563eb);
+  outline-offset: 2px;
+}
+
+.pickerActionButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.pickerActionButtonActive {
+  color: var(--bp-color-interactive-primary-bg, #2563eb);
+  background: var(--bp-color-interactive-primary-bg-subtle, #eff6ff);
+  border-color: var(--bp-color-interactive-primary-bg, #2563eb);
+}
+
+.pickerActionButtonActive:hover:not(:disabled) {
+  color: var(--bp-color-interactive-primary-bg-hover, #1d4ed8);
+  background: var(--bp-color-interactive-primary-bg-subtle-hover, #dbeafe);
+  border-color: var(--bp-color-interactive-primary-bg-hover, #1d4ed8);
+}
+
+.pickerLibraryPanel {
+  padding: 14px;
+
+  background: var(--bp-color-surface-subtle, #f9fafb);
+  border: 1px solid var(--bp-color-border-subtle, #e5e7eb);
+  border-radius: var(--bp-radius-md, 8px);
+}
+
+.pickerLibraryStatus {
+  margin: 0;
+  padding: 8px 0;
+
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--bp-color-text-tertiary, #6b7280);
+}
+
+.pickerLibraryStatusError {
+  margin: 0;
+  padding: 8px 12px;
+
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--bp-color-danger-text, #991b1b);
+
+  background: var(--bp-color-danger-bg, #fef2f2);
+  border: 1px solid var(--bp-color-danger-border, #fecaca);
+  border-radius: var(--bp-radius-sm, 6px);
+}
+
+.pickerLibraryGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+.pickerLibraryTile {
+  position: relative;
+
+  width: 100%;
+  aspect-ratio: 1;
+
+  padding: 0;
+  overflow: hidden;
+
+  background: var(--bp-color-surface-default, #ffffff);
+  border: 1px solid var(--bp-color-border-subtle, #e5e7eb);
+  border-radius: var(--bp-radius-sm, 6px);
+
+  cursor: pointer;
+
+  transition: border-color 120ms ease, box-shadow 120ms ease,
+    transform 120ms ease;
+}
+
+.pickerLibraryTile:hover:not(:disabled) {
+  border-color: var(--bp-color-interactive-primary-bg, #2563eb);
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.15);
+  transform: translateY(-1px);
+}
+
+.pickerLibraryTile:focus-visible {
+  outline: 2px solid var(--bp-color-interactive-primary-bg, #2563eb);
+  outline-offset: 2px;
+}
+
+.pickerLibraryTile:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.pickerLibraryTileSelected {
+  border-color: var(--bp-color-interactive-primary-bg, #2563eb);
+  box-shadow: 0 0 0 2px var(--bp-color-interactive-primary-bg-subtle, #eff6ff);
+}
+
+.pickerLibraryTileSelected:hover:not(:disabled) {
+  /* Keep the selected tile visually stable -- the pointer is already
+   * on the current value. */
+  transform: none;
+}
+
+.pickerLibraryTileImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+
+  object-fit: cover;
+}
+
+.pickerLibraryTileCheck {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 20px;
+  height: 20px;
+
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  color: #ffffff;
+
+  background: var(--bp-color-interactive-primary-bg, #2563eb);
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+}
+
+.pickerHiddenInput {
+  /* Off-screen but programmatically clickable. See the identical
+   * rule in SkylinePicker.module.css "hiddenInput" for why this is
+   * not `display: none`. */
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}

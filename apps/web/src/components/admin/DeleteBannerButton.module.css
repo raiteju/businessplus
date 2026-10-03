@@ -1,0 +1,223 @@
+/*
+ * @businessplus/web -- DeleteBannerButton styles
+ *
+ * Visual language:
+ *
+ *   - IDLE state: a muted danger-outline button. Red text and border
+ *     signal "destructive" without the visual weight of a filled-red
+ *     button competing with the form's Save above.
+ *
+ *   - CONFIRMING state: a prompt row with two buttons. The confirm
+ *     button is filled danger (loud, decisive) -- the operator has
+ *     already decided. Cancel is a neutral outline. Side by side, the
+ *     visual hierarchy is unambiguous.
+ *
+ *   - Error banner sits ABOVE the confirm row so the operator sees
+ *     the failure before they retry. Not a toast -- a delete failure
+ *     must persist until the operator acts on it.
+ *
+ *   - No modal chrome. No backdrop, no overlay, no focus trap. The
+ *     confirm reveals inline in the exact space the idle button
+ *     occupied, so the danger zone does not jump or scroll.
+ *
+ * ---------------------------------------------------------------------
+ * TOKEN USAGE
+ * ---------------------------------------------------------------------
+ *
+ *   Every color, radius, and spacing value goes through a
+ *   `var(--bp-..., fallback)` form. Same discipline as every other
+ *   admin component CSS module in this codebase.
+ *
+ *   The danger palette uses `--bp-color-danger-*` tokens where
+ *   available, with concrete hex fallbacks. The `text/bg/border`
+ *   trio for the banner and the `buttonDanger` fill both draw from
+ *   the same token family so a design-system update propagates
+ *   through every danger surface at once.
+ *
+ * ---------------------------------------------------------------------
+ * CLASS INVENTORY (8 total)
+ * ---------------------------------------------------------------------
+ *
+ *   root               -- container; error banner + (idle OR confirm)
+ *   errorBanner        -- failure state above the controls
+ *   confirmRow         -- the "Delete X?" prompt + buttons
+ *   confirmPrompt      -- the question line
+ *   confirmActions     -- the button pair inside the confirm row
+ *   button             -- base button style (used by all 3 states)
+ *   buttonDanger       -- filled danger (confirm button)
+ *   buttonDangerOutline -- outlined danger (idle button)
+ *
+ *   Every class is referenced by DeleteBannerButton.tsx. Removing any
+ *   requires grepping the TSX first (same discipline as every CSS
+ *   module in this codebase).
+ *
+ * ---------------------------------------------------------------------
+ * NO NESTED COMMENT MARKERS
+ * ---------------------------------------------------------------------
+ *
+ *   After the earlier build error caused by a nested comment opener
+ *   inside the outer header block, every comment in this file is
+ *   single-level. No inline code markers appear inside a comment.
+ */
+
+/* ─────────────────────────────────────────────────────────────────
+ * Container
+ * ───────────────────────────────────────────────────────────────── */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-end;
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Error banner
+ * ───────────────────────────────────────────────────────────────── */
+
+.errorBanner {
+  width: 100%;
+  padding: 10px 14px;
+
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--bp-color-danger-text, #991b1b);
+
+  background: var(--bp-color-danger-bg, #fef2f2);
+  border: 1px solid var(--bp-color-danger-border, #fecaca);
+  border-radius: var(--bp-radius-sm, 6px);
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Confirm row
+ * -----------------------------------------------------------------
+ * Replaces the idle button in the same physical space. Two children:
+ * the prompt line, and the button pair. The prompt is left-aligned
+ * within the container; the buttons sit underneath on narrow
+ * viewports and inline on wide ones.
+ * ───────────────────────────────────────────────────────────────── */
+
+.confirmRow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-end;
+
+  padding: 12px 14px;
+
+  background: var(--bp-color-danger-bg, #fef2f2);
+  border: 1px solid var(--bp-color-danger-border, #fecaca);
+  border-radius: var(--bp-radius-md, 8px);
+}
+
+.confirmPrompt {
+  margin: 0;
+
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--bp-color-text-primary, #111827);
+}
+
+.confirmPrompt strong {
+  /* The label is the anchor of the question -- bolder weight plus
+   * the primary text color makes it the first thing the operator
+   * reads. Same emphasis the parent page uses for the <h1>. */
+  font-weight: 700;
+  color: var(--bp-color-danger-text, #991b1b);
+}
+
+.confirmActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Buttons
+ * ───────────────────────────────────────────────────────────────── */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  height: 36px;
+  padding-inline: 16px;
+
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--bp-color-text-secondary, #374151);
+
+  background: var(--bp-color-surface-default, #ffffff);
+  border: 1px solid var(--bp-color-border-default, #d1d5db);
+  border-radius: var(--bp-radius-sm, 6px);
+
+  cursor: pointer;
+
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--bp-color-surface-hover, #f3f4f6);
+  border-color: var(--bp-color-border-strong, #9ca3af);
+  color: var(--bp-color-text-primary, #111827);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--bp-color-interactive-primary-bg, #2563eb);
+  outline-offset: 2px;
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* ── Filled danger (confirm button) ─────────────────────────────── */
+
+.buttonDanger {
+  color: var(--bp-color-text-inverse, #ffffff);
+  background: var(--bp-color-danger, #dc2626);
+  border-color: var(--bp-color-danger, #dc2626);
+}
+
+.buttonDanger:hover:not(:disabled) {
+  background: var(--bp-color-danger-hover, #b91c1c);
+  border-color: var(--bp-color-danger-hover, #b91c1c);
+  color: var(--bp-color-text-inverse, #ffffff);
+}
+
+.buttonDanger:focus-visible {
+  outline: 2px solid var(--bp-color-danger, #dc2626);
+  outline-offset: 2px;
+}
+
+/* ── Outlined danger (idle button) ───────────────────────────────
+ *
+ * The idle state is the resting affordance. It reads as destructive
+ * (red text + red border) without the visual weight of the filled
+ * version, so it does not compete with the form's Save button above.
+ * On hover, it fills -- the pointer has committed, so the button can
+ * respond with a stronger signal.
+ * ──────────────────────────────────────────────────────────────── */
+
+.buttonDangerOutline {
+  color: var(--bp-color-danger, #dc2626);
+  background: var(--bp-color-surface-default, #ffffff);
+  border-color: var(--bp-color-danger-border, #fecaca);
+}
+
+.buttonDangerOutline:hover:not(:disabled) {
+  color: var(--bp-color-text-inverse, #ffffff);
+  background: var(--bp-color-danger, #dc2626);
+  border-color: var(--bp-color-danger, #dc2626);
+}
+
+.buttonDangerOutline:focus-visible {
+  outline: 2px solid var(--bp-color-danger, #dc2626);
+  outline-offset: 2px;
+}

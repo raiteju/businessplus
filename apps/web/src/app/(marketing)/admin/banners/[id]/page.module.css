@@ -1,0 +1,202 @@
+/*
+ * @businessplus/web -- /admin/banners/[id] page shell styles
+ *
+ * The page shell for the banner detail (and edit) screen. Ten
+ * classes:
+ *
+ *   Page shell:
+ *     wrapper          -- vertical stack container for the whole page
+ *     breadcrumb       -- the "back to banners" nav row
+ *     breadcrumbLink   -- the link inside the breadcrumb nav
+ *     header           -- title + subtitle block
+ *     title            -- the <h1>
+ *     subtitle         -- the descriptive paragraph below the title
+ *
+ *   Danger zone:
+ *     dangerZone       -- the delete section at the bottom
+ *     dangerZoneText   -- title + hint block (left side)
+ *     dangerZoneTitle  -- the <h2> inside the danger zone
+ *     dangerZoneHint   -- the paragraph below the danger-zone title
+ *
+ * ---------------------------------------------------------------------
+ * WHY THE PAGE SHELL MATCHES new/page.module.css
+ * ---------------------------------------------------------------------
+ *
+ *   The shell classes (`wrapper`, `breadcrumb`, `breadcrumbLink`,
+ *   `header`, `title`, `subtitle`) have the SAME names and the SAME
+ *   declarations as the create page's module. That is deliberate --
+ *   the two pages are siblings in the same console section, and an
+ *   operator navigating from create to edit should not perceive a
+ *   layout shift.
+ *
+ *   THE MODULES ARE STILL SEPARATE. CSS Modules scope class names
+ *   per file, so `wrapper` in this file and `wrapper` in the create
+ *   page's module do not share a selector -- they just happen to
+ *   have identical bodies. This is the correct shape for CSS
+ *   Modules: duplication across files is honest, extraction to a
+ *   shared module would create a cross-page coupling that costs more
+ *   than it saves when the two pages eventually diverge (which they
+ *   will -- the detail page will gain a "delete" section here, the
+ *   create page will not).
+ *
+ *   Same discipline as every other route in the admin console: each
+ *   `page.tsx` owns its own `page.module.css`, and the shared
+ *   vocabulary is tokens, not class names.
+ *
+ * ---------------------------------------------------------------------
+ * WHY THE DANGER ZONE IS VISUALLY SEPARATED
+ * ---------------------------------------------------------------------
+ *
+ *   The delete affordance has its own section at the bottom of the
+ *   page, visually distinct from the form above. Three signals:
+ *
+ *     1. A TOP BORDER separates the zone from the form's own action
+ *        row -- the visual line says "you have left the form; this
+ *        is a different operation."
+ *
+ *     2. A MUTED, WARM BACKGROUND (`danger-subtle` at low opacity)
+ *        contrasts with the page's white surface. The tint reads as
+ *        "caution zone" without being alarming.
+ *
+ *     3. THE LAYOUT IS A TWO-COLUMN ROW: descriptive text on the
+ *        left, the button on the right. This differs from every
+ *        field row above (which is label-above-input, single
+ *        column) so the operator's eye registers "different shape =
+ *        different kind of action".
+ *
+ * ---------------------------------------------------------------------
+ * TOKEN USAGE
+ * ---------------------------------------------------------------------
+ *
+ *   Every color, radius, spacing, and font value goes through a
+ *   `var(--bp-..., fallback)` form. No silent-invisible bugs are
+ *   possible because every declaration has a concrete fallback.
+ *
+ * ---------------------------------------------------------------------
+ * NO NESTED COMMENT MARKERS
+ * ---------------------------------------------------------------------
+ *
+ *   Every comment in this file is single-level. No inline code
+ *   markers appear inside a comment.
+ */
+
+/* ─────────────────────────────────────────────────────────────────
+ * Page shell
+ * ───────────────────────────────────────────────────────────────── */
+
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+
+  /* Same 720px reading-measure ceiling as the create page. A form
+   * is a single column of fields; an ultra-wide field makes the
+   * operator's eye travel too far between label and value. */
+  max-width: 720px;
+}
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+}
+
+.breadcrumbLink {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--bp-color-text-tertiary, #6b7280);
+  text-decoration: none;
+
+  transition: color 120ms ease;
+}
+
+.breadcrumbLink:hover {
+  color: var(--bp-color-interactive-primary-bg, #2563eb);
+}
+
+.breadcrumbLink:focus-visible {
+  outline: 2px solid var(--bp-color-interactive-primary-bg, #2563eb);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.title {
+  margin: 0;
+
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--bp-color-text-primary, #111827);
+}
+
+.subtitle {
+  margin: 0;
+
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--bp-color-text-tertiary, #6b7280);
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Danger zone
+ * -----------------------------------------------------------------
+ * The delete section at the bottom of the page. See "WHY THE DANGER
+ * ZONE IS VISUALLY SEPARATED" in the file header.
+ * ───────────────────────────────────────────────────────────────── */
+
+.dangerZone {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+
+  padding: 16px 18px;
+  margin-top: 12px;
+
+  background: var(--bp-color-danger-bg-subtle, #fff7f7);
+  border: 1px solid var(--bp-color-danger-border, #fecaca);
+  border-radius: var(--bp-radius-md, 8px);
+}
+
+.dangerZoneText {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  /* Take the remaining horizontal space so the text block drives
+   * the wrap decision. The button (inside DeleteBannerButton)
+   * sits on the right and stays at its natural size. */
+  flex: 1 1 auto;
+  min-width: 240px;
+}
+
+.dangerZoneTitle {
+  margin: 0;
+
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--bp-color-danger-text, #991b1b);
+}
+
+.dangerZoneHint {
+  margin: 0;
+
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--bp-color-text-secondary, #4b5563);
+}
+
+.dangerZoneHint strong {
+  /* The "Active" hint inside the copy is a reference to a field
+   * above. Bolding it makes the cross-reference scannable -- the
+   * operator can find the checkbox without re-reading the whole
+   * sentence. */
+  font-weight: 600;
+  color: var(--bp-color-text-primary, #111827);
+}

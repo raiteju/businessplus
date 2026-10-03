@@ -76,6 +76,40 @@
  *   symbol, not disjoint names). Named so a future maintainer who
  *   sees two `ReviewModerationLogInput` exports knows why.
  *
+ * NO COLLISION FOR `./admin-banner`
+ *
+ *   `./admin-banner` exports three names -- `AdminBannerView`,
+ *   `CreateBannerInput`, `UpdateBannerInput`. None of them collide
+ *   with any other module in this barrel:
+ *
+ *     - `AdminBannerView`    -- distinct from every other
+ *                               `Admin*View` by the "Banner" infix.
+ *                               Names its exact resource.
+ *
+ *     - `CreateBannerInput`  -- distinct from `CreateCategoryInput`,
+ *                               `CreateCityInput`, `CreateCountryInput`,
+ *                               `CreateServiceInput`. Same
+ *                               `Create<Resource>Input` naming rule.
+ *
+ *     - `UpdateBannerInput`  -- distinct from `UpdateCategoryInput`,
+ *                               `UpdateCityInput`, `UpdateCountryInput`,
+ *                               `UpdateServiceInput`,
+ *                               `UpdatePricingCatalogInput`. Same
+ *                               `Update<Resource>Input` naming rule.
+ *
+ *   NOTE: `./admin-banner` IMPORTS `BannerSlot` from `./catalog`.
+ *   That is a regular `import type`, not a re-export -- it does NOT
+ *   double-export through the barrel. `./catalog` remains the
+ *   canonical source of `BannerSlot`.
+ *
+ *   `./catalog` also exports a public `Banner` type -- distinct from
+ *   the admin shapes because the admin view names the same entity
+ *   with the `Admin` prefix, following the pattern
+ *   `AdminCityView` vs `City` and `AdminServiceView` vs `Service`.
+ *
+ *   Therefore `./admin-banner` ships as a plain `export *`, matching
+ *   the discipline of every module that has no collision.
+ *
  * NO COLLISION FOR `./admin-media`
  *
  *   `./admin-media` exports exactly five names -- `AdminMediaStatusFilter`,
@@ -337,19 +371,34 @@
  *   Therefore `./admin-service-area` ships as a plain `export *`,
  *   matching the discipline of every module that has no collision.
  *
+ * ALPHABETICAL NOTE FOR `./admin-banner`
+ *
+ *   `./admin-banner` sorts BEFORE `./admin-category`:
+ *
+ *     "admin-banner" vs "admin-category" -- shared "admin-" prefix
+ *     (6 chars), then position 6 differs: 'b' (98) < 'c' (99) ->
+ *     "admin-banner" < "admin-category".
+ *
+ *   It therefore sorts before EVERY other `./admin-*` entry in this
+ *   barrel, and before `./api` for the same reason every `./admin-*`
+ *   entry does ('d' (100) < 'p' (112) after the shared leading 'a').
+ *   The line is placed FIRST in the export block to keep the
+ *   alphabetical discipline this header promises.
+ *
  * ALPHABETICAL NOTE FOR `./admin-category`
  *
- *   `./admin-category` sorts BEFORE `./admin-city`:
+ *   `./admin-category` sorts AFTER `./admin-banner` (see the note
+ *   above) and BEFORE `./admin-city`:
+ *
+ *     "admin-banner" vs "admin-category" -- position 6: 'b' (98) <
+ *     'c' (99) -> "admin-banner" < "admin-category".
  *
  *     "admin-category" vs "admin-city" -- shared "admin-c" prefix,
  *     then position 7 differs: 'a' (97) < 'i' (105) ->
  *     "admin-category" < "admin-city".
  *
- *   It therefore sorts before every other `./admin-*` entry in this
- *   barrel, and before `./api` for the same reason every `./admin-*`
- *   entry does ('d' (100) < 'p' (112) after the shared leading 'a').
- *   The line is placed FIRST in the export block to keep the
- *   alphabetical discipline this header promises.
+ *   The line is placed after `./admin-banner` and before
+ *   `./admin-city`.
  *
  * ALPHABETICAL NOTE FOR `./admin-city`
  *
@@ -490,6 +539,7 @@
  *   ("notification" < "page" < "payment").
  */
 
+export * from './admin-banner';
 export * from './admin-category';
 export * from './admin-city';
 export * from './admin-country';

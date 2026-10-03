@@ -22,6 +22,7 @@
  *     Pages          -> /admin/pages
  *     Categories     -> /admin/categories
  *     Services       -> /admin/services
+ *     Banners        -> /admin/banners
  *     Media          -> /admin/media
  *     Users          -> /admin/users
  *     Providers      -> /admin/providers
@@ -46,23 +47,27 @@
  *       -- the last remaining "Soon" entry, which retired the
  *       placeholder CONVENTION for the current repo state.
  *
- *   THREE ITEMS WERE NEVER PLACEHOLDERS -- THEY CLOSED CAPABILITY
- *   GAPS. Categories, Services, and (still pending) ServiceArea
- *   were never on the sidebar at all: the catalog taxonomy was
- *   seed-only (`seed-catalog.ts` was its only writer), which meant
- *   any content change went through editing the seed file and
- *   re-running. Each of these slices is adding a surface that never
- *   existed rather than flipping a planned-but-unbuilt item.
+ *   FOUR ITEMS WERE NEVER PLACEHOLDERS -- THEY CLOSED CAPABILITY
+ *   GAPS. Categories, Services, Banners, and (still pending)
+ *   ServiceArea were never on the sidebar at all: their underlying
+ *   collections were seed-only (`seed-catalog.ts` was the only
+ *   writer), which meant any content change went through editing
+ *   the seed file and re-running. Each of these slices is adding a
+ *   surface that never existed rather than flipping a planned-but-
+ *   unbuilt item.
  *
  *     - Categories shipped in the catalog-taxonomy slice (first gap).
  *     - Services shipped in the catalog-taxonomy slice (second gap).
+ *     - Banners shipped in the banner CRUD slice (first NON-taxonomy
+ *       gap -- it lives outside the category/service hierarchy but
+ *       shares the same "seed-only until now" history).
  *     - ServiceArea remains open -- the pause-toggle endpoints and
  *       the toggle grid will land as their own slice.
  *
  *   The distinction matters for anyone reading the history: the
  *   "flipped live" narrative above ends at Platform config. The
- *   taxonomy entries start a new narrative -- adding surfaces that
- *   were never on the sidebar.
+ *   capability-gap entries start a new narrative -- adding surfaces
+ *   that were never on the sidebar.
  *
  *   The `href: undefined` convention is NOT removed. The `NavRow`
  *   component still branches on `href === undefined` and renders
@@ -77,6 +82,28 @@
  *   but the mechanism to add one is still here". The comment on
  *   `NavItem.href` documents the shape; this block documents the
  *   current state.
+ *
+ * ---------------------------------------------------------------------
+ * WHY BANNERS SITS BETWEEN SERVICES AND MEDIA
+ * ---------------------------------------------------------------------
+ *
+ *   The Content section now orders as:
+ *
+ *     Pages       -- standalone informational pages (CMS)
+ *     Categories  -- taxonomy groups
+ *     Services    -- services customers can request
+ *     Banners     -- marketing-authored ad placements
+ *     Media       -- the shared asset library
+ *
+ *   Banners goes AFTER Services because it shares the "content
+ *   authored for the site" grouping; the four entries above Media
+ *   are all things an operator creates and publishes. Media goes
+ *   LAST because it is supporting infrastructure -- a pool that the
+ *   four content types draw from -- not a content surface itself.
+ *
+ *   The alternative (Banners after Media) would suggest that Media
+ *   and Banners are peers; they are not. Banners use Media; Media
+ *   does not depend on Banners.
  *
  * ---------------------------------------------------------------------
  * WHY A CLIENT COMPONENT
@@ -224,7 +251,7 @@
  *   Not an icon library. Adding one -- lucide-react, heroicons,
  *   react-feather -- is a package install and a bundler decision
  *   that should be made once, deliberately, for the whole app.
- *   For twelve icons in one file, inline is the right trade.
+ *   For thirteen icons in one file, inline is the right trade.
  */
 
 import Link from 'next/link';
@@ -288,6 +315,11 @@ const NAV_SECTIONS: readonly NavSection[] = [
         label: 'Services',
         href: '/admin/services',
         icon: <ServicesIcon />,
+      },
+      {
+        label: 'Banners',
+        href: '/admin/banners',
+        icon: <BannerIcon />,
       },
       {
         label: 'Media',
@@ -459,7 +491,11 @@ function NavRow({
  *
  *   - Every other href matches on exact equality OR prefix, so
  *     `/admin/moderation/[id]` keeps the Moderation item active and
- *     `/admin/platform-config` matches itself exactly.
+ *     `/admin/banners/[id]` keeps the Banners item active. The
+ *     Banners item relies on this prefix behavior -- its detail and
+ *     create routes (`/admin/banners/new`, `/admin/banners/[id]`)
+ *     must keep the parent nav row highlighted, and they do without
+ *     any special-casing in this function.
  */
 function isActive(pathname: string, href: string): boolean {
   if (href === '/admin') {
@@ -508,6 +544,32 @@ function ServicesIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+    </svg>
+  );
+}
+
+/**
+ * The Banners icon -- a landscape rectangle with two short horizontal
+ * lines inside, suggesting the ad's headline and body copy area.
+ *
+ * Chosen over a few alternatives considered:
+ *
+ *   - A flag icon reads as "milestone", not "ad".
+ *   - A simple filled rectangle is too generic to distinguish from
+ *     other layout-ish icons.
+ *   - The "picture" icon (Media's) would collide visually with the
+ *     Media entry two rows below.
+ *
+ * The two-line detail plus the rounded rectangle distinguishes the
+ * Banners entry from Media while still reading as "wide display
+ * content".
+ */
+function BannerIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="2" y="6" width="20" height="12" rx="2" ry="2" />
+      <line x1="6" y1="10" x2="10" y2="10" />
+      <line x1="6" y1="14" x2="14" y2="14" />
     </svg>
   );
 }

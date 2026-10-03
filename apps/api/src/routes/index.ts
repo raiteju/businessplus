@@ -69,6 +69,7 @@
  *   /api/v1/cart/*          -> cartRouter              (Phase 5)
  *   /api/v1/quote-requests/* -> quoteRequestRouter     (Phase 5-6)
  *   /api/v1/provider/*      -> providerRouter          (Phase 8.1 profile; 8.2 leads; 9 quotations)
+ *   /api/v1/admin/banners/* -> adminBannerRouter       (Admin banner CRUD)
  *   /api/v1/admin/categories/* -> adminCategoryRouter  (Admin category taxonomy CRUD)
  *   /api/v1/admin/cities/*  -> adminCityRouter         (Phase 13 admin city management)
  *   /api/v1/admin/city-catalog/* -> adminCityCatalogRouter (Phase 13 admin catalog search)
@@ -120,7 +121,12 @@
  *   (`/admin/categories`) is the twelfth -- the taxonomy editor,
  *   shipped in the catalog-taxonomy slice. Admin SERVICE management
  *   (`/admin/services`) is the thirteenth -- the catalog-item editor,
- *   shipped in the same catalog-taxonomy sequence.
+ *   shipped in the same catalog-taxonomy sequence. Admin BANNER
+ *   management (`/admin/banners`) is the fourteenth -- the
+ *   marketing-owned ad-slot editor that closes the last of the three
+ *   write paths the public catalog reads from (categories, services,
+ *   banners). Before this slice, banners were seed-only; campaign
+ *   scheduling meant editing `seed-catalog.ts` and re-running.
  *
  *   TWO DISTINCT MILESTONES, BOTH NOW GROWING. The platform-config
  *   slice closed the SIDEBAR milestone: every "Soon" entry that was
@@ -136,6 +142,13 @@
  *   the second. ServiceArea remains open -- the pause-toggle
  *   endpoints and the toggle grid are their own slice, and they
  *   will land on the same pattern.
+ *
+ *   Banner management is the FIRST admin mount that closes a gap NOT
+ *   in the taxonomy. The `banners` collection has always been
+ *   seed-only; the public `/catalog/banners/:slot` read works but
+ *   the write path did not exist. Closing it means the three
+ *   marketing-authored content surfaces (categories, services,
+ *   banners) are all operator-editable end-to-end.
  *
  *   Mounting each admin router at its OWN sub-prefix (not at
  *   `/admin`) means additions are strictly additive: new router
@@ -499,6 +512,48 @@
  *   service file -- a service under a now-inactive category can be
  *   edited freely so the operator is not trapped).
  *
+ * ADMIN BANNER MANAGEMENT
+ *
+ *   `adminBannerRouter` at `/admin/banners` -- ADMIN banner CRUD
+ *   surface. Five endpoints (list, detail, create, update, delete).
+ *   Every route is behind `authenticate + authorize('admin')`.
+ *
+ *   THE FIRST NON-TAXONOMY CAPABILITY-GAP MOUNT. Categories and
+ *   Services closed gaps in the catalog taxonomy. Banners closes a
+ *   gap in MARKETING-authored content -- the `banners` collection
+ *   has always been seed-only, and the public read path
+ *   (`GET /catalog/banners/:slot`) has been resolving from it since
+ *   Phase 4. This slice adds the write surface.
+ *
+ *   HAS A DELETE ENDPOINT. Nothing downstream holds a hard reference
+ *   to a banner -- the public read path re-queries the winning row
+ *   on every request, so a deleted banner simply stops being a
+ *   candidate. No `BANNER_IN_USE` guard is needed.
+ *
+ *   NO PICKER, NO ENABLE, NO STATE-MACHINE VERBS. Banners express
+ *   state through body fields, not dedicated endpoints:
+ *
+ *     - `isActive` is the kill switch -- a PATCH body field, not a
+ *       `/deactivate` verb. Unlike pricing, banners have no version
+ *       history and no state machine; a boolean PATCH is the honest
+ *       shape.
+ *
+ *     - `cityId: null` makes a banner global (renders in any city
+ *       without a city-specific banner for the same slot). This is
+ *       a PATCH field, not a separate "make global" endpoint.
+ *
+ *   PAGINATION, UNLIKE CATEGORIES AND SERVICES. Banners accumulate
+ *   over time (seasonal campaigns across N cities), so the list
+ *   endpoint accepts `page` and `pageSize` and returns the usual
+ *   `{ items, total }` shape. Same pattern as `admin-country`'s
+ *   list.
+ *
+ *   THE WINDOW VALIDATION IS SERVICE-LEVEL. `startsAt < endsAt` is
+ *   enforced by a model validator AND by the service's combined-
+ *   effective check on PATCH -- where only one side of the window
+ *   may be in the body and the other must come from the existing
+ *   row. See `admin-banner.service.ts` "WINDOW VALIDATION".
+ *
  * PROVIDER ROUTER SCOPE
  *
  *   `providerRouter` owns both the self-scoped profile endpoints
@@ -556,6 +611,7 @@ import { optionalAuthenticate } from '../shared/middleware/authenticate';
 import { createGeoContextMiddleware } from '../shared/middleware/geoContext';
 
 import { addressRouter } from '../modules/address/address.routes';
+import { adminBannerRouter } from '../modules/admin/admin-banner.routes';
 import { adminCategoryRouter } from '../modules/admin/admin-category.routes';
 import { adminCityRouter } from '../modules/admin/admin-city.routes';
 import { adminCityCatalogRouter } from '../modules/admin/admin-city-catalog.routes';
@@ -665,6 +721,17 @@ routes.use('/provider', providerRouter);
 //      no city picker on create.
 //   -- second admin mount to close a capability gap that was never a
 //      sidebar placeholder.
+// Admin BANNER CRUD surface (list, detail, create, update, delete).
+//   -- HAS a delete; nothing structural references a banner, so no
+//      BANNER_IN_USE equivalent is needed. The public read path
+//      re-queries the winning row on every request.
+//   -- paginated list (banners accumulate over time; unlike
+//      categories / services which are bounded taxonomies).
+//   -- isActive is a PATCH body field, not a verb: banners have no
+//      state machine and no version history.
+//   -- FIRST non-taxonomy capability-gap mount: banners were seed-
+//      only, and the public read path has been resolving from the
+//      collection since Phase 4.
 // Admin PRICING management surface (list, detail, enable, update,
 // activate, deactivate).
 //   -- no delete; deactivation is the terminal operation.
@@ -686,11 +753,12 @@ routes.use('/provider', providerRouter);
 //      there would be no way to LEAVE maintenance mode.
 // The admin namespace has moved BEYOND the sidebar milestone:
 // every sidebar "Soon" placeholder points at a live route (closed
-// with platform-config), and the catalog-taxonomy sequence is
-// closing documented capability gaps that never had a sidebar
-// entry. Categories closed the first; Services closes the second.
-// Each admin concern mounts at its own sub-prefix; additions remain
-// strictly additive.
+// with platform-config), and the capability-gap sequence is closing
+// documented seed-only collections one at a time. Categories closed
+// the first; Services closed the second; Banners closes the first
+// NON-TAXONOMY gap. Each admin concern mounts at its own sub-prefix;
+// additions remain strictly additive.
+routes.use('/admin/banners', adminBannerRouter);
 routes.use('/admin/categories', adminCategoryRouter);
 routes.use('/admin/cities', adminCityRouter);
 routes.use('/admin/city-catalog', adminCityCatalogRouter);

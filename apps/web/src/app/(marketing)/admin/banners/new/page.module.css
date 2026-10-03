@@ -1,0 +1,122 @@
+/*
+ * @businessplus/web -- /admin/banners/new page shell styles
+ *
+ * The page shell for the "create banner" screen. Six classes:
+ *
+ *   wrapper         -- vertical stack container for the whole page
+ *   breadcrumb      -- the "back to banners" nav row
+ *   breadcrumbLink  -- the link inside the breadcrumb nav
+ *   header          -- title + subtitle block
+ *   title           -- the <h1>
+ *   subtitle        -- the descriptive paragraph below the title
+ *
+ * WHY THIS IS ITS OWN MODULE (NOT SHARED WITH THE LIST PAGE)
+ * ----------------------------------------------------------
+ *
+ *   The list page (`../../page.module.css`) also declares a
+ *   `wrapper`, `header`, `title`, and `subtitle`. They have the same
+ *   NAMES but different responsibilities:
+ *
+ *     - The list page's `header` is a flex row: identity on the left,
+ *       count badge and "New banner" CTA on the right.
+ *
+ *     - This page's `header` is a plain vertical block: a title, a
+ *       subtitle, nothing else. The create flow has no count to show
+ *       and no primary action (the form owns the Save button).
+ *
+ *   Sharing the CSS module across the two pages would couple their
+ *   layouts together -- the moment one page's header gains a new
+ *   child (a breadcrumb, a status pill), the other page would need a
+ *   defensive override or a conditional class. Two modules, each
+ *   scoped to its own page's layout, is the honest shape.
+ *
+ *   Same discipline as the sibling route-group pages: every route in
+ *   the admin console owns its own `page.module.css`. The shared
+ *   visual vocabulary is tokens, not class names.
+ *
+ * ---------------------------------------------------------------------
+ * TOKEN USAGE
+ * ---------------------------------------------------------------------
+ *
+ *   Every color, radius, spacing, and font value goes through a
+ *   `var(--bp-..., fallback)` form. Same discipline as every other
+ *   admin page CSS module in this codebase.
+ *
+ *   No silent-invisible bugs are possible because every declaration
+ *   has a concrete fallback.
+ */
+
+/* ─────────────────────────────────────────────────────────────────
+ * Page shell
+ * ───────────────────────────────────────────────────────────────── */
+
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+
+  /* Cap the form's effective width at a comfortable reading measure.
+   * A form is a single column of fields; a 1600px-wide field would
+   * be hostile to fill in. Same 720px ceiling the moderation detail
+   * page and the country edit form use. */
+  max-width: 720px;
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Breadcrumb
+ * -----------------------------------------------------------------
+ * The escape hatch back to the list. Deliberately understated --
+ * the primary navigation affordance is the form's Cancel button
+ * below, and a second loud control at the top would compete.
+ * ───────────────────────────────────────────────────────────────── */
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+}
+
+.breadcrumbLink {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--bp-color-text-tertiary, #6b7280);
+  text-decoration: none;
+
+  transition: color 120ms ease;
+}
+
+.breadcrumbLink:hover {
+  color: var(--bp-color-interactive-primary-bg, #2563eb);
+}
+
+.breadcrumbLink:focus-visible {
+  outline: 2px solid var(--bp-color-interactive-primary-bg, #2563eb);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Header
+ * ───────────────────────────────────────────────────────────────── */
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.title {
+  margin: 0;
+
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--bp-color-text-primary, #111827);
+}
+
+.subtitle {
+  margin: 0;
+
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--bp-color-text-tertiary, #6b7280);
+}

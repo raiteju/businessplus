@@ -1,0 +1,590 @@
+/*
+ * @businessplus/web -- /admin/banners list styles
+ *
+ * Visual language:
+ *
+ *   - Same page shell as the moderation and services lists: header
+ *     with title + subtitle + count badge, a status tab row, a
+ *     filter chip row, then the list.
+ *
+ *   - The list is a stack of full-width Link rows. Each row lays out
+ *     as [thumbnail | body | meta] -- a small square image, the
+ *     slot and window in the middle, priority and status on the
+ *     right. This reads as a table without the semantic weight of
+ *     an actual <table> (the rows are navigation targets, not data
+ *     cells).
+ *
+ *   - Chips and tabs match `ModerationFilters.module.css` and the
+ *     moderation list page exactly. Same class names (chip,
+ *     chipActive, tab, tabActive), same hover / focus affordances,
+ *     same active treatment. The two admin lists must look
+ *     interchangeable to an operator switching between them.
+ *
+ * ---------------------------------------------------------------------
+ * TOKEN USAGE
+ * ---------------------------------------------------------------------
+ *
+ *   Every color, radius, spacing, and font value goes through a
+ *   `var(--bp-..., fallback)` form. Same discipline as every other
+ *   admin page CSS module in this codebase.
+ *
+ *   The fallbacks are what renders if a token is missing from
+ *   `@businessplus/ui-tokens`. No silent-invisible bugs are
+ *   possible because every declaration has a concrete fallback.
+ *
+ * ---------------------------------------------------------------------
+ * CLASS INVENTORY (38 total)
+ * ---------------------------------------------------------------------
+ *
+ *   Page shell:      wrapper, header, identity, title, subtitle,
+ *                    headerActions, primaryAction, countBadge,
+ *                    countNumber, countLabel
+ *
+ *   Status tabs:     tabs, tab, tabActive
+ *
+ *   Slot chips:      filterRow, filterLabel, chip, chipActive
+ *
+ *   Empty state:     emptyState, emptyTitle, emptyHint
+ *
+ *   List + rows:     list, row, rowBody, rowPrimary, rowSecondary,
+ *                    rowSeparator, rowMeta, rowPriority,
+ *                    statusBadge, statusBadgeActive, statusBadgeInactive
+ *
+ *   Thumbnail:       thumb, thumbFallback, thumbImage
+ *
+ *   Pagination:      pagination, paginationLink,
+ *                    paginationLinkDisabled, paginationInfo
+ *
+ *   Every class in this file is referenced by `page.tsx`. Removing
+ *   any requires grepping the TSX first (same discipline as every
+ *   CSS module in this codebase).
+ *
+ * ---------------------------------------------------------------------
+ * WHY NO MUTUALLY EXCLUSIVE CLASSES ON THE SAME ELEMENT
+ * ---------------------------------------------------------------------
+ *
+ *   The ModerationFilters module had a trap: `.row` and `.rowInactive`
+ *   were mutually exclusive on the same element, and every descendant
+ *   selector had to name both parents. This file avoids the trap by
+ *   NOT having mutually exclusive row-level classes -- the active /
+ *   inactive distinction lives on a CHILD element
+ *   (`.statusBadgeActive` vs `.statusBadgeInactive`), which is a
+ *   proper modifier on a sub-node rather than an either/or on the
+ *   container.
+ *
+ *   The result: every descendant selector here names exactly one
+ *   parent. No comma-list defensive selectors needed.
+ */
+
+/* ─────────────────────────────────────────────────────────────────
+ * Page shell
+ * ───────────────────────────────────────────────────────────────── */
+
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.identity {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--bp-color-text-primary, #111827);
+}
+
+.subtitle {
+  margin: 0;
+  max-width: 640px;
+
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--bp-color-text-tertiary, #6b7280);
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.primaryAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  height: 36px;
+  padding-inline: 16px;
+
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--bp-color-text-inverse, #ffffff);
+  text-decoration: none;
+
+  background: var(--bp-color-interactive-primary-bg, #2563eb);
+  /* Explicit border -- same discipline as every button in this
+   * codebase, so the box model does not depend on the UA sheet. */
+  border: 1px solid var(--bp-color-interactive-primary-bg, #2563eb);
+  border-radius: var(--bp-radius-md, 6px);
+
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.primaryAction:hover {
+  background: var(--bp-color-interactive-primary-bg-hover, #1d4ed8);
+  border-color: var(--bp-color-interactive-primary-bg-hover, #1d4ed8);
+}
+
+.primaryAction:focus-visible {
+  outline: 2px solid var(--bp-color-interactive-primary-bg, #2563eb);
+  outline-offset: 2px;
+}
+
+.countBadge {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+
+  padding: 6px 12px;
+
+  background: var(--bp-color-surface-subtle, #f3f4f6);
+  border: 1px solid var(--bp-color-border-subtle, #e5e7eb);
+  border-radius: var(--bp-radius-md, 6px);
+}
+
+.countNumber {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--bp-color-text-primary, #111827);
+}
+
+.countLabel {
+  font-size: 12px;
+  color: var(--bp-color-text-tertiary, #6b7280);
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Status tabs
+ * -----------------------------------------------------------------
+ * These mirror the moderation list page's tabs exactly. An operator
+ * switching between the two lists should not have to re-learn the
+ * tab affordance.
+ * ───────────────────────────────────────────────────────────────── */
+
+.tabs {
+  display: flex;
+  gap: 4px;
+
+  border-bottom: 1px solid var(--bp-color-border-subtle, #e5e7eb);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+
+  padding: 10px 16px;
+
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--bp-color-text-secondary, #4b5563);
+  text-decoration: none;
+
+  /* A transparent border reserves the tabActive border's space so
+   * activating a tab does not shift the row's baseline. */
+  border: 1px solid transparent;
+  border-bottom: 2px solid transparent;
+
+  /* Sit on top of the .tabs bottom border so the active tab can
+   * cover it with its own bottom edge. */
+  margin-bottom: -1px;
+
+  transition: color 120ms ease, border-color 120ms ease;
+}
+
+.tab:hover {
+  color: var(--bp-color-text-primary, #111827);
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--bp-color-interactive-primary-bg, #2563eb);
+  outline-offset: 2px;
+}
+
+.tabActive {
+  color: var(--bp-color-interactive-primary-bg, #2563eb);
+  border-bottom-color: var(--bp-color-interactive-primary-bg, #2563eb);
+}
+
+.tabActive:hover {
+  /* Keep the active tab visually stable -- the pointer is already
+   * on the current value. */
+  color: var(--bp-color-interactive-primary-bg, #2563eb);
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Slot filter chips
+ * -----------------------------------------------------------------
+ * Matches ModerationFilters.module.css's chip row exactly.
+ * ───────────────────────────────────────────────────────────────── */
+
+.filterRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.filterLabel {
+  flex-shrink: 0;
+  margin-right: 4px;
+
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--bp-color-text-tertiary, #6b7280);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+
+  padding: 4px 10px;
+
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--bp-color-text-secondary, #374151);
+  text-decoration: none;
+  white-space: nowrap;
+
+  background: var(--bp-color-surface-default, #ffffff);
+  border: 1px solid var(--bp-color-border-default, #d1d5db);
+  border-radius: 999px;
+
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.chip:hover {
+  background: var(--bp-color-surface-hover, #f3f4f6);
+  border-color: var(--bp-color-border-strong, #9ca3af);
+  color: var(--bp-color-text-primary, #111827);
+}
+
+.chip:focus-visible {
+  outline: 2px solid var(--bp-color-interactive-primary-bg, #2563eb);
+  outline-offset: 2px;
+}
+
+.chipActive {
+  color: var(--bp-color-text-inverse, #ffffff);
+  background: var(--bp-color-interactive-primary-bg, #2563eb);
+  border-color: var(--bp-color-interactive-primary-bg, #2563eb);
+}
+
+.chipActive:hover {
+  /* Same active-chip-stability rule as ModerationFilters -- do not
+   * let the general .chip:hover lighten the active chip back toward
+   * white when the pointer is already on the selected value. */
+  color: var(--bp-color-text-inverse, #ffffff);
+  background: var(--bp-color-interactive-primary-bg-hover, #1d4ed8);
+  border-color: var(--bp-color-interactive-primary-bg-hover, #1d4ed8);
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Empty state
+ * ───────────────────────────────────────────────────────────────── */
+
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+
+  padding: 48px 24px;
+
+  text-align: center;
+
+  background: var(--bp-color-surface-subtle, #f9fafb);
+  border: 1px dashed var(--bp-color-border-default, #d1d5db);
+  border-radius: var(--bp-radius-md, 8px);
+}
+
+.emptyTitle {
+  margin: 0;
+
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--bp-color-text-primary, #111827);
+}
+
+.emptyHint {
+  margin: 0;
+
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--bp-color-text-tertiary, #6b7280);
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * List + rows
+ * ───────────────────────────────────────────────────────────────── */
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+
+  padding: 10px 14px;
+
+  color: inherit;
+  text-decoration: none;
+
+  background: var(--bp-color-surface-default, #ffffff);
+  border: 1px solid var(--bp-color-border-subtle, #e5e7eb);
+  border-radius: var(--bp-radius-md, 8px);
+
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.row:hover {
+  background: var(--bp-color-surface-hover, #f9fafb);
+  border-color: var(--bp-color-border-default, #d1d5db);
+}
+
+.row:focus-visible {
+  outline: 2px solid var(--bp-color-interactive-primary-bg, #2563eb);
+  outline-offset: 2px;
+}
+
+.rowBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.rowPrimary {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--bp-color-text-primary, #111827);
+
+  /* Truncate on narrow viewports rather than wrap. The row is a
+   * single-line metadata strip, not a multi-paragraph description. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowSecondary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+
+  font-size: 12px;
+  color: var(--bp-color-text-tertiary, #6b7280);
+}
+
+.rowSeparator {
+  color: var(--bp-color-border-default, #d1d5db);
+}
+
+.rowMeta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.rowPriority {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--bp-color-text-tertiary, #6b7280);
+
+  /* Fixed min-width keeps the priority labels aligned vertically
+   * across rows regardless of digit count -- a small polish that
+   * makes the list scan faster. */
+  min-width: 78px;
+  text-align: right;
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Status badge -- the modifier pattern that avoids the mutually-
+ * exclusive-row-classes trap (see the file header).
+ * ───────────────────────────────────────────────────────────────── */
+
+.statusBadge {
+  display: inline-flex;
+  align-items: center;
+
+  padding: 3px 10px;
+
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+
+  border-radius: 999px;
+}
+
+.statusBadgeActive {
+  color: var(--bp-color-success-text, #065f46);
+  background: var(--bp-color-success-subtle, #d1fae5);
+}
+
+.statusBadgeInactive {
+  color: var(--bp-color-text-tertiary, #6b7280);
+  background: var(--bp-color-surface-subtle, #f3f4f6);
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Thumbnail
+ * ───────────────────────────────────────────────────────────────── */
+
+.thumb {
+  flex-shrink: 0;
+
+  width: 72px;
+  height: 48px;
+
+  overflow: hidden;
+
+  background: var(--bp-color-surface-subtle, #f3f4f6);
+  border: 1px solid var(--bp-color-border-subtle, #e5e7eb);
+  border-radius: var(--bp-radius-sm, 6px);
+}
+
+.thumbImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+
+  object-fit: cover;
+  object-position: center;
+}
+
+.thumbFallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 100%;
+  height: 100%;
+  padding: 4px;
+
+  font-size: 9px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--bp-color-text-tertiary, #6b7280);
+  text-align: center;
+
+  /* Break long alt text into multiple lines rather than overflowing
+   * the 72x48 frame. `word-break` is aggressive but appropriate --
+   * a URL-like alt text has no natural break points. */
+  word-break: break-word;
+  overflow: hidden;
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Pagination
+ * ───────────────────────────────────────────────────────────────── */
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+
+  padding-top: 12px;
+
+  border-top: 1px solid var(--bp-color-border-subtle, #e5e7eb);
+}
+
+.paginationLink {
+  display: inline-flex;
+  align-items: center;
+
+  padding: 6px 12px;
+
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--bp-color-text-secondary, #4b5563);
+  text-decoration: none;
+
+  background: var(--bp-color-surface-default, #ffffff);
+  border: 1px solid var(--bp-color-border-default, #d1d5db);
+  border-radius: var(--bp-radius-sm, 6px);
+
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.paginationLink:hover {
+  background: var(--bp-color-surface-hover, #f3f4f6);
+  border-color: var(--bp-color-border-strong, #9ca3af);
+  color: var(--bp-color-text-primary, #111827);
+}
+
+.paginationLink:focus-visible {
+  outline: 2px solid var(--bp-color-interactive-primary-bg, #2563eb);
+  outline-offset: 2px;
+}
+
+.paginationLinkDisabled {
+  /* The disabled state is a <span> -- no href, no navigation. Styled
+   * to match the enabled pagination link but muted so the operator
+   * sees it is inert. */
+  color: var(--bp-color-text-tertiary, #9ca3af);
+  background: var(--bp-color-surface-subtle, #f9fafb);
+  border-color: var(--bp-color-border-subtle, #e5e7eb);
+
+  cursor: not-allowed;
+}
+
+.paginationLinkDisabled:hover {
+  /* Override the general .paginationLink:hover -- a disabled span
+   * has nothing to hover into. */
+  color: var(--bp-color-text-tertiary, #9ca3af);
+  background: var(--bp-color-surface-subtle, #f9fafb);
+  border-color: var(--bp-color-border-subtle, #e5e7eb);
+}
+
+.paginationInfo {
+  font-size: 13px;
+  color: var(--bp-color-text-tertiary, #6b7280);
+}
