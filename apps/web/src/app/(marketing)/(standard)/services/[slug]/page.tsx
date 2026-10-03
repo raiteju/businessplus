@@ -3,22 +3,22 @@
  *
  * Renders `/services/[slug]` — the second stop in the browse → view →
  * add-to-quote flow. Every `ServiceCard` on the homepage and on
- * `/catalog` already links here; before this file that link 404'd.
+ * `/catalog` already links here.
  *
- * ═════════════════════════════════════════════════════════════════════
+ * ═══════════════════════════════════════════════════════════════════
  * WHAT THIS PAGE OWNS — AND WHAT IT DELIBERATELY DOES NOT
- * ═════════════════════════════════════════════════════════════════════
+ * ═══════════════════════════════════════════════════════════════════
  *
  *   Owns:
  *     - Breadcrumb (All services / {Category})
  *     - H1 with the "in {City}" suffix appended at render time
- *     - Hero image slot (placeholder until Cloudinary loader lands)
+ *     - Hero image — WIRED to `mediaPublicIds[0]` via
+ *       `buildCloudinaryUrl` (see "IMAGE — HERO IS LIVE" below)
  *     - Description section
  *     - The interactive quote form — delegated to the
- *       `ServiceQuoteForm` Client Component (see "FORM — CLIENT
- *       COMPONENT BOUNDARY" below)
+ *       `ServiceQuoteForm` Client Component
  *     - Related services grid (reuses `ServiceCard`)
- *     - Partner CTA banner (reuses `PartnerCTA` from components/marketing/)
+ *     - Partner CTA banner (reuses `PartnerCTA`)
  *
  *   Does NOT own:
  *     - The 2-tier header and the `<SiteFooter>`. Those come from
@@ -26,18 +26,18 @@
  *       returns a plain `<div className="container">` and NOT a
  *       `<main>` — nested landmarks are invalid HTML (§27 #163) and
  *       the skip-link target must be unique (§27 #164).
- *     - Form submission state. That lives entirely inside
+ *     - Form submission state. That lives inside
  *       `ServiceQuoteForm`, which owns `useTransition`, error
  *       display, and success feedback.
  *
- * ═════════════════════════════════════════════════════════════════════
+ * ═══════════════════════════════════════════════════════════════════
  * FORM — CLIENT COMPONENT BOUNDARY
- * ═════════════════════════════════════════════════════════════════════
+ * ═══════════════════════════════════════════════════════════════════
  *
  *   This page is a Server Component. It renders `<ServiceQuoteForm />`
  *   and passes two serializable props:
  *
- *       serviceId  — `result.service.id`              (string)
+ *       serviceId  — `result.service.id`               (string)
  *       fields     — `result.service.formSchema.fields` (FormField[])
  *
  *   `FormField` is a plain discriminated union of readonly data
@@ -50,9 +50,9 @@
  *   what questions the customer answers. This page contributes
  *   nothing to the form except which service is being asked about.
  *
- * ═════════════════════════════════════════════════════════════════════
+ * ═══════════════════════════════════════════════════════════════════
  * DATA — TWO FETCHES, BOTH CACHED, NO N+1
- * ═════════════════════════════════════════════════════════════════════
+ * ═══════════════════════════════════════════════════════════════════
  *
  *   `fetchServiceBySlug(slug, citySlug)` returns the full
  *   `ServiceWithMeta` (`{ service, category, city }`) in one response.
@@ -70,9 +70,9 @@
  *   404 route. This is the documented "detail → null on miss"
  *   contract from `lib/catalog.ts` (its file header, ERROR MODEL).
  *
- * ═════════════════════════════════════════════════════════════════════
+ * ═══════════════════════════════════════════════════════════════════
  * CITY — URL OVERRIDE, THEN VISITOR DEFAULT
- * ═════════════════════════════════════════════════════════════════════
+ * ═══════════════════════════════════════════════════════════════════
  *
  *   `?city=<slug>` overrides the visitor's resolved city for this
  *   render — same contract as `/catalog` (`(standard)/catalog/page.tsx`),
@@ -85,41 +85,67 @@
  *   duplicate call here after the layout already resolved it costs
  *   one header read, not two.
  *
- * ═════════════════════════════════════════════════════════════════════
- * IMAGE — HERO IS A PLACEHOLDER THIS SLICE
- * ═════════════════════════════════════════════════════════════════════
+ * ═══════════════════════════════════════════════════════════════════
+ * IMAGE — HERO IS LIVE (REVISED FROM THE PREVIOUS REVISION)
+ * ═══════════════════════════════════════════════════════════════════
  *
- *   `Service.mediaPublicIds` holds Cloudinary public IDs, not URLs.
- *   The URL builder is deferred (§24 #11) — the same deferral
- *   `ServiceCard.tsx` documents for its thumbnail. Until the builder
- *   lands, the hero renders a fixed-aspect placeholder div. When it
- *   lands, the swap is one expression: `mediaPublicIds[0]` →
- *   transformed URL → `style={{ backgroundImage: url(...) }}`.
+ *   The previous revision rendered the hero as a fixed-aspect
+ *   placeholder and documented the wire-up as deferred:
  *
- * ═════════════════════════════════════════════════════════════════════
- * HISTORY — WHAT CHANGED THIS REVISION
- * ═════════════════════════════════════════════════════════════════════
+ *     "When it lands, the swap is one expression: mediaPublicIds[0]
+ *      → transformed URL → style={{ backgroundImage: url(...) }}."
  *
- *   The previous revision of this file rendered the form inline as a
- *   disabled preview — every control was `disabled` and the submit
- *   button carried `disabled` as a permanent attribute, because the
- *   Server Action that would accept the submission did not yet exist.
+ *   That swap has landed. The page now:
  *
- *   This revision:
- *     1. Deletes the inline disabled-form markup.
- *     2. Deletes the two module-private helpers (`renderFieldControl`,
- *        `fieldSpansFullRow`) that rendered the preview — both moved
- *        into `ServiceQuoteForm.tsx` and were extended there for the
- *        enabled state.
- *     3. Deletes the now-unused imports (`FormField`, `ReactNode`).
- *     4. Renders `<ServiceQuoteForm />` with the two serializable
- *        props described above.
+ *     1. Reads `result.service.mediaPublicIds[0]` (the card
+ *        thumbnail, per the admin slice's convention).
+ *     2. Resolves it to a URL via `buildCloudinaryUrl` — the same
+ *        helper the admin service media manager uses.
+ *     3. Sets it as an inline `background-image` on the hero div.
  *
- *   The `page.module.css` classes that used to style the inline form
- *   (`.formCard`, `.formGrid`, `.field`, `.fieldLabel`, `.control`,
- *   `.optionGroup`, `.option`, `.submitBtn`) are now orphaned in the
- *   stylesheet. They will be pruned in a follow-up turn — the current
- *   file no longer references any of them.
+ *   WHY `buildCloudinaryUrl` RETURNS `string | undefined`, AND WHY
+ *   THE PAGE GUARDS IT:
+ *
+ *     The helper follows this codebase's lookup-helper convention
+ *     (`styles.X`, `Record<Union, ...>`) — it returns `string |
+ *     undefined` under `noUncheckedIndexedAccess`. A malformed or
+ *     unregistered publicId yields `undefined`, NOT a throw.
+ *
+ *     The page narrows that to `string | null` before deciding
+ *     whether the hero is loaded. A `null` renders the placeholder
+ *     — same visual state a service with `mediaPublicIds: []` gets.
+ *     This means a bad ID degrades to a placeholder instead of a
+ *     broken `url(undefined)` CSS value (which browsers silently
+ *     ignore, producing an empty hero with no visual signal).
+ *
+ *   WHY `background-image` AND NOT `<img>`:
+ *
+ *     The hero is a decorative, aspect-ratio-locked slot with the
+ *     H1 and breadcrumb above it. The design treats it as
+ *     background scenery, not content — it carries `aria-hidden="true"`
+ *     because the service name is already announced by the H1.
+ *     `background-image` + a fixed aspect ratio in `page.module.css`
+ *     is the correct tool; an `<img>` would need `object-fit: cover`
+ *     and the same aspect-ratio plumbing to achieve the same result.
+ *
+ *   CACHE INVALIDATION — THE FIVE-MINUTE WINDOW:
+ *
+ *     The admin service update action calls
+ *     `revalidatePath('/', 'layout')`, which invalidates the RSC
+ *     tree but does NOT purge tag-tagged fetch caches. The catalog
+ *     fetcher tags this request under
+ *     `CATALOG_TAGS.service(slug)` with a 5-minute TTL
+ *     (`REVALIDATE.service = 60 * 5`). So an asset attached in the
+ *     admin console can take up to five minutes to appear on the
+ *     public page — or may be bypassed with a hard refresh that
+ *     clears the fetch cache.
+ *
+ *     This is a documented trade-off, not a bug: catalog data
+ *     changes rarely, and a 5-minute freshness window is the
+ *     fetcher's intentional tier. A follow-up will add
+ *     `revalidateTag(CATALOG_TAGS.service(slug))` to the admin
+ *     service write actions so the public page reflects edits
+ *     immediately. Until then: hard-refresh to verify a change.
  */
 
 import type { Metadata } from 'next';
@@ -130,6 +156,7 @@ import { ServiceCard } from '../../../../../components/ServiceCard';
 import { ServiceQuoteForm } from '../../../../../components/ServiceQuoteForm';
 import { fetchServiceBySlug, fetchServicesForCity } from '../../../../../lib/catalog';
 import { getResolvedCity } from '../../../../../lib/city';
+import { buildCloudinaryUrl } from '../../../../../lib/cloudinary-url';
 
 import styles from './page.module.css';
 
@@ -232,9 +259,21 @@ export default async function ServiceDetailPage({
     RELATED_LIMIT,
   );
 
-  // Hero: `mediaPublicIds` holds Cloudinary IDs, not URLs. Builder is
-  // deferred (§24 #11). `hasHero` gates the placeholder styling.
-  const hasHero = result.service.mediaPublicIds.length > 0;
+  // Hero resolution. See "IMAGE — HERO IS LIVE" in the file header
+  // for the guard rationale and the cache-invalidation caveat.
+  //
+  // The guard narrows `string | undefined` (the helper's return type)
+  // to `string | null` (the local contract). A null renders the
+  // placeholder — same visual state a service with no media gets,
+  // and importantly NOT a broken `url(undefined)` CSS value.
+  const heroPublicId = result.service.mediaPublicIds[0];
+  const resolvedHeroUrl =
+    heroPublicId !== undefined ? buildCloudinaryUrl(heroPublicId) : undefined;
+  const heroUrl: string | null =
+    resolvedHeroUrl !== undefined && resolvedHeroUrl !== ''
+      ? resolvedHeroUrl
+      : null;
+  const hasHero = heroUrl !== null;
 
   return (
     <div className="container">
@@ -262,14 +301,26 @@ export default async function ServiceDetailPage({
 
           {/*
             Hero. Decorative — aria-hidden, background-image only.
-            Fixed aspect-ratio lives in page.module.css. `data-has-image`
-            is the CSS hook for placeholder vs. loaded styling; it will
-            flip to `true` once the Cloudinary URL builder is wired.
+            Fixed aspect-ratio lives in page.module.css.
+            `data-has-image` is the CSS hook for placeholder vs.
+            loaded styling: 'true' when a URL resolved, 'false'
+            when it did not (no media, or an unresolvable ID).
+
+            The inline `style` is conditionally applied: a null URL
+            leaves the div with only the placeholder styling from
+            the module. This keeps the placeholder path entirely in
+            CSS — a decision point that the CSS file can style
+            without knowing about the JSX's conditional.
           */}
           <div
             aria-hidden="true"
             className={styles.hero}
             data-has-image={hasHero ? 'true' : 'false'}
+            style={
+              hasHero
+                ? { backgroundImage: `url(${heroUrl})` }
+                : undefined
+            }
           />
 
           <section className={styles.section}>

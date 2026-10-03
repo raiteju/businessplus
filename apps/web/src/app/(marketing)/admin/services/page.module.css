@@ -1,0 +1,421 @@
+/*
+ * @businessplus/web -- admin services list page styles
+ *
+ * Palette (LOCAL -- see the note in admin/categories/page.module.css
+ * for the full explanation):
+ *   --bg-page         #fafafa
+ *   --bg-surface      #ffffff
+ *   --bg-subtle       #f5f5f5
+ *   --bg-hover        #f0f0f0
+ *   --border          #e5e5e5
+ *   --border-strong   #d4d4d4
+ *   --text-primary    #171717
+ *   --text-secondary  #525252
+ *   --text-muted      #737373
+ *   --accent          #2563eb
+ *   --accent-hover    #1d4ed8
+ *   --accent-contrast #ffffff
+ *   --green-bg        #dcfce7
+ *   --green-border    #bbf7d0
+ *   --green-text      #166534
+ *   --gray-bg         #f4f4f5
+ *   --gray-border     #e4e4e7
+ *   --gray-text       #52525b
+ *   --warn-bg         #fef3c7
+ *   --warn-border     #fde68a
+ *   --warn-text       #92400e
+ *
+ * PALETTE NOTE: this file documents its own palette for the same
+ * reason the categories page module does. If a shared palette or
+ * `@businessplus/ui-tokens` module exists, replace the block above
+ * with an import in a follow-up polish pass.
+ *
+ * ---------------------------------------------------------------------
+ * ROW CLASSES ARE MUTUALLY EXCLUSIVE -- DESCENDANT RULES MUST COVER BOTH
+ * ---------------------------------------------------------------------
+ *
+ *   Same rule as the categories page module. The `<tr>` element
+ *   gets EITHER `.row` OR `.rowInactive`, never both. Every
+ *   descendant selector that styles a row's CELLS must name BOTH
+ *   parent classes.
+ *
+ *   The cell rule below does this correctly -- see
+ *   `.row td, .rowInactive td`. A rule that named only `.row td`
+ *   silently skipped every inactive row (no padding, no
+ *   vertical-align, compressed height) -- a bug that shipped in the
+ *   FIRST version of the categories page module and is NOT
+ *   reintroduced here.
+ */
+
+/* -------------------------------------------------------------------------
+ * Page shell
+ * ------------------------------------------------------------------------- */
+
+.page {
+  padding: 32px;
+  max-width: 1400px;
+  margin: 0 auto;
+  color: #171717;
+}
+
+/* -------------------------------------------------------------------------
+ * Header
+ * ------------------------------------------------------------------------- */
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 32px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid #e5e5e5;
+}
+
+.headerText {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.title {
+  margin: 0 0 6px;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: #171717;
+}
+
+.subtitle {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #525252;
+  max-width: 640px;
+}
+
+.newButton {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 16px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #ffffff;
+  background-color: #2563eb;
+  border: 1px solid #2563eb;
+  border-radius: 6px;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.newButton:hover {
+  background-color: #1d4ed8;
+  border-color: #1d4ed8;
+}
+
+.newButton:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+/* -------------------------------------------------------------------------
+ * Empty state
+ * ------------------------------------------------------------------------- */
+
+.emptyState {
+  padding: 64px 32px;
+  text-align: center;
+  background-color: #ffffff;
+  border: 1px solid #e5e5e5;
+  border-radius: 8px;
+}
+
+.emptyTitle {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 600;
+  color: #171717;
+}
+
+.emptyBody {
+  margin: 0 auto 24px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #525252;
+  max-width: 420px;
+}
+
+.emptyButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 16px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #ffffff;
+  background-color: #2563eb;
+  border: 1px solid #2563eb;
+  border-radius: 6px;
+  text-decoration: none;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.emptyButton:hover {
+  background-color: #1d4ed8;
+  border-color: #1d4ed8;
+}
+
+.emptyButton:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+/* -------------------------------------------------------------------------
+ * Table wrapper
+ * ------------------------------------------------------------------------- */
+
+.tableWrap {
+  background-color: #ffffff;
+  border: 1px solid #e5e5e5;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+/* -------------------------------------------------------------------------
+ * Table head
+ * ------------------------------------------------------------------------- */
+
+.thead {
+  background-color: #f5f5f5;
+  border-bottom: 1px solid #e5e5e5;
+}
+
+.thead th {
+  padding: 12px 16px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #737373;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.thOrder    { width: 72px; }
+.thName     { width: auto; min-width: 240px; }
+.thCategory { width: 160px; }
+.thCities   { width: 160px; }
+.thPrice    { width: 130px; }
+.thStatus   { width: 110px; }
+.thUpdated  { width: 140px; }
+
+/* -------------------------------------------------------------------------
+ * Table body rows
+ *
+ * The two row classes are mutually exclusive -- see "ROW CLASSES ARE
+ * MUTUALLY EXCLUSIVE" in the file header. Every descendant selector
+ * that styles a row's CELLS must name BOTH parent classes.
+ * ------------------------------------------------------------------------- */
+
+.row {
+  border-bottom: 1px solid #e5e5e5;
+  transition: background-color 100ms ease;
+}
+
+.row:last-child {
+  border-bottom: none;
+}
+
+.row:hover {
+  background-color: #f0f0f0;
+}
+
+.rowInactive {
+  border-bottom: 1px solid #e5e5e5;
+  transition: background-color 100ms ease;
+  opacity: 0.65;
+}
+
+.rowInactive:last-child {
+  border-bottom: none;
+}
+
+.rowInactive:hover {
+  background-color: #f0f0f0;
+  opacity: 0.85;
+}
+
+/* Cell rule -- MUST list both row classes. See file header. */
+.row td,
+.rowInactive td {
+  padding: 14px 16px;
+  vertical-align: middle;
+  color: #171717;
+}
+
+/* -------------------------------------------------------------------------
+ * Table cells
+ * ------------------------------------------------------------------------- */
+
+.tdOrder {
+  font-variant-numeric: tabular-nums;
+  color: #737373;
+  font-size: 13px;
+}
+
+.tdName {
+  font-weight: 500;
+}
+
+.slugInline {
+  display: block;
+  margin-top: 3px;
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: #737373;
+}
+
+.tdCategory {
+  color: #525252;
+}
+
+.categoryText {
+  font-size: 13px;
+}
+
+.tdCities {
+  white-space: nowrap;
+}
+
+.tdPrice {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tdStatus {
+  white-space: nowrap;
+}
+
+.tdUpdated {
+  color: #737373;
+  font-size: 13px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* -------------------------------------------------------------------------
+ * Cell contents -- name link
+ * ------------------------------------------------------------------------- */
+
+.nameLink {
+  color: #171717;
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color 120ms ease, border-color 120ms ease;
+}
+
+.nameLink:hover {
+  color: #2563eb;
+  border-bottom-color: #2563eb;
+}
+
+.nameLink:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* -------------------------------------------------------------------------
+ * Cell contents -- price
+ * ------------------------------------------------------------------------- */
+
+.price {
+  font-size: 13px;
+  color: #171717;
+}
+
+.priceEmpty {
+  color: #a1a1aa;
+  font-size: 14px;
+}
+
+/* -------------------------------------------------------------------------
+ * Badges -- city count
+ *
+ * Three variants:
+ *   .cityBadge       -- normal "N cities" (N > 0)
+ *   .cityPaused      -- inline suffix "(M paused)" inside a normal badge
+ *   .cityBadgeWarn   -- "0 cities" in warn colors (stale fan-out signal)
+ * ------------------------------------------------------------------------- */
+
+.cityBadge {
+  display: inline-flex;
+  align-items: baseline;
+  padding: 3px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #171717;
+  background-color: #f5f5f5;
+  border: 1px solid #e5e5e5;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.cityPaused {
+  color: #737373;
+  font-weight: 400;
+  font-size: 11.5px;
+}
+
+.cityBadgeWarn {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #92400e;
+  background-color: #fef3c7;
+  border: 1px solid #fde68a;
+  border-radius: 999px;
+  white-space: nowrap;
+  cursor: help;
+}
+
+/* -------------------------------------------------------------------------
+ * Badges -- active/inactive status
+ * ------------------------------------------------------------------------- */
+
+.badgeActive {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #166534;
+  background-color: #dcfce7;
+  border: 1px solid #bbf7d0;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.badgeInactive {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #52525b;
+  background-color: #f4f4f5;
+  border: 1px solid #e4e4e7;
+  border-radius: 999px;
+  white-space: nowrap;
+}

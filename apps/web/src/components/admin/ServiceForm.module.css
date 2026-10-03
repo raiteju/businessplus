@@ -1,0 +1,583 @@
+/*
+ * @businessplus/web -- ServiceForm styles
+ *
+ * Palette (LOCAL -- see the note in admin/categories/page.module.css):
+ *   --bg-page         #fafafa
+ *   --bg-surface      #ffffff
+ *   --bg-subtle       #f5f5f5
+ *   --border          #e5e5e5
+ *   --border-strong   #d4d4d4
+ *   --text-primary    #171717
+ *   --text-secondary  #525252
+ *   --text-muted      #737373
+ *   --accent          #2563eb
+ *   --accent-hover    #1d4ed8
+ *   --accent-contrast #ffffff
+ *   --danger          #dc2626
+ *   --danger-hover    #b91c1c
+ *   --danger-bg       #fef2f2
+ *   --danger-border   #fecaca
+ *   --danger-text     #991b1b
+ *   --success-bg      #dcfce7
+ *   --success-border  #bbf7d0
+ *   --success-text    #166534
+ *   --warn-bg         #fef3c7
+ *   --warn-border     #fde68a
+ *   --warn-text       #92400e
+ *
+ * PALETTE NOTE: same local-palette discipline as the categories form
+ * module. If a shared palette or `@businessplus/ui-tokens` module
+ * exists, replace the block above with an import in a follow-up
+ * polish pass.
+ *
+ * ---------------------------------------------------------------------
+ * WHY THIS FILE DUPLICATES CategoryForm.module.css
+ * ---------------------------------------------------------------------
+ *
+ *   Nine of the 34 classes are new (warnBanner, warnLink, select,
+ *   jsonTextarea, inlineError, mediaEmpty, mediaList, mediaItem,
+ *   mediaId). The other 25 are byte-identical to the categories
+ *   form module.
+ *
+ *   Duplicating 25 classes to avoid an awkward partial-extraction
+ *   is the correct trade. A shared `form-base.module.css` covering
+ *   only the common subset would force every consumer to compose
+ *   two class references per element (`styles.form` +
+ *   `baseStyles.form`), which is noisier than the duplication it
+ *   removes.
+ *
+ *   The moment a THIRD form needs the same base, the extraction
+ *   becomes worth it -- three callers is a pattern. Two is a
+ *   coincidence. Same rule as the API repository helpers.
+ */
+
+/* -------------------------------------------------------------------------
+ * Form shell
+ * ------------------------------------------------------------------------- */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: 820px;
+}
+
+/* -------------------------------------------------------------------------
+ * Banners
+ *
+ * Three variants: error (destructive), success (confirmation), warn
+ * (advisory -- the 0-cities stale state, the no-categories dead-end).
+ * ------------------------------------------------------------------------- */
+
+.errorBanner {
+  padding: 12px 16px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #991b1b;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+}
+
+.successBanner {
+  padding: 12px 16px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #166534;
+  background-color: #dcfce7;
+  border: 1px solid #bbf7d0;
+  border-radius: 6px;
+}
+
+.warnBanner {
+  padding: 12px 16px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #92400e;
+  background-color: #fef3c7;
+  border: 1px solid #fde68a;
+  border-radius: 6px;
+}
+
+.warnLink {
+  color: #92400e;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  border-radius: 2px;
+}
+
+.warnLink:hover {
+  color: #78350f;
+}
+
+.warnLink:focus-visible {
+  outline: 2px solid #92400e;
+  outline-offset: 2px;
+}
+
+/* -------------------------------------------------------------------------
+ * Section
+ * ------------------------------------------------------------------------- */
+
+.section {
+  padding: 20px 24px;
+  background-color: #ffffff;
+  border: 1px solid #e5e5e5;
+  border-radius: 8px;
+}
+
+.sectionHeader {
+  margin-bottom: 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #e5e5e5;
+}
+
+.sectionTitle {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #171717;
+}
+
+.sectionDescription {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #525252;
+  max-width: 640px;
+}
+
+/* -------------------------------------------------------------------------
+ * Fields
+ * ------------------------------------------------------------------------- */
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px 20px;
+}
+
+@media (max-width: 640px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.label {
+  font-size: 13px;
+  font-weight: 500;
+  color: #171717;
+}
+
+.required {
+  color: #dc2626;
+  margin-left: 2px;
+}
+
+.helper {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #737373;
+}
+
+.helper code {
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  padding: 1px 4px;
+  background-color: #f5f5f5;
+  border: 1px solid #e5e5e5;
+  border-radius: 3px;
+  color: #525252;
+}
+
+/* -------------------------------------------------------------------------
+ * Inline errors (within a section)
+ *
+ * Distinct from the top-level .errorBanner -- this one sits INSIDE a
+ * section, above the offending field, and is scoped to that field's
+ * problem (a JSON parse error, an invalid price amount). The top
+ * banner is for whole-form failures (a 409 from the API, a 422 on
+ * the body).
+ * ------------------------------------------------------------------------- */
+
+.inlineError {
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #991b1b;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+}
+
+/* -------------------------------------------------------------------------
+ * Inputs
+ * ------------------------------------------------------------------------- */
+
+.input,
+.textarea,
+.select {
+  display: block;
+  width: 100%;
+  padding: 8px 12px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #171717;
+  background-color: #ffffff;
+  border: 1px solid #e5e5e5;
+  border-radius: 6px;
+  box-sizing: border-box;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.input:focus,
+.textarea:focus,
+.select:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+.input:disabled,
+.textarea:disabled,
+.select:disabled {
+  background-color: #f5f5f5;
+  color: #737373;
+  cursor: not-allowed;
+}
+
+.textarea {
+  resize: vertical;
+  min-height: 72px;
+}
+
+/* The select element gets a slightly narrower vertical padding so a
+   long option label doesn't push the control taller than the sibling
+   text inputs on the same grid row. */
+.select {
+  padding: 8px 32px 8px 12px;
+  appearance: none;
+  background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23737373' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'/%3e%3c/svg%3e");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 14px;
+  cursor: pointer;
+}
+
+.select:disabled {
+  cursor: not-allowed;
+}
+
+/*
+ * JSON textarea -- the formSchema editor. Monospace font for alignment
+ * of braces and keys; a slightly warmer background to hint "this is
+ * structured content"; taller default rows (set via the `rows`
+ * attribute on the element, not here); resize both axes since a large
+ * schema benefits from horizontal expansion.
+ */
+.jsonTextarea {
+  display: block;
+  width: 100%;
+  padding: 12px 14px;
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #171717;
+  background-color: #fafafa;
+  border: 1px solid #e5e5e5;
+  border-radius: 6px;
+  box-sizing: border-box;
+  resize: vertical;
+  tab-size: 2;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.jsonTextarea:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+  background-color: #ffffff;
+}
+
+.jsonTextarea:disabled {
+  background-color: #f5f5f5;
+  color: #737373;
+  cursor: not-allowed;
+}
+
+/* Hide the native number-input spinners -- the price amount is a
+   decimal value typed by the operator, and the spinner crowds the
+   72px-wide grid cell. */
+.input[type='number']::-webkit-outer-spin-button,
+.input[type='number']::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+/* -------------------------------------------------------------------------
+ * Media list -- edit-mode, read-only display of mediaPublicIds
+ * ------------------------------------------------------------------------- */
+
+.mediaEmpty {
+  margin: 0;
+  font-size: 13px;
+  color: #737373;
+  font-style: italic;
+}
+
+.mediaList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mediaItem {
+  display: flex;
+  align-items: center;
+  padding: 6px 10px;
+  background-color: #f5f5f5;
+  border: 1px solid #e5e5e5;
+  border-radius: 5px;
+}
+
+.mediaId {
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: #525252;
+  word-break: break-all;
+  line-height: 1.4;
+}
+
+/* -------------------------------------------------------------------------
+ * Checkbox
+ * ------------------------------------------------------------------------- */
+
+.checkboxLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: #171717;
+  cursor: pointer;
+  user-select: none;
+}
+
+.checkboxLabel input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #2563eb;
+  cursor: pointer;
+}
+
+.checkboxLabel input[type='checkbox']:disabled {
+  cursor: not-allowed;
+}
+
+/* -------------------------------------------------------------------------
+ * Actions
+ * ------------------------------------------------------------------------- */
+
+.actions {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 4px;
+  flex-wrap: wrap;
+}
+
+.actionsPrimary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.actionsDestructive {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.submitButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 18px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: #ffffff;
+  background-color: #2563eb;
+  border: 1px solid #2563eb;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.submitButton:hover:not(:disabled) {
+  background-color: #1d4ed8;
+  border-color: #1d4ed8;
+}
+
+.submitButton:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.submitButton:disabled {
+  background-color: #93c5fd;
+  border-color: #93c5fd;
+  cursor: not-allowed;
+}
+
+.cancelLink {
+  display: inline-flex;
+  align-items: center;
+  padding: 10px 4px;
+  font-size: 14px;
+  color: #525252;
+  text-decoration: none;
+  border-radius: 4px;
+  transition: color 120ms ease;
+}
+
+.cancelLink:hover {
+  color: #171717;
+  text-decoration: underline;
+}
+
+.cancelLink:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+/* -------------------------------------------------------------------------
+ * Delete path
+ * ------------------------------------------------------------------------- */
+
+.deleteButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 16px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: #dc2626;
+  background-color: transparent;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.deleteButton:hover:not(:disabled) {
+  background-color: #fef2f2;
+  border-color: #dc2626;
+}
+
+.deleteButton:focus-visible {
+  outline: 2px solid #dc2626;
+  outline-offset: 2px;
+}
+
+.deleteButton:disabled {
+  color: #a1a1aa;
+  border-color: #e5e5e5;
+  cursor: not-allowed;
+}
+
+.deleteConfirm {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  flex-wrap: wrap;
+}
+
+.deleteConfirmText {
+  font-size: 13px;
+  color: #991b1b;
+  line-height: 1.4;
+}
+
+.deleteConfirmCancel {
+  padding: 6px 12px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: #525252;
+  background-color: #ffffff;
+  border: 1px solid #e5e5e5;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.deleteConfirmCancel:hover:not(:disabled) {
+  background-color: #f5f5f5;
+  border-color: #d4d4d4;
+}
+
+.deleteConfirmCancel:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.deleteConfirmCancel:disabled {
+  color: #a1a1aa;
+  cursor: not-allowed;
+}
+
+.deleteConfirmConfirm {
+  padding: 6px 14px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: #ffffff;
+  background-color: #dc2626;
+  border: 1px solid #dc2626;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.deleteConfirmConfirm:hover:not(:disabled) {
+  background-color: #b91c1c;
+  border-color: #b91c1c;
+}
+
+.deleteConfirmConfirm:focus-visible {
+  outline: 2px solid #dc2626;
+  outline-offset: 2px;
+}
+
+.deleteConfirmConfirm:disabled {
+  background-color: #fca5a5;
+  border-color: #fca5a5;
+  cursor: not-allowed;
+}

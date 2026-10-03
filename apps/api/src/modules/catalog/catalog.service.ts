@@ -54,17 +54,42 @@
  *   (independence from request-scoped data) is not worth the cost
  *   because this module is only ever called from HTTP controllers.
  *
- * WHY thumbnailUrl IS null IN PHASE 4
+ * ---------------------------------------------------------------------
+ * THUMBNAIL URL — NOW POPULATED (REVISED FROM THE PHASE 4 STUB)
+ * ---------------------------------------------------------------------
  *
- *   `ServiceCardData.thumbnailUrl` comes from the first element of
- *   `mediaPublicIds` via a Cloudinary URL builder. That builder needs
- *   `CLOUDINARY_CLOUD_NAME` from env, which is not yet in the env
- *   schema — adding it is a Phase 4 follow-up that ships alongside
- *   `config/cloudinary.ts` and the upload endpoints. Until then, the
- *   field is set to `null`, which the wire contract explicitly permits
- *   (`readonly thumbnailUrl: string | null`). The frontend renders its
- *   empty state. This is honest: we ship `null` with a comment, not a
- *   fake URL.
+ *   A previous revision of this file set `thumbnailUrl: null`
+ *   unconditionally, on the reasoning that the Cloudinary URL builder
+ *   was a "Phase 4 follow-up". The comment even named the file the
+ *   builder would land in:
+ *
+ *     "adding it is a Phase 4 follow-up that ships alongside
+ *      `config/cloudinary.ts` and the upload endpoints."
+ *
+ *   That follow-up has landed. `config/cloudinary.ts` now exists, and
+ *   the card assembly loop populates `thumbnailUrl` from
+ *   `mediaPublicIds[0]` via `buildCloudinaryUrl`.
+ *
+ *   Services with no media still receive `null` — the wire contract
+ *   permits it (`readonly thumbnailUrl: string | null`) and the
+ *   frontend card (`ServiceCard.tsx`) has always consumed that field
+ *   correctly. The card was rendering its placeholder because the API
+ *   shipped `null` for EVERY service; that was the bug, and this
+ *   revision is the fix.
+ *
+ *   The builder's default transform (`f_auto,q_auto,w_600`) is a
+ *   card-size preview — see `config/cloudinary.ts`'s header for the
+ *   byte-efficiency rationale versus the original `secureUrl`.
+ *
+ *   CACHE NOTE: the returned card data is cached under
+ *   `bp:catalog:city:<cityId>:services:<category|all>` for
+ *   `GEO_CACHE_TTL_SECONDS` (10 min). A media change to a service
+ *   does NOT invalidate this cache — the next read of the affected
+ *   city list will serve the stale thumbnail until TTL expiry. In
+ *   DEVELOPMENT the Redis cache is disabled
+ *   (`tryGetRedisClient()` returns null), so the fix is visible
+ *   immediately; in production, cache invalidation on admin writes
+ *   is a tracked follow-up.
  */
 
 import {
@@ -72,6 +97,7 @@ import {
   GEO_CACHE_TTL_SECONDS,
 } from '@businessplus/shared-config';
 
+import { buildCloudinaryUrl } from '../../config/cloudinary';
 import { tryGetRedisClient } from '../../config/redis';
 import { ApiError } from '../../shared/core/ApiError';
 
@@ -307,6 +333,10 @@ export interface ListServicesInCityOptions {
  *   5. Assemble card data. Services whose category did not resolve are
  *      silently dropped — a service whose parent category is inactive
  *      is not valid display data for a catalog listing.
+ *
+ * The `thumbnailUrl` on each card comes from `mediaPublicIds[0]` via
+ * `buildCloudinaryUrl` — see "THUMBNAIL URL — NOW POPULATED" in the
+ * file header for the fix rationale and the cache-freshness caveat.
  */
 export async function listServicesInCity(
   city: City,
@@ -372,6 +402,18 @@ export async function listServicesInCity(
 
     const providerCount = await repo.countProvidersForService(service.id);
 
+    // First media asset becomes the card thumbnail. `undefined` when
+    // the service has no media; `buildCloudinaryUrl` additionally
+    // returns `null` when Cloudinary is not configured. Either path
+    // lands the correct `null` on the wire — the frontend renders its
+    // placeholder. See "THUMBNAIL URL — NOW POPULATED" in the file
+    // header.
+    const firstMediaId = service.mediaPublicIds[0];
+    const thumbnailUrl =
+      firstMediaId !== undefined
+        ? buildCloudinaryUrl(firstMediaId)
+        : null;
+
     cards.push({
       id: service.id,
       name: service.name,
@@ -382,8 +424,7 @@ export async function listServicesInCity(
       categorySlug: category.slug,
       cityId: city.id,
       cityName: city.name,
-      // See file header — Cloudinary URL builder is a Phase 4 follow-up.
-      thumbnailUrl: null,
+      thumbnailUrl,
       startingPrice: service.startingPrice,
       providerCount,
     });

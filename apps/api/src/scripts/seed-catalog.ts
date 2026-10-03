@@ -3,55 +3,136 @@
  *
  * Seeds a realistic starter catalog: 3 categories, 6 services, and one
  * ServiceArea row per service × active city. Run once after a fresh DB
- * is provisioned, and again any time the seed data below changes.
+ * is provisioned.
  *
- * UPSERT-BASED (like seed-geo.ts, not seed-admin.ts):
+ * ---------------------------------------------------------------------
+ * UPSERT-BASED (like seed-geo.ts, not seed-admin.ts) -- BUT
+ * CREATE-ONLY FOR ADMIN-OWNED FIELDS
+ * ---------------------------------------------------------------------
+ *
  *   Categories, services, and service areas have no user-generated
- *   state. Tuning a description or adding a new service SHOULD take
- *   effect on the next run, and re-running must never fail with a
- *   duplicate-key error. This mirrors the reasoning in seed-geo.ts.
+ *   state. Re-running the seed must never fail with a duplicate-key
+ *   error, and adding a NEW service or category to the arrays below
+ *   SHOULD take effect on the next run. This mirrors the reasoning in
+ *   seed-geo.ts.
  *
- * DEPENDENCIES — RUN seed-geo.ts FIRST
+ *   Since the admin category CRUD surface shipped (`/admin/categories`,
+ *   v34), the seed is CREATE-ONLY for every field the admin console
+ *   can edit -- see "CREATE-ONLY FOR ADMIN-OWNED FIELDS" below for the
+ *   full reasoning and the list of affected fields.
+ *
+ * ---------------------------------------------------------------------
+ * CREATE-ONLY FOR ADMIN-OWNED FIELDS (v34 -- ADMIN CATEGORY SLICE)
+ * ---------------------------------------------------------------------
+ *
+ *   BEFORE the admin category CRUD surface shipped, this seed was the
+ *   ONLY writer for `categories` and `services`. `$set` on every field
+ *   meant a re-run would overwrite any manual DB edit -- which was
+ *   fine while there WAS no manual edit path: the seed file WAS the
+ *   edit path, and the fact that a re-run reflected the current file
+ *   was the entire point.
+ *
+ *   With `/admin/categories` live, that discipline is now actively
+ *   dangerous. An operator who flips a category's `isActive` to
+ *   `false` to hide it during a content audit would find it silently
+ *   flipped back to `true` the next time anyone ran this seed. Same
+ *   for `order`, `name`, `description`, `icon`, and the meta
+ *   overrides on both categories and services. The admin's edit is a
+ *   deliberate act; the seed's overwrite is a side effect of a
+ *   scheduled or ad-hoc maintenance command that has no idea what it
+ *   is destroying.
+ *
+ *   The fix mirrors `seed-config.ts`'s "IDEMPOTENT -- CREATE-ONLY"
+ *   pattern: every admin-owned field moves from `$set` to
+ *   `$setOnInsert`. The seed STILL CREATES a category or service that
+ *   does not exist. It NEVER OVERWRITES one that does. Re-running is
+ *   safe for the operator and safe for the admin's edits.
+ *
+ *   CONSEQUENCE -- EDITING THIS FILE NO LONGER UPDATES EXISTING ROWS.
+ *   Changing a `description` in the CATEGORIES or SERVICES array below
+ *   and re-running the seed does NOT propagate that change to rows
+ *   already in the DB. That is the intended behavior: the admin
+ *   console is now the update path for existing rows. If a data fix
+ *   is genuinely needed in production, it is an explicit migration
+ *   script, not a seed re-run. The seeding script's job is to get a
+ *   fresh database to a known starting state; keeping an existing
+ *   database in sync with a file is a different job with different
+ *   safety properties, and it is not this script's job.
+ *
+ *   `ServiceArea` was ALREADY using `$setOnInsert` -- its row's
+ *   `isPaused` flag has been an admin decision since v27, and the
+ *   seed has never touched it. No change there.
+ *
+ *   `slug` STAYS as the find key on every upsert -- it is the stable
+ *   identity of the row. On insert, `slug` is included in the
+ *   `$setOnInsert` payload so the new row carries it. On existing
+ *   rows, nothing about the row is touched.
+ *
+ *   The section that follows ("DEPENDENCIES") and the section after
+ *   it ("WHY NO PRUNING") are the same pre-existing reasoning that
+ *   has always governed this file. Read them alongside this section
+ *   -- they explain WHY the seed does not delete rows and WHY it
+ *   cannot run before geo, and both reasons are unchanged.
+ *
+ * ---------------------------------------------------------------------
+ * DEPENDENCIES -- RUN seed-geo.ts FIRST
+ * ---------------------------------------------------------------------
  *
  *   This script queries `cities` to fan out ServiceArea rows. If no
  *   active cities exist, the seed does nothing and exits with an
  *   actionable error message. Run order: seed-admin → seed-geo →
  *   seed-catalog.
  *
+ * ---------------------------------------------------------------------
  * WHY NO PRUNING
+ * ---------------------------------------------------------------------
  *
  *   If a service is removed from the SEED_SERVICES array, this script
  *   does NOT delete its document or its ServiceArea rows. Pruning was
  *   considered and rejected: it would silently delete any admin-curated
  *   content the moment someone rearranged the seed file. The correct
- *   way to remove a service is the admin UI (Phase 13), which flips
- *   `isActive: false` — the same soft-hide pattern used everywhere else.
- *   Orphan services are harmless: they simply don't appear in listings.
+ *   way to remove a service is the admin UI, which flips
+ *   `isActive: false` -- the same soft-hide pattern used everywhere
+ *   else. Orphan services are harmless: they simply don't appear in
+ *   listings.
  *
+ *   The create-only discipline below is the OTHER HALF of this same
+ *   reasoning: not only does the seed refuse to delete a row an admin
+ *   might have curated, it also refuses to overwrite one.
+ *
+ * ---------------------------------------------------------------------
  * WHY NO BANNERS HERE
+ * ---------------------------------------------------------------------
  *
- *   Banner campaigns are editorial, not seed data — they depend on
+ *   Banner campaigns are editorial, not seed data -- they depend on
  *   marketing timing and creatives that don't exist yet. The banner
  *   endpoint returns `{ banner: null }` cleanly when the collection is
  *   empty, which is a valid production state. Sample banners will land
  *   as a separate fixture for the web team in Phase 14.
  *
+ * ---------------------------------------------------------------------
  * IDEMPOTENT INDEX CREATION
+ * ---------------------------------------------------------------------
  *
  *   Calls `createIndexes()` on all four catalog models. In production,
  *   `autoIndex: false` means indexes are built here, not at app boot
- *   (same discipline as seed-geo.ts).
+ *   (same discipline as seed-geo.ts). `createIndexes()` is the
+ *   non-destructive variant -- it does NOT drop indexes the schema
+ *   does not declare. `syncIndexes()` would, and is never used in
+ *   this repo.
  *
+ * ---------------------------------------------------------------------
  * Usage (from the repo root):
+ * ---------------------------------------------------------------------
  *
  *   npm run seed:catalog --workspace=@businessplus/api
  *
  * Environment variables required:
- *   MONGODB_URI, MONGODB_DB_NAME — same as the API.
+ *   MONGODB_URI, MONGODB_DB_NAME -- same as the API.
  *
  * Exit codes:
- *   0 — success
- *   1 — fatal error (DB failure, no active cities, integrity check failure)
+ *   0 -- success
+ *   1 -- fatal error (DB failure, no active cities, integrity check failure)
  */
 
 import { Types } from 'mongoose';
@@ -506,14 +587,37 @@ function fail(message: string, err?: unknown): never {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Upsert primitives
+// Ensure primitives
+//
+// All three use `$setOnInsert` -- see "CREATE-ONLY FOR ADMIN-OWNED
+// FIELDS" in the file header for why. The verbs below are
+// "ensure<Thing>" rather than "upsert<Thing>": the operation creates a
+// missing row but NEVER updates an existing one, which is a different
+// guarantee than the traditional upsert.
 // ─────────────────────────────────────────────────────────────────────────────
 
-async function upsertCategory(seed: CategorySeed): Promise<Types.ObjectId> {
+/**
+ * Ensure a category with this slug exists, creating it if not.
+ *
+ * CREATE-ONLY for the payload fields -- see "CREATE-ONLY FOR
+ * ADMIN-OWNED FIELDS" in the file header. On an existing row this is a
+ * no-op that returns the current `_id`; on a missing row every field
+ * from the seed is written via `$setOnInsert`.
+ *
+ * The unique index on `slug` (see Category.model.ts) makes the upsert
+ * a single round-trip, not a check-then-insert race. Two concurrent
+ * runs of this seed would still converge on one document.
+ *
+ * `setDefaultsOnInsert: true` keeps the schema's own defaults applying
+ * on insert. `isActive` is hardcoded to `true` on insert, matching the
+ * seed's intent -- an operator who wants a hidden category flips it
+ * after creation via the admin console.
+ */
+async function ensureCategory(seed: CategorySeed): Promise<Types.ObjectId> {
   const doc = await Category.findOneAndUpdate(
     { slug: seed.slug },
     {
-      $set: {
+      $setOnInsert: {
         name: seed.name,
         slug: seed.slug,
         description: seed.description,
@@ -531,12 +635,28 @@ async function upsertCategory(seed: CategorySeed): Promise<Types.ObjectId> {
     .exec();
 
   if (!doc) {
-    throw new Error(`upsertCategory returned null for slug=${seed.slug}`);
+    throw new Error(`ensureCategory returned null for slug=${seed.slug}`);
   }
   return doc._id;
 }
 
-async function upsertService(
+/**
+ * Ensure a service with this slug exists, creating it if not.
+ *
+ * CREATE-ONLY for the payload fields -- same contract as
+ * `ensureCategory`. The header explains why. On an existing row, this
+ * is a no-op that returns the current `_id`. In particular, an admin's
+ * edit to `startingPrice`, `formSchema`, `mediaPublicIds`, `isActive`,
+ * or `order` on an existing service is NOT clobbered by a re-run of
+ * this seed.
+ *
+ * The `categoryId` argument is looked up from `categoryIdBySlug` by the
+ * caller. On insert it is the FK; on existing rows, the CURRENT value
+ * is preserved -- even if the seed's `categorySlug` has changed. Moving
+ * a service to a different category is an admin action, not a seed
+ * action.
+ */
+async function ensureService(
   seed: ServiceSeed,
   categoryId: Types.ObjectId,
 ): Promise<Types.ObjectId> {
@@ -551,7 +671,7 @@ async function upsertService(
   const doc = await Service.findOneAndUpdate(
     { slug: seed.slug },
     {
-      $set: {
+      $setOnInsert: {
         categoryId,
         name: seed.name,
         slug: seed.slug,
@@ -573,7 +693,7 @@ async function upsertService(
     .exec();
 
   if (!doc) {
-    throw new Error(`upsertService returned null for slug=${seed.slug}`);
+    throw new Error(`ensureService returned null for slug=${seed.slug}`);
   }
   return doc._id;
 }
@@ -583,9 +703,11 @@ async function upsertService(
  * on the unique compound index so re-runs are no-ops when the row is
  * already present.
  *
- * Does NOT touch `isPaused` on an existing row — that flag is an admin
- * decision (Phase 13) and re-running the seed must not silently unpause
- * a service that was deliberately paused.
+ * Does NOT touch `isPaused` on an existing row -- that flag is an admin
+ * decision and re-running the seed must not silently unpause a service
+ * that was deliberately paused. This has been true since the flag was
+ * introduced; the v34 create-only discipline extended the same
+ * protection to the category and service payloads.
  */
 async function ensureServiceArea(
   serviceId: Types.ObjectId,
@@ -655,21 +777,21 @@ async function main(): Promise<void> {
     slugs: cities.map((c) => c.slug),
   });
 
-  // ── 4. Upsert categories ───────────────────────────────────────────────
+  // ── 4. Ensure categories ───────────────────────────────────────────────
 
   const categoryIdBySlug = new Map<string, Types.ObjectId>();
 
   for (const seed of CATEGORIES) {
     try {
-      const id = await upsertCategory(seed);
+      const id = await ensureCategory(seed);
       categoryIdBySlug.set(seed.slug, id);
-      log('Category upserted', { slug: seed.slug, id: id.toString() });
+      log('Category ensured', { slug: seed.slug, id: id.toString() });
     } catch (err) {
-      fail(`Failed to upsert category slug=${seed.slug}`, err);
+      fail(`Failed to ensure category slug=${seed.slug}`, err);
     }
   }
 
-  // ── 5. Upsert services ─────────────────────────────────────────────────
+  // ── 5. Ensure services ─────────────────────────────────────────────────
 
   const serviceIds: Types.ObjectId[] = [];
 
@@ -682,15 +804,15 @@ async function main(): Promise<void> {
       );
     }
     try {
-      const id = await upsertService(seed, categoryId);
+      const id = await ensureService(seed, categoryId);
       serviceIds.push(id);
-      log('Service upserted', {
+      log('Service ensured', {
         slug: seed.slug,
         categorySlug: seed.categorySlug,
         id: id.toString(),
       });
     } catch (err) {
-      fail(`Failed to upsert service slug=${seed.slug}`, err);
+      fail(`Failed to ensure service slug=${seed.slug}`, err);
     }
   }
 

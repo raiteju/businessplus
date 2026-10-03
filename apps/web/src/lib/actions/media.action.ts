@@ -3,32 +3,87 @@
 /**
  * @businessplus/web - media Server Actions
  *
- * Server Actions that mediate the Web app's media-registry mutations.
- * Two actions today:
+ * Server Actions that mediate the Web app's media-registry surface.
+ * Four actions today:
  *
- *   recordUpload(input)      POST   /uploads/record
- *   deleteUpload(id)         DELETE /uploads/:id
+ *   recordUpload(input)      POST   /uploads/record    (write, user)
+ *   deleteUpload(id)         DELETE /uploads/:id       (write, user)
+ *   listMyMedia(query)       GET    /uploads/mine      (read,  user)
+ *   listAdminMedia(query)    GET    /admin/media       (read,  admin)
  *
- * Both are called AFTER a browser-side Cloudinary upload has succeeded
- * (for `recordUpload`) or when the user explicitly removes an asset
- * from their library (for `deleteUpload`). Neither touches Cloudinary
- * directly -- the signature request is done from the browser in
- * `lib/cloudinary.ts`, the destroy call is done server-side by the
- * API's `media.service.ts`.
+ * The two writes are called AFTER a browser-side Cloudinary upload
+ * has succeeded (for `recordUpload`) or when the user explicitly
+ * removes an asset from their library (for `deleteUpload`). Neither
+ * touches Cloudinary directly -- the signature request is done from
+ * the browser in `lib/cloudinary.ts`, the destroy call is done
+ * server-side by the API's `media.service.ts`.
+ *
+ * The two reads exist because a Client Component cannot call the
+ * underlying fetchers directly -- see "WHY READS LIVE IN THIS FILE".
  *
  * ---------------------------------------------------------------------
- * WHY SERVER ACTIONS, NOT CLIENT FETCHES
+ * WHY READS LIVE IN THIS FILE (AND WHY THEY ARE SERVER ACTIONS)
  * ---------------------------------------------------------------------
  *
- *   Every flow needs:
+ *   `listMyMedia` and `listAdminMedia` are READS. Server Actions are
+ *   conventionally for writes with revalidation, and a first pass at
+ *   this file omitted the reads on that reasoning. The additions are
+ *   a deliberate exception, justified by three concrete constraints:
  *
- *     1. Access to the caller's session cookies (HttpOnly).
- *     2. A cache invalidation pass after the write.
- *     3. A structured result the caller can branch on.
+ *     1. THE CONSUMERS ARE CLIENT COMPONENTS. `ServiceMediaManager`
+ *        renders inside `ServiceForm.tsx` -- a `'use client'` file.
+ *        It needs to fetch media when the operator opens the library
+ *        picker panel.
  *
- *   Server Actions supply all three. Same posture as
- *   `review.action.ts`, `notification.action.ts`, and
- *   `quotation.action.ts`.
+ *     2. THE SESSION COOKIE IS HTTPONLY. `lib/media.ts`'s
+ *        `fetchMyUploads` and `lib/admin-media.ts`'s
+ *        `fetchAdminMediaOverview` both use `authedApiFetch`, which
+ *        reads the `bp_access` cookie server-side. That cookie is
+ *        NOT readable from the browser.
+ *
+ *     3. A NEW API ROUTE HANDLER WOULD BE HEAVIER. The alternative
+ *        is an `app/api/...` route that forwards the cookie -- a
+ *        second file, a second URL, a second contract. A Server
+ *        Action gets the same result in a few lines.
+ *
+ *   The two reads do NOT call `revalidatePath`. Revalidating a
+ *   layout after a READ is a no-op. Reads leave the cache alone;
+ *   the write actions above handle the invalidation.
+ *
+ * ---------------------------------------------------------------------
+ * WHY TWO READ ACTIONS (listMyMedia AND listAdminMedia)
+ * ---------------------------------------------------------------------
+ *
+ *   The two wrap DIFFERENT endpoints with DIFFERENT ownership
+ *   predicates and DIFFERENT wire shapes:
+ *
+ *     listMyMedia(query)      -> /uploads/mine    (caller's own)
+ *                             -> Paginated<MediaAsset>
+ *
+ *     listAdminMedia(query)   -> /admin/media     (platform-wide)
+ *                             -> Paginated<AdminMediaAssetSummary>
+ *
+ *   The USER-scoped source (`/uploads/mine`) is the correct source
+ *   for a CUSTOMER-facing picker -- e.g. a review composer that
+ *   attaches photos, or a profile editor that swaps an avatar. A
+ *   customer only sees their own uploads.
+ *
+ *   The ADMIN-scoped source (`/admin/media`) is the correct source
+ *   for an ADMIN authoring surface -- e.g. the service media picker
+ *   in the admin console. An operator picking an image for a
+ *   service may want to reuse assets uploaded by OTHER people, and
+ *   the platform-wide registry is the pool they draw from.
+ *
+ *   A FIRST PASS OF THE SERVICE MEDIA PICKER USED listMyMedia, on
+ *   the reasoning that "the picker should show the caller's own
+ *   uploads". That was WRONG for the admin console: the admin
+ *   typically has uploaded nothing, and the picker looked broken
+ *   even though /admin/media was full of assets. The correct source
+ *   is listAdminMedia -- same collection, no ownership filter.
+ *
+ *   Two read actions, two endpoints, two shapes. Do not unify them
+ *   into a parameterized single action -- the ownership predicate is
+ *   the point (Lesson #439).
  *
  * ---------------------------------------------------------------------
  * WHY NO `signUpload` ACTION
@@ -39,16 +94,13 @@
  *
  *     - The signature is single-use and time-boxed (10 minutes). A
  *       Server Action would add a Next.js runtime hop between the
- *       browser's request and the API's response -- measurable
- *       latency for zero benefit on a payload the browser already
- *       has a session for.
+ *       browser's request and the API's response.
  *
  *     - The browser already holds the session cookie; the API's
  *       `/uploads/sign` route accepts it directly.
  *
  *     - The existing avatar and review-photo flows already call
  *       `/uploads/sign` from `lib/cloudinary.ts` on the client.
- *       Adding a second path here would fracture the pattern.
  *
  * ---------------------------------------------------------------------
  * FAILURE SHAPE -- MATCHES `review.action.ts`
@@ -62,52 +114,31 @@
  *   The field is `error`, NOT `message`. Same convention as every
  *   other Server Action in the codebase.
  *
- *   Notable error codes the caller may branch on:
+ *   Notable error codes:
  *
  *     MEDIA_PUBLIC_ID_TAKEN   (409) -- the upload has already been
  *                                     registered. Idempotent retry:
  *                                     the caller can ignore this.
  *     MEDIA_NOT_FOUND         (404) -- the asset is gone, foreign, or
- *                                     already soft-deleted. Treat
- *                                     as success-in-the-UI: the
- *                                     asset is not in the library,
- *                                     which is what the caller wanted.
+ *                                     already soft-deleted.
  *     CLOUDINARY_UNREACHABLE  (502) -- the destroy call could not
- *                                     reach Cloudinary. The row is
- *                                     still live; retry.
+ *                                     reach Cloudinary.
  *     CLOUDINARY_DESTROY_*    (502) -- Cloudinary refused or returned
- *                                     an unusable response. Same as
- *                                     above -- row still live, retry.
+ *                                     an unusable response.
+ *     UNAUTHENTICATED         (client-side) -- the underlying fetcher
+ *                                     returned `null` for a 401.
  *
  * ---------------------------------------------------------------------
  * REVALIDATION CONTRACT (handoff section 20)
  * ---------------------------------------------------------------------
  *
- *   Every Server Action that mutates state calls
+ *   Every Server Action that MUTATES state calls
  *   `revalidatePath('/', 'layout')` on success. The CALLER is
- *   responsible for the follow-up `router.refresh()` (to re-render
- *   the current route with fresh data) or a targeted `router.push()`.
+ *   responsible for the follow-up `router.refresh()` or a targeted
+ *   `router.push()`.
  *
- *   `revalidatePath('/', 'layout')` invalidates the whole layout
- *   cache because media assets can appear in multiple places
- *   (`/account/media`, `<MediaPicker>` modals on any page, avatars in
- *   the header). A narrower revalidation would miss cross-cutting
- *   surfaces.
- *
- * ---------------------------------------------------------------------
- * DELETE IS SOFT, BUT THE BYTES ARE GONE
- * ---------------------------------------------------------------------
- *
- *   The API's `DELETE /uploads/:id` first destroys the bytes on
- *   Cloudinary, then marks the MongoDB row `deletedAt: <now>`. From
- *   the caller's perspective the asset disappears from every read
- *   path immediately (all reads filter `deletedAt: null`).
- *
- *   If the Cloudinary destroy fails, the API returns 502 and the row
- *   stays live -- the asset is still visible and the user can retry.
- *   The Server Action does NOT swallow that error; it surfaces the
- *   failure with the code above so the caller can render a retry
- *   affordance.
+ *   The reads (`listMyMedia`, `listAdminMedia`) do NOT call
+ *   `revalidatePath`. See "WHY READS LIVE IN THIS FILE".
  *
  * ---------------------------------------------------------------------
  * 'USE SERVER' FILE CONSTRAINT -- ASYNC FUNCTIONS ONLY
@@ -120,21 +151,24 @@
 
 import { revalidatePath } from 'next/cache';
 
-import type { MediaAsset, RecordUploadBody } from '@businessplus/shared-types';
+import type {
+  AdminMediaAssetSummary,
+  AdminMediaListQuery,
+  MediaAsset,
+  Paginated,
+  RecordUploadBody,
+} from '@businessplus/shared-types';
 
+import { fetchAdminMediaOverview } from '../admin-media';
 import { ApiError, authedApiFetch } from '../api';
+import { fetchMyUploads, type FetchMyUploadsQuery } from '../media';
 
 // -----------------------------------------------------------------------------
 // Result types
 // -----------------------------------------------------------------------------
 
 /**
- * Shared failure shape for both actions.
- *
- * `error` is the human-readable message. `code` is the stable
- * machine-readable string; null when the failure was not an
- * `ApiError`. `errors` is present only on 422s with field-level
- * validation entries.
+ * Shared failure shape for every action in this file.
  */
 type ActionResultFailure = {
   readonly success: false;
@@ -148,29 +182,32 @@ type RecordUploadActionResult =
   | { readonly success: true; readonly asset: MediaAsset }
   | ActionResultFailure;
 
-/**
- * Success branch of `deleteUpload`.
- *
- * Returns the confirmed id. The API echoes it back, and exposing it
- * here lets a future batch-delete caller correlate per-id results
- * without a second endpoint.
- */
+/** Success branch of `deleteUpload`. */
 type DeleteUploadActionResult =
   | { readonly success: true; readonly id: string }
   | ActionResultFailure;
 
-// -----------------------------------------------------------------------------
-// Failure helper (shared by both actions)
-// -----------------------------------------------------------------------------
+/** Success branch of `listMyMedia`. */
+type ListMyMediaActionResult =
+  | { readonly success: true; readonly page: Paginated<MediaAsset> }
+  | ActionResultFailure;
 
 /**
- * Convert a thrown value into the failure half of a result union.
- *
- * Identical shape to `toFailure` in `review.action.ts` -- kept
- * duplicated rather than extracted because every Server Action file
- * in the codebase carries its own copy. When a third consumer
- * appears, extract to `lib/actions/_result.ts` -- not before.
+ * Success branch of `listAdminMedia`. Same shape as `ListMyMedia`,
+ * but wrapping the platform-wide `AdminMediaAssetSummary` rows
+ * instead of the user-scoped `MediaAsset` rows.
  */
+type ListAdminMediaActionResult =
+  | {
+      readonly success: true;
+      readonly page: Paginated<AdminMediaAssetSummary>;
+    }
+  | ActionResultFailure;
+
+// -----------------------------------------------------------------------------
+// Failure helper (shared by every action)
+// -----------------------------------------------------------------------------
+
 function toFailure(err: unknown): ActionResultFailure {
   if (err instanceof ApiError) {
     return {
@@ -203,26 +240,13 @@ function toFailure(err: unknown): ActionResultFailure {
  * Cloudinary's CDN when this action runs -- this action only writes
  * the MongoDB `media_assets` row that makes the asset queryable.
  *
- * The `input` is `RecordUploadBody` from
- * `@businessplus/shared-types` -- the wire contract the API's
- * `recordUploadSchema` validates against. The browser-side uploader
- * (`lib/cloudinary.ts`) is responsible for shaping the Cloudinary
- * response into this exact body; see that file's header for the
- * field mapping.
- *
  * On success:
- *   - invalidates the root layout (the asset may be rendered in a
- *     picker on any page, or in the header as an avatar if it is
- *     being used as one),
- *   - returns the created `MediaAsset` in wire shape, so the caller
- *     can optimistically render the new tile before the next refresh
- *     completes.
+ *   - invalidates the root layout,
+ *   - returns the created `MediaAsset` in wire shape.
  *
  * The MEDIA_PUBLIC_ID_TAKEN (409) case is a legitimate retry signal:
- * if the same publicId has already been registered (double-click,
- * back-button resubmit), the ROW EXISTS and the caller's intent is
- * satisfied. Callers that can tolerate this SHOULD treat 409 as
- * success rather than show an error.
+ * the ROW EXISTS and the caller's intent is satisfied. Callers that
+ * can tolerate this SHOULD treat 409 as success.
  *
  * @throws -- never throws; all failures return the ActionResultFailure
  *   shape.
@@ -252,27 +276,14 @@ export async function recordUpload(
  * Destroy an asset's bytes on Cloudinary and remove it from the
  * caller's library.
  *
- * Server-side flow (see `media.service.ts` file header for the full
- * reasoning):
- *
- *   1. Ownership check -- a foreign or already-deleted id yields 404
- *      (never 403).
- *   2. Cloudinary destroy. A failure here returns 502 and leaves the
- *      row untouched -- the asset remains visible and the caller can
- *      retry.
- *   3. Soft-delete the row.
- *
  * On success:
- *   - invalidates the root layout (the asset may be rendered in any
- *     picker, or in the header if it was the active avatar),
+ *   - invalidates the root layout,
  *   - returns the confirmed id.
  *
  * The MEDIA_NOT_FOUND (404) case is worth special handling by the
  * caller: it means the asset is gone, foreign, or already deleted.
- * From the USER's perspective the desired end state -- "this asset
- * is not in my library" -- already holds. Rendering a "not found"
- * error here would be confusing; the caller should treat it as
- * success-in-the-UI and refresh.
+ * From the USER's perspective the desired end state already holds.
+ * Callers should treat it as success-in-the-UI and refresh.
  *
  * The CLOUDINARY_* (502) cases are the only failures where the
  * caller SHOULD surface a retry affordance -- the asset is still
@@ -293,6 +304,92 @@ export async function deleteUpload(
     revalidatePath('/', 'layout');
 
     return { success: true, id: result.id };
+  } catch (err) {
+    return toFailure(err);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// listMyMedia -- user-scoped library
+// -----------------------------------------------------------------------------
+
+/**
+ * Fetch a page of the CALLER'S OWN media library, newest first.
+ *
+ * Source: `GET /uploads/mine`. The registry is filtered to rows
+ * owned by the caller -- a customer sees only what they uploaded.
+ *
+ * The correct source for a CUSTOMER-facing picker (review composer,
+ * profile editor, etc.). See "WHY TWO READ ACTIONS" in the file
+ * header for the distinction from `listAdminMedia`.
+ *
+ * WHY THIS DOES NOT CALL `revalidatePath`: reads do not invalidate
+ * caches. See "WHY READS LIVE IN THIS FILE" in the file header.
+ *
+ * SIGNED-OUT CASE: `fetchMyUploads` returns `null` when the API
+ * rejects with 401. Surfaced as a stable `UNAUTHENTICATED` code.
+ *
+ * @throws -- never throws; every failure returns the
+ *   ActionResultFailure shape.
+ */
+export async function listMyMedia(
+  query: FetchMyUploadsQuery = {},
+): Promise<ListMyMediaActionResult> {
+  try {
+    const page = await fetchMyUploads(query);
+
+    if (page === null) {
+      return {
+        success: false,
+        error: 'Your session has expired. Please sign in again.',
+        code: 'UNAUTHENTICATED',
+      };
+    }
+
+    return { success: true, page };
+  } catch (err) {
+    return toFailure(err);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// listAdminMedia -- platform-wide library
+// -----------------------------------------------------------------------------
+
+/**
+ * Fetch a page of the PLATFORM-WIDE media library, newest first.
+ *
+ * Source: `GET /admin/media`. The registry is NOT filtered by
+ * owner -- an admin sees every asset uploaded by anyone.
+ *
+ * The correct source for an ADMIN authoring surface (service media
+ * picker, banner editor, etc.). The extra fields on the wire shape
+ * (`ownerId`, `ownerName`, `ownerEmail`, `deletedAt`) let the caller
+ * render owner context and soft-delete state -- useful when picking
+ * from a shared pool.
+ *
+ * DEFAULT FILTERING: the API defaults to `status: 'live'` and
+ * `pageSize: 24`. The caller narrows further via `query`; common
+ * additions are `resourceTypes: ['image']` (a picker that only wants
+ * images) and a larger `pageSize` (the library tile grid packs more
+ * per screen than the admin console's list).
+ *
+ * WHY THIS DOES NOT CALL `revalidatePath`: reads do not invalidate
+ * caches. See "WHY READS LIVE IN THIS FILE" in the file header.
+ *
+ * SIGNED-OUT CASE: the fetcher throws on 401 (`ApiError` with
+ * `status === 401`), unlike `fetchMyUploads` which returns `null`.
+ * The `toFailure` branch catches it and preserves the code.
+ *
+ * @throws -- never throws; every failure returns the
+ *   ActionResultFailure shape.
+ */
+export async function listAdminMedia(
+  query: AdminMediaListQuery = {},
+): Promise<ListAdminMediaActionResult> {
+  try {
+    const page = await fetchAdminMediaOverview(query);
+    return { success: true, page };
   } catch (err) {
     return toFailure(err);
   }

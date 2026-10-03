@@ -2,9 +2,9 @@
  * @businessplus/web - Cloudinary upload primitive
  *
  * Takes a browser File object and returns the resulting Cloudinary
- * public_id. Encapsulates the three-step flow (fetch signature ->
- * POST file to Cloudinary -> return public_id) so callers only see
- * a single function.
+ * asset identity. Encapsulates the three-step flow (fetch signature
+ * -> POST file to Cloudinary -> return identity fields) so callers
+ * only see a single function.
  *
  * THREE-STEP FLOW
  *
@@ -30,11 +30,17 @@
  *   copy of our API secret, then compares. All four fields above must
  *   be sent verbatim or the signature check fails.
  *
- * Step 3: return the public_id and secure_url.
+ * Step 3: return the asset identity.
  *
- *   Cloudinary's response carries many fields. We surface two:
- *     public_id   - the identifier to send to our API
- *     secure_url  - the CDN URL for immediate preview
+ *   Cloudinary's response carries many fields. We surface the six
+ *   that `RecordUploadBody` (in shared-types) requires:
+ *     public_id          -> publicId
+ *     secure_url         -> secureUrl
+ *     resource_type      -> resourceType (from the local MIME mapping,
+ *                           not the response -- see below)
+ *     bytes              -> bytes
+ *     format             -> format
+ *     original_filename  -> originalName
  *
  * WHY THE FILE NEVER TOUCHES OUR API
  *
@@ -57,9 +63,32 @@
  *   stable identifier (SIGNATURE_FAILED, UPLOAD_REJECTED, NETWORK,
  *   etc.) that the UI can map to specific messaging.
  *
- *   Throwing would work too, but the codebase has settled on
- *   discriminated unions at the boundary between a helper and its
- *   caller - consistency reduces cognitive load.
+ * ---------------------------------------------------------------------
+ * WHY UploadSuccess CARRIES SIX FIELDS (PREVIOUSLY THREE)
+ * ---------------------------------------------------------------------
+ *
+ *   A previous revision returned only `publicId` and `secureUrl`,
+ *   on the reasoning that "callers only need these two fields
+ *   today". That was true for a caller that read the URL and
+ *   discarded the identity -- but the SERVICE MEDIA MANAGER needs
+ *   the identity, because it registers the asset with
+ *   `POST /uploads/record`, whose body contract
+ *   (`RecordUploadBody` in shared-types) requires bytes, format,
+ *   and originalName in addition to publicId / secureUrl /
+ *   resourceType.
+ *
+ *   The three additional fields come free in Cloudinary's response
+ *   -- they were simply not being read. Widening `UploadSuccess`
+ *   costs nothing on the wire and removes the need for callers to
+ *   reconstruct bytes/format/originalName from the File object
+ *   (which they could do, but would risk disagreement with what
+ *   Cloudinary actually stored -- e.g. Cloudinary reports `bytes`
+ *   after any server-side processing).
+ *
+ *   `resourceType` is set from the LOCAL MIME-to-resource-type
+ *   mapping, not from the response. The two always agree (Cloudinary
+ *   validates it), but the local value is what we requested, so it
+ *   is the authoritative statement of the caller's intent.
  *
  * MIME TO RESOURCE TYPE
  *
@@ -84,15 +113,22 @@
 export type CloudinaryResourceType = 'image' | 'video' | 'raw';
 
 /**
- * Success branch. Callers only need these two fields today; future
- * features can widen the return shape without breaking existing
- * callers because they destructure only what they use.
+ * Success branch. The six fields together are a superset of
+ * `RecordUploadBody` from `@businessplus/shared-types` -- a caller
+ * that wants to register the asset with `POST /uploads/record`
+ * forwards them directly.
+ *
+ * See "WHY UploadSuccess CARRIES SIX FIELDS" in the file header for
+ * the reasoning behind the widening.
  */
 export interface UploadSuccess {
   readonly success: true;
   readonly publicId: string;
   readonly secureUrl: string;
   readonly resourceType: CloudinaryResourceType;
+  readonly bytes: number;
+  readonly format: string;
+  readonly originalName: string;
 }
 
 /**
@@ -127,12 +163,18 @@ interface SignatureResponse {
 
 /**
  * The subset of Cloudinary's upload response we read. The full
- * response carries format, bytes, dimensions, and more; we only
- * need the identity of the uploaded asset.
+ * response carries additional fields we do not need (dimensions,
+ * ETag, version, etc.). The three metadata fields are declared
+ * `unknown` here and validated before use -- Cloudinary's response
+ * shape is stable but not contractually ours, so we read defensively
+ * and fall back to the local File when a field is missing.
  */
 interface CloudinaryUploadResponse {
   readonly public_id?: unknown;
   readonly secure_url?: unknown;
+  readonly bytes?: unknown;
+  readonly format?: unknown;
+  readonly original_filename?: unknown;
 }
 
 // -----------------------------------------------------------------------------
@@ -192,6 +234,24 @@ function describeError(err: unknown): string {
     return err.slice(0, 200);
   }
   return 'unknown error';
+}
+
+/**
+ * Derive a format token from the file's name as a fallback when
+ * Cloudinary's response omits `format`. Returns the lowercased
+ * extension without the leading dot, or 'unknown' when the file
+ * has no extension.
+ *
+ * The fallback is rarely exercised -- Cloudinary always reports a
+ * format for successfully-uploaded assets -- but the contract
+ * requires a non-empty string, so we never pass undefined through.
+ */
+function formatFromName(name: string): string {
+  const dot = name.lastIndexOf('.');
+  if (dot <= 0 || dot === name.length - 1) {
+    return 'unknown';
+  }
+  return name.slice(dot + 1).toLowerCase();
 }
 
 // -----------------------------------------------------------------------------
@@ -281,11 +341,11 @@ async function requestSignature(
 /**
  * Upload a single File to Cloudinary.
  *
- * On success, returns the asset's public_id and secure_url. The
- * caller sends the public_id to whichever API endpoint accepts
- * attachments (POST /cart/items, PATCH /cart/items/:id, or
- * POST /quote-requests if attachments are added to the submit form
- * later).
+ * On success, returns the asset's identity: `publicId`, `secureUrl`,
+ * `resourceType`, `bytes`, `format`, and `originalName`. The six
+ * fields together are a superset of `RecordUploadBody` from
+ * `@businessplus/shared-types` -- a caller that wants to register
+ * the asset with `POST /uploads/record` can forward them directly.
  *
  * Never throws - every failure mode is returned as a discriminated
  * union with a stable code. The caller decides how to render it.
@@ -370,7 +430,7 @@ export async function uploadToCloudinary(file: File): Promise<UploadResult> {
     };
   }
 
-  // Step 3 - parse the response and extract identity fields.
+  // Step 3 - parse the response and extract the asset identity.
   let parsed: CloudinaryUploadResponse;
   try {
     parsed = (await uploadResponse.json()) as CloudinaryUploadResponse;
@@ -395,10 +455,34 @@ export async function uploadToCloudinary(file: File): Promise<UploadResult> {
     };
   }
 
+  // Metadata fields -- read from the response, fall back to the
+  // local File. Cloudinary always reports all three for a
+  // successful upload; the fallbacks exist so a future Cloudinary
+  // API change that drops a field produces a degraded-but-valid
+  // record rather than a rejection.
+  const bytes =
+    typeof parsed.bytes === 'number' && parsed.bytes >= 0
+      ? parsed.bytes
+      : file.size;
+
+  const format =
+    typeof parsed.format === 'string' && parsed.format.length > 0
+      ? parsed.format
+      : formatFromName(file.name);
+
+  const originalName =
+    typeof parsed.original_filename === 'string' &&
+    parsed.original_filename.length > 0
+      ? parsed.original_filename
+      : file.name;
+
   return {
     success: true,
     publicId: parsed.public_id,
     secureUrl: parsed.secure_url,
     resourceType,
+    bytes,
+    format,
+    originalName,
   };
 }
