@@ -84,6 +84,24 @@
  *        serve a stale list for up to `REVALIDATE.services`
  *        (5 minutes in prod).
  *
+ *   THE `profile` ARGUMENT:
+ *
+ *     This codebase's Next.js version declares
+ *     `revalidateTag(tag: string, profile: string | CacheLifeConfig)`.
+ *     The second argument is NOT optional -- omitting it fails
+ *     typecheck against `next/dist/server/web/spec-extension/
+ *     revalidate.d.ts`.
+ *
+ *     The value `'default'` selects the standard revalidation
+ *     profile. It matches every other `revalidateTag` call site in
+ *     the codebase -- the geo actions in
+ *     `admin-countries.action.ts` and `admin-cities.action.ts` both
+ *     call `revalidateTag('geo', 'default')`.
+ *
+ *     A future slice that wants a different profile (e.g. `'max'`
+ *     for a stricter cache) is a per-call-site change, not a
+ *     signature change.
+ *
  *   THIS FILE PURGES BOTH:
  *
  *     The API response carries `AdminServiceAreaView` with
@@ -91,13 +109,10 @@
  *     `$lookup` against `cities` and `countries`). The action reads
  *     `area.citySlug` from the response and calls:
  *
- *         revalidateTag(CATALOG_TAGS.services(area.citySlug));
+ *         revalidateTag(CATALOG_TAGS.services(area.citySlug), 'default');
  *
  *     The city slug is IN SCOPE on the success path. No extra
- *     round-trip, no threading through the caller's props. The
- *     earlier revision of this file documented a "slug not
- *     available at call time" constraint that was WRONG -- the
- *     response always carried it. Fixed here.
+ *     round-trip, no threading through the caller's props.
  *
  *   The `CATALOG_TAGS.service(slug)` detail tag is NOT purged --
  *   a pause/unpause does not change a service's detail-page content
@@ -244,8 +259,8 @@ type ServiceAreaActionResult =
  *
  * TAG-CACHE: on success this action purges the affected city's
  * service-listing fetch via
- * `revalidateTag(CATALOG_TAGS.services(area.citySlug))`. The
- * response carries the denormalized `citySlug`; see file header
+ * `revalidateTag(CATALOG_TAGS.services(area.citySlug), 'default')`.
+ * The response carries the denormalized `citySlug`; see file header
  * "REVALIDATION -- TWO LAYERS, NOT ONE".
  *
  * Failure modes:
@@ -269,7 +284,7 @@ export async function pauseServiceArea(
     );
 
     revalidatePath('/', 'layout');
-    revalidateTag(CATALOG_TAGS.services(area.citySlug));
+    revalidateTag(CATALOG_TAGS.services(area.citySlug), 'default');
 
     return { success: true, area };
   } catch (err) {
@@ -293,9 +308,9 @@ export async function pauseServiceArea(
  *
  * TAG-CACHE: on success this action purges the affected city's
  * service-listing fetch via
- * `revalidateTag(CATALOG_TAGS.services(area.citySlug))` -- same
- * treatment as `pauseServiceArea`. See file header "REVALIDATION
- * -- TWO LAYERS, NOT ONE".
+ * `revalidateTag(CATALOG_TAGS.services(area.citySlug), 'default')`
+ * -- same treatment as `pauseServiceArea`. See file header
+ * "REVALIDATION -- TWO LAYERS, NOT ONE".
  *
  * Failure modes: identical to `pauseServiceArea` -- see that
  * function's JSDoc.
@@ -314,7 +329,7 @@ export async function unpauseServiceArea(
     );
 
     revalidatePath('/', 'layout');
-    revalidateTag(CATALOG_TAGS.services(area.citySlug));
+    revalidateTag(CATALOG_TAGS.services(area.citySlug), 'default');
 
     return { success: true, area };
   } catch (err) {

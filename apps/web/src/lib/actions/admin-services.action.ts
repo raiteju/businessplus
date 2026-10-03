@@ -102,9 +102,27 @@
  *        Without it, the public detail page can serve a stale fetch
  *        for up to `REVALIDATE.service` (5 minutes in prod).
  *
+ *   THE `profile` ARGUMENT:
+ *
+ *     This codebase's Next.js version declares
+ *     `revalidateTag(tag: string, profile: string | CacheLifeConfig)`.
+ *     The second argument is NOT optional -- omitting it fails
+ *     typecheck against `next/dist/server/web/spec-extension/
+ *     revalidate.d.ts`.
+ *
+ *     The value `'default'` selects the standard revalidation
+ *     profile. It matches every other `revalidateTag` call site in
+ *     the codebase -- the geo actions in
+ *     `admin-countries.action.ts` and `admin-cities.action.ts` both
+ *     call `revalidateTag('geo', 'default')`.
+ *
+ *     A future slice that wants a different profile (e.g. `'max'`
+ *     for a stricter cache) is a per-call-site change, not a
+ *     signature change.
+ *
  *   THIS FILE COVERS WHAT THE API RESPONSE ALLOWS:
  *
- *     updateService  ->  revalidateTag(CATALOG_TAGS.service(newSlug))
+ *     updateService  ->  revalidateTag(CATALOG_TAGS.service(newSlug), 'default')
  *                        on success. The response carries the fresh
  *                        slug, so the detail-page tag is purgeable.
  *
@@ -148,7 +166,7 @@
  *   one place.
  *
  * ---------------------------------------------------------------------
- * WHY THIS FILE DOES **NOT** CALL revalidateTag('geo')
+ * WHY THIS FILE DOES **NOT** CALL revalidateTag('geo', 'default')
  * ---------------------------------------------------------------------
  *
  *   Services are NOT geo-scoped in the caching sense. A service
@@ -388,9 +406,11 @@ export async function createService(
  *
  * TAG-CACHE: on success this action purges the affected
  * `/services/<slug>` detail-page fetch via
- * `revalidateTag(CATALOG_TAGS.service(newSlug))`. The response
- * carries the fresh slug; see file header "REVALIDATION -- TWO
- * LAYERS, NOT ONE".
+ * `revalidateTag(CATALOG_TAGS.service(newSlug), 'default')`. The
+ * response carries the fresh slug; see file header "REVALIDATION
+ * -- TWO LAYERS, NOT ONE". The `'default'` profile argument is
+ * REQUIRED by this codebase's Next.js version -- it matches the
+ * pattern every other `revalidateTag` call site uses.
  *
  * TAG-CACHE LIMITATION: if `input.slug` renames the service, the
  * OLD slug's tag is NOT purged -- the action does not receive the
@@ -426,7 +446,7 @@ export async function updateService(
     );
 
     revalidatePath('/', 'layout');
-    revalidateTag(CATALOG_TAGS.service(service.slug));
+    revalidateTag(CATALOG_TAGS.service(service.slug), 'default');
 
     return { success: true, service };
   } catch (err) {
