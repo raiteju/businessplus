@@ -79,7 +79,7 @@
  *   extraction rationale.
  *
  * ---------------------------------------------------------------------
- * WHY THE PARTNER CTA READS HOMEPAGE CONFIG
+ * WHY THE PARTNER CTA READS HOMEPAGE CONFIG (PUBLIC VARIANT)
  * ---------------------------------------------------------------------
  *
  *   `PartnerCTA` was made config-driven in v36 -- its three strings
@@ -95,19 +95,23 @@
  *   reintroduces the exact divergence the v36 slice set out to
  *   eliminate.
  *
+ *   THE PUBLIC FETCHER IS REQUIRED HERE even though this page is
+ *   behind `requireSession()`. The visitor is signed in, but a
+ *   signed-in CUSTOMER is not an admin -- the admin fetcher
+ *   (`fetchHomepageConfig`) hits `/admin/homepage-config`, which is
+ *   behind `authenticate + authorize('admin')`, and would return
+ *   403 for a customer. This page calls `fetchHomepageConfigPublic()`,
+ *   which hits the public `/homepage-config` endpoint.
+ *
  *   The config fetch joins the existing `Promise.all` block. The
  *   role gate runs first and `redirect()` throws, so providers never
  *   reach the fetch. Customers and admins do -- and the config is
  *   city-independent, so it costs one promise slot, not one extra
  *   round trip on the critical path.
  *
- *   KNOWN OPEN ITEM: `fetchHomepageConfig()` is documented in its own
- *   header as an admin-only read, yet the public homepage consumes it
- *   directly. Either the endpoint is in fact public (header is
- *   stale) or the homepage is broken for anonymous visitors -- see
- *   the handoff's tracking notes. This page inherits whichever is
- *   true; if anonymous rendering is broken here, it is broken on `/`
- *   too and needs one shared fix, not three.
+ *   Same pattern as the homepage, `/cart`, and `/services/[slug]`.
+ *   See `lib/homepage-config.ts` "WHY TWO FETCHERS" for the full
+ *   reasoning.
  */
 
 import type { Metadata } from 'next';
@@ -120,7 +124,7 @@ import type { QuoteRequestSummary } from '@businessplus/shared-types';
 import { JobRow } from '../../../../components/dashboard/JobRow';
 import { PartnerCTA } from '../../../../components/marketing/PartnerCTA';
 import { getCurrentUser } from '../../../../lib/auth';
-import { fetchHomepageConfig } from '../../../../lib/homepage-config';
+import { fetchHomepageConfigPublic } from '../../../../lib/homepage-config';
 import { fetchQuoteRequests } from '../../../../lib/quote-request';
 import { requireSession } from '../../../../lib/session';
 
@@ -173,13 +177,15 @@ export default async function DashboardPage() {
   }
 
   // Parallel reads. `getCurrentUser` above is a cache hit here.
-  // `fetchHomepageConfig` feeds the PartnerCTA at the bottom of the
-  // page -- see "WHY THE PARTNER CTA READS HOMEPAGE CONFIG" in the
-  // file header.
+  // `fetchHomepageConfigPublic` feeds the PartnerCTA at the bottom of
+  // the page -- the PUBLIC variant is required here even though the
+  // visitor is signed in (a customer is not an admin). See "WHY THE
+  // PARTNER CTA READS HOMEPAGE CONFIG (PUBLIC VARIANT)" in the file
+  // header.
   const [allRequests, completedRequests, homepageConfig] = await Promise.all([
     fetchQuoteRequests({ pageSize: KPI_PAGE_SIZE }),
     fetchQuoteRequests({ status: 'completed', pageSize: 1 }),
-    fetchHomepageConfig(),
+    fetchHomepageConfigPublic(),
   ]);
 
   // KPI values.

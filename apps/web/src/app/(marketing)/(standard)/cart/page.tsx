@@ -86,13 +86,13 @@
  *   layout already — the second call resolves from the same request
  *   scope.
  *
- *   `fetchHomepageConfig()` feeds the `<PartnerCTA />` at the bottom
- *   of the page. See "WHY THE PARTNER CTA READS HOMEPAGE CONFIG"
- *   below for why this page reaches into the marketing-config
+ *   `fetchHomepageConfigPublic()` feeds the `<PartnerCTA />` at the
+ *   bottom of the page. See "WHY THE PARTNER CTA READS HOMEPAGE
+ *   CONFIG" below for why this page reaches into the marketing-config
  *   singleton for three strings.
  *
  * ═════════════════════════════════════════════════════════════════════
- * WHY THE PARTNER CTA READS HOMEPAGE CONFIG
+ * WHY THE PARTNER CTA READS HOMEPAGE CONFIG (PUBLIC VARIANT)
  * ═════════════════════════════════════════════════════════════════════
  *
  *   `PartnerCTA` was made config-driven in v36 — its three strings
@@ -109,13 +109,18 @@
  *   eliminate, and produces a band that silently shows stale copy
  *   whenever marketing edits the singleton.
  *
- *   KNOWN OPEN ITEM: `fetchHomepageConfig()` is documented in its own
- *   header as an admin-only read, yet the public homepage consumes it
- *   directly. Either the endpoint is in fact public (header is
- *   stale) or the homepage is broken for anonymous visitors — see the
- *   handoff's tracking notes. This page inherits whichever is true;
- *   if anonymous rendering is broken here, it is broken on `/` too
- *   and needs one shared fix, not three.
+ *   THE PUBLIC FETCHER IS REQUIRED HERE. The cart page renders for
+ *   anonymous visitors (the empty-cart empty-state is the common
+ *   anonymous experience). The admin fetcher — `fetchHomepageConfig`
+ *   — hits `/admin/homepage-config`, which is behind
+ *   `authenticate + authorize('admin')`, so it would return 401 for
+ *   a signed-out visitor and 403 for a signed-in customer. This page
+ *   calls `fetchHomepageConfigPublic()`, which hits the public
+ *   `/homepage-config` endpoint the v37 fix added.
+ *
+ *   Same pattern as the homepage, `/dashboard`, and
+ *   `/services/[slug]`. See `lib/homepage-config.ts` "WHY TWO
+ *   FETCHERS" for the full reasoning.
  */
 
 import type { Metadata } from 'next';
@@ -128,7 +133,7 @@ import { ServiceCard } from '../../../../components/ServiceCard';
 import { fetchCart } from '../../../../lib/cart';
 import { fetchServicesForCity } from '../../../../lib/catalog';
 import { getResolvedCity } from '../../../../lib/city';
-import { fetchHomepageConfig } from '../../../../lib/homepage-config';
+import { fetchHomepageConfigPublic } from '../../../../lib/homepage-config';
 
 import styles from './page.module.css';
 
@@ -158,14 +163,14 @@ const OTHER_SERVICES_LIMIT = 5;
 // ─────────────────────────────────────────────────────────────────────────────
 
 export default async function CartPage() {
-  // Phase 1 — parallel reads. `fetchHomepageConfig()` is city- and
-  // cart-independent, so it joins the same round as the cart and
+  // Phase 1 — parallel reads. `fetchHomepageConfigPublic()` is city-
+  // and cart-independent, so it joins the same round as the cart and
   // city reads. The round's latency is the slowest of the three, not
   // the sum.
   const [cart, city, config] = await Promise.all([
     fetchCart(),
     getResolvedCity(),
-    fetchHomepageConfig(),
+    fetchHomepageConfigPublic(),
   ]);
 
   const isEmpty = cart === null || cart.totalItemCount === 0;

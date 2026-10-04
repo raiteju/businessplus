@@ -30,6 +30,30 @@
  *   "WHY NOT A PAGE-BUILDER" for the reasoning.
  *
  * ═════════════════════════════════════════════════════════════════════
+ * WHY THIS PAGE CALLS `fetchHomepageConfigPublic` (NOT THE ADMIN ONE)
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   The v36 slice shipped with a single fetcher — `fetchHomepageConfig`
+ *   — pointing at `GET /admin/homepage-config`. That endpoint is
+ *   behind `authenticate + authorize('admin')` at the router level,
+ *   so the page rendered a 401 for every anonymous visitor and a 403
+ *   for every signed-in customer. The bug shipped silently because
+ *   verification was done from a signed-in admin tab.
+ *
+ *   The fix was a PUBLIC read endpoint at `GET /homepage-config`
+ *   (same service, unauthenticated exposure) plus a second fetcher —
+ *   `fetchHomepageConfigPublic` — which this page now calls.
+ *
+ *   FOUR PUBLIC CONSUMERS USE THE PUBLIC FETCHER:
+ *     /, /cart, /dashboard, /services/[slug].
+ *   ONE ADMIN CONSUMER USES THE ADMIN FETCHER:
+ *     /admin/homepage-config (the editor form).
+ *
+ *   See `lib/homepage-config.ts` "WHY TWO FETCHERS" for the full
+ *   reasoning and the split convention (mirrors the Content CMS's
+ *   `/pages` vs. `/admin/pages` split).
+ *
+ * ═════════════════════════════════════════════════════════════════════
  * WHAT CHANGED FROM THE PREVIOUS REVISION
  * ═════════════════════════════════════════════════════════════════════
  *
@@ -38,30 +62,30 @@
  *   restructure. Relative imports gained one `../` — three reach
  *   `src/` from this depth, two only reached `app/`.
  *
- *   This revision adds the config fetch and threads the config
- *   strings to the four sections. Nothing else about the page
- *   changes: the three-bucket service split, the `toGridItem`
- *   mapper, the `HomeRowBanner` insertion — all byte-identical.
+ *   This revision swaps the config fetcher from the admin variant to
+ *   the public variant. Nothing else about the page changes: the
+ *   three-bucket service split, the `toGridItem` mapper, the
+ *   `HomeRowBanner` insertion — all byte-identical.
  *
  * ═════════════════════════════════════════════════════════════════════
  * FETCH SHAPE — CITY + CONFIG PARALLEL, THEN SERVICES
  * ═════════════════════════════════════════════════════════════════════
  *
  *   `getResolvedCity()` reads request headers (cheap, no network).
- *   `fetchHomepageConfig()` hits the API but does not depend on the
- *   city. `fetchServicesForCity(city.slug)` depends on the city —
+ *   `fetchHomepageConfigPublic()` hits the API but does not depend on
+ *   the city. `fetchServicesForCity(city.slug)` depends on the city —
  *   it needs the resolved slug to query the right market.
  *
  *   The critical path is:
  *
- *     max(getResolvedCity, fetchHomepageConfig) + fetchServicesForCity
+ *     max(getResolvedCity, fetchHomepageConfigPublic) + fetchServicesForCity
  *
  *   which the code below achieves by running the first two in
  *   parallel via `Promise.all`, then awaiting the services fetch.
  *   The alternative — awaiting the city first, then running the
  *   other two in parallel — would take `getResolvedCity +
- *   max(fetchHomepageConfig, fetchServicesForCity)`, one extra hop
- *   on the critical path in every case where the config fetch is
+ *   max(fetchHomepageConfigPublic, fetchServicesForCity)`, one extra
+ *   hop on the critical path in every case where the config fetch is
  *   slower than the header read (which is essentially always).
  *
  * ═════════════════════════════════════════════════════════════════════
@@ -72,7 +96,7 @@
  *   catalog API via `fetchServicesForCity()`. The interleaved
  *   `<HomeRowBanner />` reads live data via `fetchBannerForSlot()`.
  *   Every marketing string reads live data via
- *   `fetchHomepageConfig()`. No mock data anywhere in this file.
+ *   `fetchHomepageConfigPublic()`. No mock data anywhere in this file.
  *
  * ═════════════════════════════════════════════════════════════════════
  * ONE FETCH, THREE BUCKETS (PLUS THE BANNER + CONFIG FETCHES)
@@ -88,9 +112,9 @@
  *     Section 3  "Maintenance"             →  filter by categorySlug
  *
  *   Two additional fetches run alongside: `fetchBannerForSlot()`
- *   (inside `<HomeRowBanner />`) and `fetchHomepageConfig()` (here).
- *   Each has its own caching tag, its own TTL, and its own admin
- *   write that purges it.
+ *   (inside `<HomeRowBanner />`) and `fetchHomepageConfigPublic()`
+ *   (here). Each has its own caching tag, its own TTL, and its own
+ *   admin write that purges it.
  *
  * ═════════════════════════════════════════════════════════════════════
  * TWO COLUMNS OF THE CARD DON'T MATCH THE REAL DTO
@@ -113,7 +137,7 @@
  * ═════════════════════════════════════════════════════════════════════
  *
  *   `fetchServicesForCity`, `fetchBannerForSlot`, and
- *   `fetchHomepageConfig` all throw on any non-2xx response. This
+ *   `fetchHomepageConfigPublic` all throw on any non-2xx response. This
  *   page deliberately does NOT catch. If the API is unreachable or
  *   the homepage-config singleton is missing, Next.js's error
  *   overlay surfaces the underlying error — the correct debugging
@@ -146,7 +170,7 @@ import { BlogsRow } from '../../../components/marketing/BlogsRow';
 import { PartnerCTA } from '../../../components/marketing/PartnerCTA';
 import { fetchServicesForCity } from '../../../lib/catalog';
 import { getResolvedCity } from '../../../lib/city';
-import { fetchHomepageConfig } from '../../../lib/homepage-config';
+import { fetchHomepageConfigPublic } from '../../../lib/homepage-config';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Constants
@@ -201,12 +225,16 @@ export default async function MarketingHomePage() {
   // ── Round 1: city + config in parallel ──
   //
   // `getResolvedCity()` reads request headers.
-  // `fetchHomepageConfig()` hits the API but is city-independent.
+  // `fetchHomepageConfigPublic()` hits the API but is city-independent.
   // Running them together means the round's latency is the slower of
   // the two, not the sum.
+  //
+  // The PUBLIC variant is required here — the admin fetcher would
+  // return 401 for anonymous visitors. See "WHY THIS PAGE CALLS
+  // `fetchHomepageConfigPublic`" in the file header.
   const [city, config] = await Promise.all([
     getResolvedCity(),
-    fetchHomepageConfig(),
+    fetchHomepageConfigPublic(),
   ]);
 
   // ── Round 2: services ──

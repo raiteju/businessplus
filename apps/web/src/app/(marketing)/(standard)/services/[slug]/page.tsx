@@ -61,14 +61,14 @@
  *   are none (unseeded category, brand-new service), fall back to
  *   same-city any-category. Cap at `RELATED_LIMIT`.
  *
- *   `fetchHomepageConfig()` feeds the `<PartnerCTA />` at the bottom
- *   of the page. It is city- and service-independent, so it joins the
- *   primary service fetch in a `Promise.all` -- the round's latency
- *   is the slower of the two, not the sum. The `notFound()` check
- *   fires after the promise resolves, meaning the config fetch runs
- *   even on the 404 path; that is deliberate -- 404s are rare, the
- *   config fetch is small and cacheable, and parallelising wins on
- *   the far-more-common success path.
+ *   `fetchHomepageConfigPublic()` feeds the `<PartnerCTA />` at the
+ *   bottom of the page. It is city- and service-independent, so it
+ *   joins the primary service fetch in a `Promise.all` -- the round's
+ *   latency is the slower of the two, not the sum. The `notFound()`
+ *   check fires after the promise resolves, meaning the config fetch
+ *   runs even on the 404 path; that is deliberate -- 404s are rare,
+ *   the config fetch is small and cacheable, and parallelising wins
+ *   on the far-more-common success path.
  *
  *   The catalog fetchers are Next-fetch-cached with tag namespaces
  *   (`CATALOG_TAGS.service(slug)`, `CATALOG_TAGS.services(citySlug)`),
@@ -157,7 +157,7 @@
  *     immediately. Until then: hard-refresh to verify a change.
  *
  * =====================================================================
- * WHY THE PARTNER CTA READS HOMEPAGE CONFIG
+ * WHY THE PARTNER CTA READS HOMEPAGE CONFIG (PUBLIC VARIANT)
  * =====================================================================
  *
  *   `PartnerCTA` was made config-driven in v36 -- its three strings
@@ -173,13 +173,19 @@
  *   reintroduces the exact divergence the v36 slice set out to
  *   eliminate.
  *
- *   KNOWN OPEN ITEM: `fetchHomepageConfig()` is documented in its own
- *   header as an admin-only read, yet the public homepage consumes it
- *   directly. Either the endpoint is in fact public (header is
- *   stale) or the homepage is broken for anonymous visitors -- see
- *   the handoff's tracking notes. This page inherits whichever is
- *   true; if anonymous rendering is broken here, it is broken on `/`
- *   too and needs one shared fix, not three.
+ *   THE PUBLIC FETCHER IS REQUIRED HERE. This page renders for
+ *   anonymous visitors -- the service detail is a public marketing
+ *   surface, reachable from every `ServiceCard` on the homepage and
+ *   `/catalog`. The admin fetcher (`fetchHomepageConfig`) hits
+ *   `/admin/homepage-config`, which is behind
+ *   `authenticate + authorize('admin')`, and would return 401 for
+ *   anonymous visitors. This page calls
+ *   `fetchHomepageConfigPublic()`, which hits the public
+ *   `/homepage-config` endpoint the v37 fix added.
+ *
+ *   Same pattern as the homepage, `/cart`, and `/dashboard`. See
+ *   `lib/homepage-config.ts` "WHY TWO FETCHERS" for the full
+ *   reasoning.
  */
 
 import type { Metadata } from 'next';
@@ -191,7 +197,7 @@ import { ServiceQuoteForm } from '../../../../../components/ServiceQuoteForm';
 import { fetchServiceBySlug, fetchServicesForCity } from '../../../../../lib/catalog';
 import { getResolvedCity } from '../../../../../lib/city';
 import { buildCloudinaryUrl } from '../../../../../lib/cloudinary-url';
-import { fetchHomepageConfig } from '../../../../../lib/homepage-config';
+import { fetchHomepageConfigPublic } from '../../../../../lib/homepage-config';
 
 import styles from './page.module.css';
 
@@ -279,9 +285,14 @@ export default async function ServiceDetailPage({
   // the promise resolves -- the config fetch runs on the 404 path
   // too, which is deliberate. See "DATA -- THREE FETCHES" in the
   // file header for the trade-off reasoning.
+  //
+  // The PUBLIC variant is required here -- this page is a public
+  // marketing surface reachable by anonymous visitors. See "WHY THE
+  // PARTNER CTA READS HOMEPAGE CONFIG (PUBLIC VARIANT)" in the file
+  // header.
   const [result, homepageConfig] = await Promise.all([
     fetchServiceBySlug(slug, citySlug),
-    fetchHomepageConfig(),
+    fetchHomepageConfigPublic(),
   ]);
   if (result === null) {
     notFound();

@@ -89,6 +89,7 @@
  *   /api/v1/reviews/*       -> reviewRouter            (Phase 11)
  *   /api/v1/uploads/*       -> uploadRouter            (Phase 14 Slice B)
  *   /api/v1/notifications/* -> notificationRouter      (Phase 12 email + v20 in-app inbox)
+ *   /api/v1/homepage-config/* -> homepageConfigRouter  (Public homepage-config read)
  *   /api/v1/pages/*         -> pageRouter              (Content CMS - public read)
  *
  *   Kebab-case for multi-word paths (matches URL convention, Section 6
@@ -185,6 +186,42 @@
  *   own route prefix, each admin-only, each exempt from maintenance
  *   mode (otherwise there would be no way to leave maintenance
  *   mode).
+ *
+ * PUBLIC HOMEPAGE CONFIG (SPLIT FROM THE ADMIN SINGLETON)
+ *
+ *   The homepage-config singleton is exposed on TWO surfaces:
+ *
+ *     - `homepageConfigRouter` at `/homepage-config` -- PUBLIC
+ *       read. One endpoint: `GET /homepage-config` returns the
+ *       singleton. No authentication. The marketing homepage
+ *       renders for anonymous visitors, which requires an
+ *       unauthenticated read of the same data the admin console
+ *       edits.
+ *
+ *     - `adminHomepageConfigRouter` at `/admin/homepage-config` --
+ *       ADMIN CRUD. Two endpoints (GET, PATCH). Every route behind
+ *       `authenticate + authorize('admin')`.
+ *
+ *   THE 401 BUG THAT MOTIVATED THE SPLIT. The v36 slice shipped the
+ *   admin router with a router-level `router.use(authenticate)`,
+ *   which gated the GET along with the PATCH. The public homepage
+ *   called the admin GET, so anonymous visitors received a 401 and
+ *   signed-in customers received a 403. The homepage was only ever
+ *   verified from a signed-in admin tab, so the bug shipped silently.
+ *
+ *   THE FIX IS THE SAME SPLIT THE CONTENT CMS USES. `pageRouter`
+ *   (public read at `/pages`) and `adminPageRouter` (admin CRUD at
+ *   `/admin/pages`) share the Content CMS the same way. The security
+ *   boundary stays greppable: everything under `/admin/*` is
+ *   admin-only, and the sibling public router is the ONE
+ *   unauthenticated read of the same underlying document.
+ *
+ *   THE SERVICE LAYER IS SHARED. Both controllers delegate to
+ *   `admin-homepage-config.service.ts`. Duplicating the read into a
+ *   parallel service would create two files that must stay
+ *   byte-identical forever -- the first divergence would produce a
+ *   silent inconsistency between what admins see and what the
+ *   public homepage renders. ONE service, TWO exposure surfaces.
  *
  * CONTENT CMS (PUBLIC READ + ADMIN CRUD)
  *
@@ -535,6 +572,11 @@
  *   router's: bare resource path, two verbs, no list, no `:id`, no
  *   DELETE.
  *
+ *   THE PUBLIC SIBLING lives at `/homepage-config` and serves the
+ *   unauthenticated GET the marketing homepage needs. See "PUBLIC
+ *   HOMEPAGE CONFIG (SPLIT FROM THE ADMIN SINGLETON)" above for the
+ *   401 bug that motivated the split.
+ *
  *   THE SCOPE IS DELIBERATELY CONTENT-ONLY. This surface edits
  *   STRINGS, not structure. The homepage's section order and
  *   section presence live in `page.tsx`. Everything an operator
@@ -635,6 +677,7 @@ import { authRouter } from '../modules/auth/auth.routes';
 import { cartRouter } from '../modules/cart/cart.routes';
 import { catalogRouter } from '../modules/catalog/catalog.routes';
 import { geoRouter } from '../modules/geo/geo.routes';
+import { homepageConfigRouter } from '../modules/homepage-config/homepage-config.routes';
 import { notificationRouter } from '../modules/notification/notification.routes';
 import { pageRouter } from '../modules/page/page.routes';
 import { paymentRouter } from '../modules/payment/payment.routes';
@@ -731,6 +774,9 @@ routes.use('/provider', providerRouter);
 //   -- `heroHeadlineTemplate` may contain the {city} placeholder,
 //      substituted at render time by the public hero component.
 //   -- no audit fields (deliberately deferred).
+//   -- THE PUBLIC SIBLING is mounted at `/homepage-config` below.
+//      See "PUBLIC HOMEPAGE CONFIG (SPLIT FROM THE ADMIN SINGLETON)"
+//      in the file header for the 401 bug that motivated the split.
 // Admin PRICING management surface (list, detail, enable, update,
 // activate, deactivate).
 //   -- no delete; deactivation is the terminal operation.
@@ -760,7 +806,10 @@ routes.use('/provider', providerRouter);
 // own sub-prefix; additions remain strictly additive. The two
 // singletons (platform-config, homepage-config) share a single
 // file-for-file pattern; a third singleton would be the point at
-// which a shared factory becomes worth extracting.
+// which a shared factory becomes worth extracting. The homepage
+// config singleton additionally exposes a PUBLIC read at
+// `/homepage-config` -- the only admin-editable singleton with an
+// unauthenticated twin.
 routes.use('/admin/banners', adminBannerRouter);
 routes.use('/admin/categories', adminCategoryRouter);
 routes.use('/admin/cities', adminCityRouter);
@@ -807,6 +856,23 @@ routes.use('/uploads', uploadRouter);
 // The producer side lives in the worker; this mount is the
 // read/write HTTP surface on the persisted rows.
 routes.use('/notifications', notificationRouter);
+
+// Public homepage-config read surface.
+//
+// Single endpoint: `GET /homepage-config` returns the singleton
+// HomepageConfig the marketing homepage renders. NO AUTH -- see
+// "PUBLIC HOMEPAGE CONFIG (SPLIT FROM THE ADMIN SINGLETON)" in the
+// file header for the 401 bug that motivated the split.
+//
+// The matching ADMIN singleton router (`adminHomepageConfigRouter`)
+// is mounted under `/admin/homepage-config` in the ADMIN NAMESPACE
+// section above. Both controllers delegate to the same service --
+// one service, two exposure surfaces.
+//
+// This mount MUST NOT be moved under `/admin/*`, and the admin
+// router MUST NOT have its `router.use(authenticate)` relaxed. The
+// split is the fix; collapsing either side re-introduces the bug.
+routes.use('/homepage-config', homepageConfigRouter);
 
 // Content CMS - public read surface.
 // Single endpoint: `GET /pages/:slug` returns a published Page.
