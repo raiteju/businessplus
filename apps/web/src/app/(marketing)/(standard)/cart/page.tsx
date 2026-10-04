@@ -67,10 +67,10 @@
  *   requires zero changes — the href already points there.
  *
  * ═════════════════════════════════════════════════════════════════════
- * DATA — THREE READS, CACHED
+ * DATA — FOUR READS, THREE IN PARALLEL
  * ═════════════════════════════════════════════════════════════════════
  *
- *   Phase 1 (parallel):  cart + resolved city.
+ *   Phase 1 (parallel):  cart + resolved city + homepage config.
  *   Phase 2 (conditional): other services — only when the cart has
  *                          items, since the empty state does not
  *                          render the carousel.
@@ -85,6 +85,37 @@
  *   Both `fetchCart()` and `getResolvedCity()` are called by the
  *   layout already — the second call resolves from the same request
  *   scope.
+ *
+ *   `fetchHomepageConfig()` feeds the `<PartnerCTA />` at the bottom
+ *   of the page. See "WHY THE PARTNER CTA READS HOMEPAGE CONFIG"
+ *   below for why this page reaches into the marketing-config
+ *   singleton for three strings.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * WHY THE PARTNER CTA READS HOMEPAGE CONFIG
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   `PartnerCTA` was made config-driven in v36 — its three strings
+ *   (heading, subtitle, ctaLabel) come from the `HomepageConfig`
+ *   singleton rather than living as defaults inside the component.
+ *   The homepage passed the strings; the three non-homepage consumers
+ *   (this page, `/dashboard`, `/services/[slug]`) did not, and the
+ *   typecheck failed when the props became required.
+ *
+ *   The fix matches the homepage's own pattern — one shared source of
+ *   truth read at page level and passed down. The alternative —
+ *   optional props with component-level defaults — was rejected: it
+ *   reintroduces the exact divergence the v36 slice set out to
+ *   eliminate, and produces a band that silently shows stale copy
+ *   whenever marketing edits the singleton.
+ *
+ *   KNOWN OPEN ITEM: `fetchHomepageConfig()` is documented in its own
+ *   header as an admin-only read, yet the public homepage consumes it
+ *   directly. Either the endpoint is in fact public (header is
+ *   stale) or the homepage is broken for anonymous visitors — see the
+ *   handoff's tracking notes. This page inherits whichever is true;
+ *   if anonymous rendering is broken here, it is broken on `/` too
+ *   and needs one shared fix, not three.
  */
 
 import type { Metadata } from 'next';
@@ -97,6 +128,7 @@ import { ServiceCard } from '../../../../components/ServiceCard';
 import { fetchCart } from '../../../../lib/cart';
 import { fetchServicesForCity } from '../../../../lib/catalog';
 import { getResolvedCity } from '../../../../lib/city';
+import { fetchHomepageConfig } from '../../../../lib/homepage-config';
 
 import styles from './page.module.css';
 
@@ -126,10 +158,14 @@ const OTHER_SERVICES_LIMIT = 5;
 // ─────────────────────────────────────────────────────────────────────────────
 
 export default async function CartPage() {
-  // Phase 1 — parallel reads.
-  const [cart, city] = await Promise.all([
+  // Phase 1 — parallel reads. `fetchHomepageConfig()` is city- and
+  // cart-independent, so it joins the same round as the cart and
+  // city reads. The round's latency is the slowest of the three, not
+  // the sum.
+  const [cart, city, config] = await Promise.all([
     fetchCart(),
     getResolvedCity(),
+    fetchHomepageConfig(),
   ]);
 
   const isEmpty = cart === null || cart.totalItemCount === 0;
@@ -192,8 +228,12 @@ export default async function CartPage() {
         </section>
       )}
 
-      {/* ── Partner CTA ── */}
-      <PartnerCTA />
+      {/* ── Partner CTA — config-driven strings from the singleton ── */}
+      <PartnerCTA
+        heading={config.partnerCtaHeading}
+        subtitle={config.partnerCtaSubtitle}
+        ctaLabel={config.partnerCtaCtaLabel}
+      />
     </div>
   );
 }

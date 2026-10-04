@@ -1,21 +1,21 @@
 /**
- * @businessplus/web — service detail page
+ * @businessplus/web -- service detail page
  *
- * Renders `/services/[slug]` — the second stop in the browse → view →
+ * Renders `/services/[slug]` -- the second stop in the browse -> view ->
  * add-to-quote flow. Every `ServiceCard` on the homepage and on
  * `/catalog` already links here.
  *
- * ═══════════════════════════════════════════════════════════════════
- * WHAT THIS PAGE OWNS — AND WHAT IT DELIBERATELY DOES NOT
- * ═══════════════════════════════════════════════════════════════════
+ * =====================================================================
+ * WHAT THIS PAGE OWNS -- AND WHAT IT DELIBERATELY DOES NOT
+ * =====================================================================
  *
  *   Owns:
  *     - Breadcrumb (All services / {Category})
  *     - H1 with the "in {City}" suffix appended at render time
- *     - Hero image — WIRED to `mediaPublicIds[0]` via
- *       `buildCloudinaryUrl` (see "IMAGE — HERO IS LIVE" below)
+ *     - Hero image -- WIRED to `mediaPublicIds[0]` via
+ *       `buildCloudinaryUrl` (see "IMAGE -- HERO IS LIVE" below)
  *     - Description section
- *     - The interactive quote form — delegated to the
+ *     - The interactive quote form -- delegated to the
  *       `ServiceQuoteForm` Client Component
  *     - Related services grid (reuses `ServiceCard`)
  *     - Partner CTA banner (reuses `PartnerCTA`)
@@ -24,35 +24,35 @@
  *     - The 2-tier header and the `<SiteFooter>`. Those come from
  *       `(marketing)/(standard)/layout.tsx`, which is why this file
  *       returns a plain `<div className="container">` and NOT a
- *       `<main>` — nested landmarks are invalid HTML (§27 #163) and
- *       the skip-link target must be unique (§27 #164).
+ *       `<main>` -- nested landmarks are invalid HTML (SS27 #163) and
+ *       the skip-link target must be unique (SS27 #164).
  *     - Form submission state. That lives inside
  *       `ServiceQuoteForm`, which owns `useTransition`, error
  *       display, and success feedback.
  *
- * ═══════════════════════════════════════════════════════════════════
- * FORM — CLIENT COMPONENT BOUNDARY
- * ═══════════════════════════════════════════════════════════════════
+ * =====================================================================
+ * FORM -- CLIENT COMPONENT BOUNDARY
+ * =====================================================================
  *
  *   This page is a Server Component. It renders `<ServiceQuoteForm />`
  *   and passes two serializable props:
  *
- *       serviceId  — `result.service.id`               (string)
- *       fields     — `result.service.formSchema.fields` (FormField[])
+ *       serviceId  -- `result.service.id`                 (string)
+ *       fields     -- `result.service.formSchema.fields`  (FormField[])
  *
  *   `FormField` is a plain discriminated union of readonly data
- *   objects — every member is JSON-serializable, so it crosses the
- *   Server → Client boundary without conversion (§27 #181). No
+ *   objects -- every member is JSON-serializable, so it crosses the
+ *   Server -> Client boundary without conversion (SS27 #181). No
  *   functions, no Dates, no class instances.
  *
  *   The form's own copy (label text, placeholder, options) all comes
- *   from `FormField` — the API is the single source of truth for
+ *   from `FormField` -- the API is the single source of truth for
  *   what questions the customer answers. This page contributes
  *   nothing to the form except which service is being asked about.
  *
- * ═══════════════════════════════════════════════════════════════════
- * DATA — TWO FETCHES, BOTH CACHED, NO N+1
- * ═══════════════════════════════════════════════════════════════════
+ * =====================================================================
+ * DATA -- THREE FETCHES, TWO IN PARALLEL, NO N+1
+ * =====================================================================
  *
  *   `fetchServiceBySlug(slug, citySlug)` returns the full
  *   `ServiceWithMeta` (`{ service, category, city }`) in one response.
@@ -61,45 +61,54 @@
  *   are none (unseeded category, brand-new service), fall back to
  *   same-city any-category. Cap at `RELATED_LIMIT`.
  *
- *   Both fetchers are Next-fetch-cached with tag namespaces
+ *   `fetchHomepageConfig()` feeds the `<PartnerCTA />` at the bottom
+ *   of the page. It is city- and service-independent, so it joins the
+ *   primary service fetch in a `Promise.all` -- the round's latency
+ *   is the slower of the two, not the sum. The `notFound()` check
+ *   fires after the promise resolves, meaning the config fetch runs
+ *   even on the 404 path; that is deliberate -- 404s are rare, the
+ *   config fetch is small and cacheable, and parallelising wins on
+ *   the far-more-common success path.
+ *
+ *   The catalog fetchers are Next-fetch-cached with tag namespaces
  *   (`CATALOG_TAGS.service(slug)`, `CATALOG_TAGS.services(citySlug)`),
- *   so calling them from here — even after `generateMetadata` has
- *   already called `fetchServiceBySlug` — costs nothing extra.
+ *   so calling them from here -- even after `generateMetadata` has
+ *   already called `fetchServiceBySlug` -- costs nothing extra.
  *
  *   A 404 returns `null`. We call `notFound()` and Next renders the
- *   404 route. This is the documented "detail → null on miss"
+ *   404 route. This is the documented "detail -> null on miss"
  *   contract from `lib/catalog.ts` (its file header, ERROR MODEL).
  *
- * ═══════════════════════════════════════════════════════════════════
- * CITY — URL OVERRIDE, THEN VISITOR DEFAULT
- * ═══════════════════════════════════════════════════════════════════
+ * =====================================================================
+ * CITY -- URL OVERRIDE, THEN VISITOR DEFAULT
+ * =====================================================================
  *
  *   `?city=<slug>` overrides the visitor's resolved city for this
- *   render — same contract as `/catalog` (`(standard)/catalog/page.tsx`),
- *   which is the "URL-as-state" pattern locked in §29 #153. The
+ *   render -- same contract as `/catalog` (`(standard)/catalog/page.tsx`),
+ *   which is the "URL-as-state" pattern locked in SS29 #153. The
  *   header (rendered by the layout) still shows the visitor's city;
  *   the page shows the override. Both are correct by their own
- *   source of truth. Deferred mismatch, handoff §24 #44.
+ *   source of truth. Deferred mismatch, handoff SS24 #44.
  *
- *   `getResolvedCity()` is `React.cache()`-wrapped (§27 #165), so the
+ *   `getResolvedCity()` is `React.cache()`-wrapped (SS27 #165), so the
  *   duplicate call here after the layout already resolved it costs
  *   one header read, not two.
  *
- * ═══════════════════════════════════════════════════════════════════
- * IMAGE — HERO IS LIVE (REVISED FROM THE PREVIOUS REVISION)
- * ═══════════════════════════════════════════════════════════════════
+ * =====================================================================
+ * IMAGE -- HERO IS LIVE (REVISED FROM THE PREVIOUS REVISION)
+ * =====================================================================
  *
  *   The previous revision rendered the hero as a fixed-aspect
  *   placeholder and documented the wire-up as deferred:
  *
  *     "When it lands, the swap is one expression: mediaPublicIds[0]
- *      → transformed URL → style={{ backgroundImage: url(...) }}."
+ *      -> transformed URL -> style={{ backgroundImage: url(...) }}."
  *
  *   That swap has landed. The page now:
  *
  *     1. Reads `result.service.mediaPublicIds[0]` (the card
  *        thumbnail, per the admin slice's convention).
- *     2. Resolves it to a URL via `buildCloudinaryUrl` — the same
+ *     2. Resolves it to a URL via `buildCloudinaryUrl` -- the same
  *        helper the admin service media manager uses.
  *     3. Sets it as an inline `background-image` on the hero div.
  *
@@ -107,13 +116,13 @@
  *   THE PAGE GUARDS IT:
  *
  *     The helper follows this codebase's lookup-helper convention
- *     (`styles.X`, `Record<Union, ...>`) — it returns `string |
+ *     (`styles.X`, `Record<Union, ...>`) -- it returns `string |
  *     undefined` under `noUncheckedIndexedAccess`. A malformed or
  *     unregistered publicId yields `undefined`, NOT a throw.
  *
  *     The page narrows that to `string | null` before deciding
  *     whether the hero is loaded. A `null` renders the placeholder
- *     — same visual state a service with `mediaPublicIds: []` gets.
+ *     -- same visual state a service with `mediaPublicIds: []` gets.
  *     This means a bad ID degrades to a placeholder instead of a
  *     broken `url(undefined)` CSS value (which browsers silently
  *     ignore, producing an empty hero with no visual signal).
@@ -122,13 +131,13 @@
  *
  *     The hero is a decorative, aspect-ratio-locked slot with the
  *     H1 and breadcrumb above it. The design treats it as
- *     background scenery, not content — it carries `aria-hidden="true"`
+ *     background scenery, not content -- it carries `aria-hidden="true"`
  *     because the service name is already announced by the H1.
  *     `background-image` + a fixed aspect ratio in `page.module.css`
  *     is the correct tool; an `<img>` would need `object-fit: cover`
  *     and the same aspect-ratio plumbing to achieve the same result.
  *
- *   CACHE INVALIDATION — THE FIVE-MINUTE WINDOW:
+ *   CACHE INVALIDATION -- THE FIVE-MINUTE WINDOW:
  *
  *     The admin service update action calls
  *     `revalidatePath('/', 'layout')`, which invalidates the RSC
@@ -137,7 +146,7 @@
  *     `CATALOG_TAGS.service(slug)` with a 5-minute TTL
  *     (`REVALIDATE.service = 60 * 5`). So an asset attached in the
  *     admin console can take up to five minutes to appear on the
- *     public page — or may be bypassed with a hard refresh that
+ *     public page -- or may be bypassed with a hard refresh that
  *     clears the fetch cache.
  *
  *     This is a documented trade-off, not a bug: catalog data
@@ -146,6 +155,31 @@
  *     `revalidateTag(CATALOG_TAGS.service(slug))` to the admin
  *     service write actions so the public page reflects edits
  *     immediately. Until then: hard-refresh to verify a change.
+ *
+ * =====================================================================
+ * WHY THE PARTNER CTA READS HOMEPAGE CONFIG
+ * =====================================================================
+ *
+ *   `PartnerCTA` was made config-driven in v36 -- its three strings
+ *   (heading, subtitle, ctaLabel) come from the `HomepageConfig`
+ *   singleton rather than living as defaults inside the component.
+ *   The homepage passed the strings; the three non-homepage
+ *   consumers (this page, `/cart`, `/dashboard`) did not, and the
+ *   typecheck failed when the props became required.
+ *
+ *   The fix matches the homepage's own pattern -- one shared source
+ *   of truth read at page level and passed down. The alternative --
+ *   optional props with component-level defaults -- was rejected: it
+ *   reintroduces the exact divergence the v36 slice set out to
+ *   eliminate.
+ *
+ *   KNOWN OPEN ITEM: `fetchHomepageConfig()` is documented in its own
+ *   header as an admin-only read, yet the public homepage consumes it
+ *   directly. Either the endpoint is in fact public (header is
+ *   stale) or the homepage is broken for anonymous visitors -- see
+ *   the handoff's tracking notes. This page inherits whichever is
+ *   true; if anonymous rendering is broken here, it is broken on `/`
+ *   too and needs one shared fix, not three.
  */
 
 import type { Metadata } from 'next';
@@ -157,28 +191,29 @@ import { ServiceQuoteForm } from '../../../../../components/ServiceQuoteForm';
 import { fetchServiceBySlug, fetchServicesForCity } from '../../../../../lib/catalog';
 import { getResolvedCity } from '../../../../../lib/city';
 import { buildCloudinaryUrl } from '../../../../../lib/cloudinary-url';
+import { fetchHomepageConfig } from '../../../../../lib/homepage-config';
 
 import styles from './page.module.css';
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Route prop types
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Next.js 15+ gives `params` and `searchParams` as Promises. Both must
  * be awaited. Declaring them `Promise<...>` here is what makes the
  * `await Promise.all([...])` pattern below type-check.
  *
- * `readonly` on every field, per the TypeScript rules (§26).
+ * `readonly` on every field, per the TypeScript rules (SS26).
  */
 interface ServiceDetailPageProps {
   readonly params: Promise<{ readonly slug: string }>;
   readonly searchParams: Promise<{ readonly city?: string }>;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Constants
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
  * Maximum number of related-service cards rendered. Five fits the
@@ -187,12 +222,12 @@ interface ServiceDetailPageProps {
  */
 const RELATED_LIMIT = 5;
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Metadata
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 /**
- * Per-service metadata. Mirrors the fetch the page body performs —
+ * Per-service metadata. Mirrors the fetch the page body performs --
  * `fetchServiceBySlug` is Next-fetch-cached by tag, so the second
  * call is a cache hit, not a network round-trip.
  *
@@ -222,9 +257,9 @@ export async function generateMetadata({
   };
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 // Page
-// ─────────────────────────────────────────────────────────────────────────────
+// -----------------------------------------------------------------------------
 
 export default async function ServiceDetailPage({
   params,
@@ -239,9 +274,15 @@ export default async function ServiceDetailPage({
   const citySlug =
     typeof sp.city === 'string' && sp.city.length > 0 ? sp.city : visitorCity.slug;
 
-  // Primary fetch. Null → 404. Anything else throws and hits the
-  // route's error boundary.
-  const result = await fetchServiceBySlug(slug, citySlug);
+  // Primary fetch + homepage config in parallel. The config feeds the
+  // PartnerCTA at the bottom of the page. `notFound()` fires after
+  // the promise resolves -- the config fetch runs on the 404 path
+  // too, which is deliberate. See "DATA -- THREE FETCHES" in the
+  // file header for the trade-off reasoning.
+  const [result, homepageConfig] = await Promise.all([
+    fetchServiceBySlug(slug, citySlug),
+    fetchHomepageConfig(),
+  ]);
   if (result === null) {
     notFound();
   }
@@ -259,12 +300,12 @@ export default async function ServiceDetailPage({
     RELATED_LIMIT,
   );
 
-  // Hero resolution. See "IMAGE — HERO IS LIVE" in the file header
+  // Hero resolution. See "IMAGE -- HERO IS LIVE" in the file header
   // for the guard rationale and the cache-invalidation caveat.
   //
   // The guard narrows `string | undefined` (the helper's return type)
   // to `string | null` (the local contract). A null renders the
-  // placeholder — same visual state a service with no media gets,
+  // placeholder -- same visual state a service with no media gets,
   // and importantly NOT a broken `url(undefined)` CSS value.
   const heroPublicId = result.service.mediaPublicIds[0];
   const resolvedHeroUrl =
@@ -278,7 +319,7 @@ export default async function ServiceDetailPage({
   return (
     <div className="container">
       <div className={styles.layout}>
-        {/* ─────────────── Main column ─────────────── */}
+        {/* ------ Main column ------ */}
         <div className={styles.main}>
           <nav aria-label="Breadcrumb" className={styles.breadcrumb}>
             <a href="/catalog" className={styles.breadcrumbLink}>
@@ -300,7 +341,7 @@ export default async function ServiceDetailPage({
           </h1>
 
           {/*
-            Hero. Decorative — aria-hidden, background-image only.
+            Hero. Decorative -- aria-hidden, background-image only.
             Fixed aspect-ratio lives in page.module.css.
             `data-has-image` is the CSS hook for placeholder vs.
             loaded styling: 'true' when a URL resolved, 'false'
@@ -309,7 +350,7 @@ export default async function ServiceDetailPage({
             The inline `style` is conditionally applied: a null URL
             leaves the div with only the placeholder styling from
             the module. This keeps the placeholder path entirely in
-            CSS — a decision point that the CSS file can style
+            CSS -- a decision point that the CSS file can style
             without knowing about the JSX's conditional.
           */}
           <div
@@ -336,7 +377,7 @@ export default async function ServiceDetailPage({
           </section>
 
           {/*
-            The interactive quote form. See "FORM — CLIENT COMPONENT
+            The interactive quote form. See "FORM -- CLIENT COMPONENT
             BOUNDARY" in the file header for why this is delegated to
             a Client Component.
 
@@ -344,8 +385,8 @@ export default async function ServiceDetailPage({
             this Server Component and the form:
               - `serviceId` identifies which cart item is being added.
               - `fields` is the ordered schema the form renders.
-            Everything else — labels, options, validation, submission
-            — lives inside `ServiceQuoteForm`.
+            Everything else -- labels, options, validation, submission
+            -- lives inside `ServiceQuoteForm`.
           */}
           <ServiceQuoteForm
             serviceId={result.service.id}
@@ -353,7 +394,7 @@ export default async function ServiceDetailPage({
           />
         </div>
 
-        {/* ─────────────── Sidebar ─────────────── */}
+        {/* ------ Sidebar ------ */}
         {/*
           Three stacked ad placeholders, matching the design reference.
           These become `<AdSlot slot="service_detail_side" ... />` once
@@ -367,7 +408,7 @@ export default async function ServiceDetailPage({
         </aside>
       </div>
 
-      {/* ─────────────── Related services ─────────────── */}
+      {/* ------ Related services ------ */}
       {related.length > 0 && (
         <section className={styles.relatedSection}>
           <header className={styles.relatedHeader}>
@@ -389,8 +430,12 @@ export default async function ServiceDetailPage({
         </section>
       )}
 
-      {/* ─────────────── Partner CTA ─────────────── */}
-      <PartnerCTA />
+      {/* ------ Partner CTA -- config-driven strings from the singleton ------ */}
+      <PartnerCTA
+        heading={homepageConfig.partnerCtaHeading}
+        subtitle={homepageConfig.partnerCtaSubtitle}
+        ctaLabel={homepageConfig.partnerCtaCtaLabel}
+      />
     </div>
   );
 }

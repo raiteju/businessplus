@@ -77,6 +77,37 @@
  *   (`components/dashboard/JobRow.tsx`) -- the same one used by the
  *   `/dashboard/jobs` list page. See that component's header for the
  *   extraction rationale.
+ *
+ * ---------------------------------------------------------------------
+ * WHY THE PARTNER CTA READS HOMEPAGE CONFIG
+ * ---------------------------------------------------------------------
+ *
+ *   `PartnerCTA` was made config-driven in v36 -- its three strings
+ *   (heading, subtitle, ctaLabel) come from the `HomepageConfig`
+ *   singleton rather than living as defaults inside the component.
+ *   The homepage passed the strings; the three non-homepage
+ *   consumers (this page, `/cart`, `/services/[slug]`) did not, and
+ *   the typecheck failed when the props became required.
+ *
+ *   The fix matches the homepage's own pattern -- one shared source
+ *   of truth read at page level and passed down. The alternative --
+ *   optional props with component-level defaults -- was rejected: it
+ *   reintroduces the exact divergence the v36 slice set out to
+ *   eliminate.
+ *
+ *   The config fetch joins the existing `Promise.all` block. The
+ *   role gate runs first and `redirect()` throws, so providers never
+ *   reach the fetch. Customers and admins do -- and the config is
+ *   city-independent, so it costs one promise slot, not one extra
+ *   round trip on the critical path.
+ *
+ *   KNOWN OPEN ITEM: `fetchHomepageConfig()` is documented in its own
+ *   header as an admin-only read, yet the public homepage consumes it
+ *   directly. Either the endpoint is in fact public (header is
+ *   stale) or the homepage is broken for anonymous visitors -- see
+ *   the handoff's tracking notes. This page inherits whichever is
+ *   true; if anonymous rendering is broken here, it is broken on `/`
+ *   too and needs one shared fix, not three.
  */
 
 import type { Metadata } from 'next';
@@ -89,6 +120,7 @@ import type { QuoteRequestSummary } from '@businessplus/shared-types';
 import { JobRow } from '../../../../components/dashboard/JobRow';
 import { PartnerCTA } from '../../../../components/marketing/PartnerCTA';
 import { getCurrentUser } from '../../../../lib/auth';
+import { fetchHomepageConfig } from '../../../../lib/homepage-config';
 import { fetchQuoteRequests } from '../../../../lib/quote-request';
 import { requireSession } from '../../../../lib/session';
 
@@ -141,9 +173,13 @@ export default async function DashboardPage() {
   }
 
   // Parallel reads. `getCurrentUser` above is a cache hit here.
-  const [allRequests, completedRequests] = await Promise.all([
+  // `fetchHomepageConfig` feeds the PartnerCTA at the bottom of the
+  // page -- see "WHY THE PARTNER CTA READS HOMEPAGE CONFIG" in the
+  // file header.
+  const [allRequests, completedRequests, homepageConfig] = await Promise.all([
     fetchQuoteRequests({ pageSize: KPI_PAGE_SIZE }),
     fetchQuoteRequests({ status: 'completed', pageSize: 1 }),
+    fetchHomepageConfig(),
   ]);
 
   // KPI values.
@@ -217,8 +253,12 @@ export default async function DashboardPage() {
         )}
       </section>
 
-      {/* -- Partner CTA -- */}
-      <PartnerCTA />
+      {/* -- Partner CTA -- config-driven strings from the singleton -- */}
+      <PartnerCTA
+        heading={homepageConfig.partnerCtaHeading}
+        subtitle={homepageConfig.partnerCtaSubtitle}
+        ctaLabel={homepageConfig.partnerCtaCtaLabel}
+      />
     </div>
   );
 }
