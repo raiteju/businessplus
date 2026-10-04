@@ -2,9 +2,12 @@
  * @businessplus/web -- /admin/moderation list styles
  *
  * Companion stylesheet for the moderation queue's list page.
- * Read-only shell: header with title + count badge, three URL-driven
- * status tabs, and the child list component (`AdminModerationList`)
- * which owns its own `.module.css`.
+ * Header with title + count badge, three URL-driven status tabs,
+ * the child filter panel (`ModerationFilters`) which owns its own
+ * `.module.css`, the child list component (`AdminModerationList`)
+ * which also owns its own `.module.css`, and the PAGINATION footer
+ * that appears when the current filter view spans more than one
+ * page.
  *
  * -------------------------------------------------------------------
  * WHY LITERAL HEX VALUES (NOT var(--token))
@@ -49,6 +52,26 @@
  *   `AdminModerationList.module.css`), so wrapping them in a second
  *   container would nest borders for no gain. This module provides
  *   the page skeleton; the list component provides its own frame.
+ *
+ * -------------------------------------------------------------------
+ * WHY THE PAGINATION FOOTER MATCHES /admin/pages
+ * -------------------------------------------------------------------
+ *
+ *   The pagination geometry is COPIED from `admin/pages/page.module.css`
+ *   -- same 24px top margin, same hairline top border, same centered
+ *   flex row, same 6px-radius buttons, same disabled-state styling.
+ *
+ *   The two admin lists are the only paginated surfaces in the
+ *   console today. Rendering them with different pagination
+ *   treatments would teach operators "these are different things"
+ *   when in fact they are the same thing. Consistency here is a
+ *   small win and costs nothing.
+ *
+ *   The px-vs-rem mismatch with the rest of this module (which uses
+ *   rem) is deliberate: the pages module uses px for pagination,
+ *   and matching it byte-for-byte is more valuable than matching
+ *   the local unit convention. A future "extract pagination
+ *   component" pass resolves both at once.
  *
  * -------------------------------------------------------------------
  * WHAT IS NOT HERE
@@ -185,4 +208,79 @@
 
 .tabActive:hover {
   color: #111827;
+}
+
+/* =================================================================
+ * Pagination footer
+ *
+ * Rendered only when the current filter view spans more than one
+ * page. Geometry matches `admin/pages/page.module.css` byte-for-byte
+ * so operators see one pagination idiom across the console. See
+ * "WHY THE PAGINATION FOOTER MATCHES /admin/pages" in the file header.
+ * ================================================================= */
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.paginationButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #0058f9;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.paginationButton:hover:not(.paginationDisabled) {
+  background-color: #f9fafb;
+  border-color: #d1d5db;
+}
+
+.paginationButton:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.paginationDisabled {
+  color: #9ca3af;
+  cursor: not-allowed;
+}
+
+.paginationDisabled:hover {
+  background-color: #ffffff;
+  border-color: #e5e7eb;
+}
+
+.paginationInfo {
+  font-size: 13px;
+  font-weight: 500;
+  color: #4b5563;
+}
+
+/* =================================================================
+ * Accessibility -- reduced motion
+ * ================================================================= */
+
+@media (prefers-reduced-motion: reduce) {
+  .tab,
+  .paginationButton {
+    transition: none;
+  }
 }

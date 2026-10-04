@@ -3,8 +3,8 @@
  *
  * The admin console's moderation queue. Server Component; the
  * interactive parts (row links are already inert, but the status
- * tabs, the filter chips, and the "Review" action are not) live in
- * the child client or server components.
+ * tabs, the filter chips, the pagination controls, and the "Review"
+ * action are not) live in the child client or server components.
  *
  * ---------------------------------------------------------------------
  * WHY A SERVER COMPONENT (NOT CLIENT)
@@ -12,14 +12,17 @@
  *
  *   Same posture as `/admin/media/page.tsx`. The page itself only
  *   READS: it parses `searchParams`, calls the fetcher, renders a
- *   header + a filter panel + a list. Everything that mutates is
- *   delegated:
+ *   header + a filter panel + a list + pagination. Everything that
+ *   mutates is delegated:
  *
  *     - Status tab clicks -> a `<Link>` with a `?status=...` href.
  *       Navigation, not JavaScript. No client-side state needed.
  *
  *     - Filter chip clicks -> `<ModerationFilters>`, a Server
  *       Component that renders `<Link>`s with the full filter state.
+ *
+ *     - Pagination clicks -> a `<Link>` with the full filter state
+ *       plus a `?page=` param. Navigation, not JavaScript.
  *
  *     - Row interactions -> `AdminModerationList` (a Server
  *       Component) renders the rows; the review UI lives on the
@@ -42,7 +45,7 @@
  *   `searchParams` matters.
  *
  * ---------------------------------------------------------------------
- * THE FIVE FILTER AXES
+ * THE FIVE FILTER AXES (PLUS PAGE)
  * ---------------------------------------------------------------------
  *
  *   The API's list endpoint accepts five operator-facing filters:
@@ -53,17 +56,47 @@
  *     maxSeverity  low | medium | high
  *     userId       a Mongo ObjectId string
  *
- *   All five are URL-driven. Refresh preserves them, bookmarks work,
- *   filtering happens server-side, and there is no client state to
- *   synchronize. Same discipline as the media console's status tabs
- *   and type filters.
+ *   Plus a `page` param for pagination. All six are URL-driven.
+ *   Refresh preserves them, bookmarks work, filtering happens
+ *   server-side, and there is no client state to synchronize. Same
+ *   discipline as the media console's status tabs and type filters.
  *
  *   `status` is rendered as a TAB ROW directly below the header --
  *   three mutually-exclusive views of the queue. The other four
  *   axes are rendered as a CHIP PANEL (`<ModerationFilters>`) below
  *   the tabs -- refinements that further narrow the already-chosen
- *   status view. Two different UI idioms for two different kinds of
- *   decision.
+ *   status view. `page` is rendered as a PAGINATION FOOTER below
+ *   the list, and only appears when the current filter view spans
+ *   more than one page. Three different UI idioms for three
+ *   different kinds of decision.
+ *
+ * ---------------------------------------------------------------------
+ * WHY PAGINATION IS A SEPARATE CONCERN FROM FILTERS
+ * ---------------------------------------------------------------------
+ *
+ *   Filter changes RESET to page 1. If the operator is on page 3 of
+ *   "all pending" and clicks the "flagged" action chip, they expect
+ *   to see page 1 of "flagged pending", not "page 3 of flagged
+ *   pending" (which may not exist). This is enforced structurally:
+ *   the two URL builders below -- `buildHref` for filters, and
+ *   `buildPageHref` for pagination -- have DIFFERENT behavior on
+ *   the page param.
+ *
+ *     buildHref       -- emits the filter axes only; page is
+ *                        IMPLICITLY 1 (the absent param). Every
+ *                        filter click resets pagination as a
+ *                        side effect of not carrying the param.
+ *
+ *     buildPageHref   -- emits the filter axes AND the page param
+ *                        (when > 1). Preserves filters across page
+ *                        navigation.
+ *
+ *   Keeping these as two functions (rather than one function with a
+ *   `resetPage` flag) makes the intent of every call site obvious at
+ *   a glance. A filter chip calling `buildHref` says "this changes
+ *   the filter, start over from page 1". A pagination link calling
+ *   `buildPageHref` says "this only changes which page I'm looking
+ *   at".
  *
  * ---------------------------------------------------------------------
  * WHY THE STATUS TABS AND THE FILTER CHIPS ARE SEPARATE
@@ -89,12 +122,14 @@
  *   Every href this page or its child panel produces carries the
  *   FULL current filter state. A status-tab click preserves the
  *   four refinement axes; a chip click preserves the status and the
- *   other three refinement axes.
+ *   other three refinement axes. A pagination click preserves ALL
+ *   filter axes and only changes `page`.
  *
- *   `buildHref` below is the single function encoding this rule on
- *   the page side. `ModerationFilters` has an equivalent function
- *   for chip hrefs. The two are deliberately duplicated -- see
- *   "TRACKED DUPLICATION" at the bottom of this header.
+ *   `buildHref` and `buildPageHref` below are the two functions
+ *   encoding this on the page side. `ModerationFilters` has an
+ *   equivalent `buildHref` for chip hrefs. The three are
+ *   deliberately duplicated -- see "TRACKED DUPLICATION" at the
+ *   bottom of this header.
  *
  * ---------------------------------------------------------------------
  * DEFAULT OMISSION FROM THE URL
@@ -106,12 +141,13 @@
  *     /admin/moderation?status=pending
  *     /admin/moderation?action=&surface=
  *
- *   Only the first is canonical. `buildHref` never writes a
- *   default-valued param:
+ *   Only the first is canonical. Both `buildHref` and
+ *   `buildPageHref` never write a default-valued param:
  *
  *     - status is written only when it is NOT 'pending'
  *     - action / surface / maxSeverity are written only when non-null
  *     - userId is written only when it is a non-empty string
+ *     - page is written only when it is greater than 1
  *
  *   The fetcher on the other side (`lib/admin-moderation.ts`) uses
  *   the identical omission rule. The two agree that "absent" means
@@ -156,11 +192,6 @@
  *     and `authedApiFetch` uses `cache: 'no-store'`. A page cannot
  *     be LESS dynamic than its layout.
  *
- *   - No pagination. Tracked separately -- the wire exposes
- *     `totalPages` / `hasNextPage` / `hasPrevPage`; the UI renders
- *     them when the operator's page-2 need is real. See the
- *     handoff's "Not started" list.
- *
  * ---------------------------------------------------------------------
  * TRACKED DUPLICATION
  * ---------------------------------------------------------------------
@@ -170,18 +201,20 @@
  *     1. The three `readonly T[]` allowed-value arrays
  *        (ACTION_VALUES, SURFACE_VALUES, SEVERITY_VALUES).
  *
- *     2. The `buildHref(state)` URL builder.
+ *     2. The `buildHref(state)` URL builder (extended here by
+ *        `buildPageHref`).
  *
  *   Both duplications exist because the correct shared home is a
  *   `lib/moderation-filter-url.ts` module that both files import --
  *   and extracting it requires touching `ModerationFilters.tsx`
  *   again in the same commit that ships it. That is a clean
- *   follow-up slice, not a fix that belongs inside the panel's
- *   introduction. Documented here so the duplication is tracked,
- *   not discovered.
+ *   follow-up slice, not a fix that belongs inside the pagination
+ *   slice. Documented here so the duplication is tracked, not
+ *   discovered.
  *
- *   The two `buildHref`s MUST stay in lockstep until the extraction.
- *   Any change to the omission rule on one side is a change to both.
+ *   The three `buildHref`/`buildPageHref` implementations MUST stay
+ *   in lockstep until the extraction. Any change to the omission
+ *   rule on one side is a change to all three.
  */
 
 import Link from 'next/link';
@@ -284,13 +317,19 @@ const SEVERITY_VALUES: readonly ModerationSeverity[] = [
 // -----------------------------------------------------------------------------
 
 /**
- * The complete filter state for one render of this page. Every
+ * The complete FILTER state for one render of this page. Every
  * field maps 1:1 to a query param on `GET /admin/moderation`.
  *
  * `status` is non-null (the tab is always active). The other four
  * are `null` when the URL does not name them, which the fetcher
  * translates into "use the API's default" (i.e. no filter on that
  * axis).
+ *
+ * PAGE IS NOT PART OF THIS SHAPE. The page number is a separate
+ * concern from filtering -- see "WHY PAGINATION IS A SEPARATE
+ * CONCERN FROM FILTERS" in the file header. Keeping it out of
+ * `FilterState` means the two `buildHref` variants stay small and
+ * single-purpose.
  */
 interface FilterState {
   readonly status: AdminModerationStatusFilter;
@@ -385,9 +424,33 @@ function readEnum<T extends string>(
 }
 
 /**
- * Build the canonical `/admin/moderation?...` href for a filter
- * state. Defaults are omitted -- see "DEFAULT OMISSION FROM THE
- * URL" in the file header.
+ * Parse the `?page=` value. Returns 1 for any unparsable, sub-1, or
+ * non-finite value. The API clamps too, but normalizing here keeps
+ * the URL built by `buildPageHref` consistent with the requested
+ * page.
+ */
+function readPageNumber(
+  raw: string | readonly string[] | undefined,
+): number {
+  const value = readParam(raw);
+  if (value === null) {
+    return 1;
+  }
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 1) {
+    return 1;
+  }
+  return Math.floor(parsed);
+}
+
+/**
+ * Build the canonical `/admin/moderation?...` href for a FILTER
+ * state, WITHOUT a page param. Used by the status tabs -- clicking
+ * a tab resets to page 1 (the param is simply absent). See "WHY
+ * PAGINATION IS A SEPARATE CONCERN FROM FILTERS" in the file
+ * header.
+ *
+ * Defaults are omitted -- see "DEFAULT OMISSION FROM THE URL".
  *
  * The param order matches `lib/admin-moderation.ts`'s serialization
  * order (status, action, surface, maxSeverity, userId) so URLs
@@ -420,6 +483,42 @@ function buildHref(state: FilterState): string {
   return qs.length > 0 ? `/admin/moderation?${qs}` : '/admin/moderation';
 }
 
+/**
+ * Build the canonical `/admin/moderation?...` href for a FILTER
+ * state PLUS a specific page number. Used by the pagination
+ * controls -- clicking "Next" preserves every filter axis and only
+ * changes the page. See "WHY PAGINATION IS A SEPARATE CONCERN FROM
+ * FILTERS" in the file header.
+ *
+ * Otherwise identical to `buildHref`: same param order, same
+ * omission rule, plus a `page` param written only when `page > 1`.
+ */
+function buildPageHref(state: FilterState, page: number): string {
+  const params = new URLSearchParams();
+
+  if (state.status !== 'pending') {
+    params.set('status', state.status);
+  }
+  if (state.action !== null) {
+    params.set('action', state.action);
+  }
+  if (state.surface !== null) {
+    params.set('surface', state.surface);
+  }
+  if (state.maxSeverity !== null) {
+    params.set('maxSeverity', state.maxSeverity);
+  }
+  if (state.userId !== null && state.userId.length > 0) {
+    params.set('userId', state.userId);
+  }
+  if (page > 1) {
+    params.set('page', String(page));
+  }
+
+  const qs = params.toString();
+  return qs.length > 0 ? `/admin/moderation?${qs}` : '/admin/moderation';
+}
+
 // -----------------------------------------------------------------------------
 // Page
 // -----------------------------------------------------------------------------
@@ -441,7 +540,10 @@ export default async function ModerationListRoute({
     userId: readParam(params.userId),
   };
 
+  const requestedPage = readPageNumber(params.page);
+
   const page = await fetchAdminModerationOverview({
+    page: requestedPage,
     status: state.status,
     ...(state.action !== null ? { action: state.action } : {}),
     ...(state.surface !== null ? { surface: state.surface } : {}),
@@ -450,6 +552,29 @@ export default async function ModerationListRoute({
       : {}),
     ...(state.userId !== null ? { userId: state.userId } : {}),
   });
+
+  // The page number to DISPLAY. Uses the server's effective page
+  // when available (so an out-of-range request like `?page=999`
+  // shows the actual current page rather than the request), clamped
+  // to the range the server reports. Falls back to the requested
+  // page when the wire does not echo one.
+  //
+  // The wire contract (see the pagination shape in
+  // `shared-types`) includes `page`, so this branch is defensive
+  // against a future removal, not an expected fallback.
+  const totalPages = Math.max(1, page.totalPages);
+  const currentPage = Math.max(
+    1,
+    Math.min(requestedPage, totalPages),
+  );
+
+  // Guard: render pagination only when the current filter view spans
+  // more than one page. Uses `hasPrevPage || hasNextPage` rather than
+  // `totalPages > 1` because the wire's own booleans are the source of
+  // truth for "is there another page I can go to" -- a filter view
+  // with exactly one page but a stale `totalPages` above it would
+  // render a useless control under the `totalPages` check.
+  const showPagination = page.hasPrevPage || page.hasNextPage;
 
   return (
     <div className={styles.wrapper}>
@@ -475,8 +600,11 @@ export default async function ModerationListRoute({
         {STATUS_TABS.map((tab) => {
           const active = tab.value === state.status;
           // Preserve the four refinement axes when switching tabs
-          // -- buildHref carries the full state, overriding only
-          // `status`. See "CROSS-AXIS PRESERVATION" in the header.
+          // -- buildHref carries the full filter state, overriding
+          // only `status`. Page resets to 1 implicitly (buildHref
+          // never writes the param). See "CROSS-AXIS PRESERVATION"
+          // and "WHY PAGINATION IS A SEPARATE CONCERN" in the
+          // header.
           const href = buildHref({ ...state, status: tab.value });
           return (
             <Link
@@ -501,10 +629,45 @@ export default async function ModerationListRoute({
 
       <AdminModerationList items={page.items} status={state.status} />
 
-      {/* Pagination controls go here in a follow-up slice. The wire
-       * already exposes `totalPages` / `hasNextPage` / `hasPrevPage`;
-       * the UI renders them when the operator's page-2 need is real
-       * (the queue is small enough today that page 1 covers it). */}
+      {showPagination ? (
+        <nav className={styles.pagination} aria-label="Pagination">
+          {page.hasPrevPage ? (
+            <Link
+              href={buildPageHref(state, currentPage - 1)}
+              className={styles.paginationButton}
+            >
+              Previous
+            </Link>
+          ) : (
+            <span
+              className={`${styles.paginationButton} ${styles.paginationDisabled}`}
+              aria-disabled="true"
+            >
+              Previous
+            </span>
+          )}
+
+          <span className={styles.paginationInfo}>
+            Page {currentPage} of {totalPages}
+          </span>
+
+          {page.hasNextPage ? (
+            <Link
+              href={buildPageHref(state, currentPage + 1)}
+              className={styles.paginationButton}
+            >
+              Next
+            </Link>
+          ) : (
+            <span
+              className={`${styles.paginationButton} ${styles.paginationDisabled}`}
+              aria-disabled="true"
+            >
+              Next
+            </span>
+          )}
+        </nav>
+      ) : null}
     </div>
   );
 }
