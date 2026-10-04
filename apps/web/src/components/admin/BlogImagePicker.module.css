@@ -17,9 +17,9 @@
  *     2. VARIANT-SPECIFIC PREVIEW FRAMES -- the picker renders a
  *        DIFFERENT aspect-ratio frame depending on `variant`:
  *
- *          .previewCover / .emptyPreviewCover  -- 16:9 wide
+ *          .previewCover / .emptyPreviewCover   -- 16:9 wide
  *          .previewAvatar / .emptyPreviewAvatar -- 1:1 square, capped
- *          at 128px so a tiny avatar does not dominate the form.
+ *          at 160px so a tiny avatar does not dominate the form.
  *
  *        The variant prop in the TSX resolves to one of these via
  *        `resolveVariantCopy`, so a typo in a class name is a
@@ -178,13 +178,17 @@
 /* Empty-state buttons -- SHARED base                                       */
 /* ----------------------------------------------------------------------- */
 
-.previewCover + .actions,
-.previewAvatar + .actions {
-  /* The empty-state is rendered in place of `.previewCover` /
-     `.previewAvatar` when the field is null, so the same selector
-     adjacency does not apply. This rule is intentionally empty --
-     the layout is handled by .root's flex gap. */
-}
+/*
+ * NOTE: an earlier revision of this file carried a no-op rule with a
+ * `.previewCover + .actions, .previewAvatar + .actions` selector whose
+ * only content was a comment explaining that the layout was handled
+ * elsewhere. It served no purpose -- the empty-state frame is
+ * rendered INSTEAD of `.previewCover` / `.previewAvatar` when the
+ * field is null, so the sibling-adjacency selector never matched
+ * anything anyway. It was removed in response to the CSS linter's
+ * `css/emptyRules` rule. Layout continues to be driven by `.root`'s
+ * `gap: 12px`.
+ */
 
 .emptyPreviewCover,
 .emptyPreviewAvatar {

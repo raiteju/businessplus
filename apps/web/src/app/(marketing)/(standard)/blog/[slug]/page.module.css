@@ -124,7 +124,16 @@
   color: #4b5563;
 }
 
-/* ── Meta row (author · date) ── */
+/* ── Meta row (author · date) ──
+ *
+ * The `.metaDate` class has NO CSS rule. The `<time>` element is
+ * inline by default and inherits its colour from the parent `.meta`
+ * row -- no override is needed. An earlier revision carried an empty
+ * `.metaDate { }` block (comment-only) which the CSS linter flagged
+ * with `css(emptyRules)`; the block was removed in this revision and
+ * this comment takes its place. The class name is still used in the
+ * TSX as a styling hook if a future override is needed.
+ */
 
 .meta {
   display: flex;
@@ -143,11 +152,6 @@
 .metaSeparator {
   color: #9ca3af;
   user-select: none;
-}
-
-.metaDate {
-  /* The `<time>` element is inline by default; it inherits its
-     colour from the parent `.meta` row. No additional rules. */
 }
 
 /* ── Tags ── */

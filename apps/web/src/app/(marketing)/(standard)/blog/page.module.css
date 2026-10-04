@@ -1,18 +1,39 @@
-/**
+/*
  * @businessplus/web -- blog listing page styles
  *
- * Page-level layout for `/blog`. Anything card-local lives here
- * alongside the page chrome (this page's BlogCard is temporarily
- * inline in page.tsx -- see that file's "CARD MARKUP -- INLINE,
- * WILL EXTRACT LATER" for the sequencing). When the extraction
- * lands, the .card* classes below move to `BlogCard.module.css`
- * verbatim.
+ * Page-level layout for `/blog`: the wrapper, header, tag-clear link,
+ * empty state, results grid, and pagination footer.
  *
- * Values read through `var(--bp-*)` where the token exists; literal
- * px values (padding, gap, font-sizes) are preserved from
- * `catalog/page.module.css` so the two list pages share a visual
- * rhythm. Border-radius, colour, and duration values match catalog
- * exactly -- the two pages should feel like siblings.
+ * ---------------------------------------------------------------------
+ * THE CARD MOVED OUT -- WHY THE .card* CLASSES ARE GONE
+ * ---------------------------------------------------------------------
+ *
+ *   Earlier revisions of this file also carried the card's styles
+ *   (`.card`, `.cardLink`, `.imageWrap`, `.imagePlaceholder`,
+ *   `.cardTitle`, `.cardExcerpt`, `.cardAuthor`, `.readMore`). The
+ *   card markup was inline in `page.tsx` at that time, so keeping
+ *   its styles here was correct.
+ *
+ *   When the card was extracted to `components/BlogCard.tsx`, those
+ *   classes became dead -- nothing in `page.tsx` references them
+ *   anymore. They are removed in this revision. The card's styles
+ *   live in `BlogCard.module.css` alongside the component itself.
+ *
+ *   The `.cardTitle` / `.cardExcerpt` classes were also the source
+ *   of two `css(vendorPrefix)` lint warnings (they declared the
+ *   `-webkit-line-clamp` prefixed property without the standard
+ *   `line-clamp` property). Removing the classes removes the
+ *   warnings as a side effect -- no separate fix is needed here.
+ *
+ * ---------------------------------------------------------------------
+ * VALUES
+ * ---------------------------------------------------------------------
+ *
+ *   Reads design tokens through `var(--bp-*)` where the token exists;
+ *   literal px values (padding, gap, font-sizes) are preserved from
+ *   `catalog/page.module.css` so the two list pages share a visual
+ *   rhythm. Border-radius, colour, and duration values match catalog
+ *   exactly -- the two pages should feel like siblings.
  */
 
 /* ── Page wrapper ── */
@@ -93,8 +114,12 @@
  * Three-up at desktop, two-up at tablet, one-up at mobile. Uses
  * the same auto-fill/minmax pattern as catalog, but with a wider
  * minimum (260px vs 240px) because blog cards carry more text
- * (title + excerpt + author) and want more horizontal room per
- * column.
+ * (title + excerpt) and want more horizontal room per column.
+ *
+ * The grid is a `<ul>`; each `<li>` is a `.gridItem`. The card
+ * itself is `<BlogCard>` from `components/BlogCard.tsx` and
+ * carries its own visual weight -- this wrapper only needs to
+ * establish the layout track.
  */
 
 .grid {
@@ -111,118 +136,6 @@
      Carries no layout styles -- the grid drives layout. Same
      posture as catalog's `.gridItem`. */
   display: block;
-}
-
-/* ── Card ──
- *
- * Will move to `BlogCard.module.css` when the component extracts.
- * Card is a flex column so the meta rows (author + Read More) sit
- * at the bottom regardless of title/excerpt length -- a 2-line
- * title and a 4-line title render with their footers aligned.
- */
-
-.card {
-  display: flex;
-  height: 100%;
-  border: 1px solid var(--bp-color-border-default);
-  border-radius: 12px;
-  overflow: hidden;
-  background: var(--bp-color-surface-default);
-  transition:
-    border-color var(--bp-duration-fast) var(--bp-easing-ease-out),
-    box-shadow var(--bp-duration-fast) var(--bp-easing-ease-out);
-}
-
-.card:hover {
-  border-color: #d1d5db;
-  box-shadow: 0 4px 12px rgb(0 0 0 / 6%);
-}
-
-.cardLink {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  padding: 20px;
-  text-decoration: none;
-  color: inherit;
-}
-
-/* ── Cover image slot ──
- *
- * Fixed aspect ratio so every card's image area is the same
- * height regardless of the source image's proportions. This is
- * the constraint BlogsRow.tsx's known-open-item asks for -- once
- * that file gains the same rule, both surfaces render identically.
- *
- * The inline `style` in page.tsx overrides `background-image`
- * when a URL resolves; when it does not, this class's default
- * (a muted surface) shows through as the placeholder.
- */
-
-.imageWrap {
-  margin: -20px -20px 16px;
-  aspect-ratio: 16 / 9;
-  background: var(--bp-color-surface-subtle);
-  overflow: hidden;
-}
-
-.imagePlaceholder {
-  width: 100%;
-  height: 100%;
-  background-color: var(--bp-color-surface-subtle);
-  background-size: cover;
-  background-position: center;
-  background-repeat: no-repeat;
-}
-
-/* ── Card text ── */
-
-.cardTitle {
-  margin: 0 0 8px;
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1.3;
-  color: var(--bp-color-text-primary);
-
-  /* Clamp to two lines so a runaway title does not unbalance the
-     grid. Same technique the marketing cards use. */
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.cardExcerpt {
-  margin: 0 0 16px;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--bp-color-text-secondary);
-
-  /* Three-line clamp. */
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-/* ── Card footer (author + Read More) ──
- *
- * Pushed to the bottom of the flex column via margin-top: auto
- * on the first footer item, so the footer sits flush regardless
- * of title/excerpt height.
- */
-
-.cardAuthor {
-  margin-top: auto;
-  font-size: 13px;
-  color: var(--bp-color-text-tertiary);
-}
-
-.readMore {
-  margin-top: 8px;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--bp-color-accent-primary);
 }
 
 /* ── Pagination ──
