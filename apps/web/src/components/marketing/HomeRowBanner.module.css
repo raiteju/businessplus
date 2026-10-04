@@ -1,0 +1,211 @@
+/*
+ * @businessplus/web -- HomeRowBanner styles
+ *
+ * The wide promotional band rendered between two ServiceGrid
+ * sections on the homepage. Three classes:
+ *
+ *   root   -- the outer <section> wrapper
+ *   link   -- the clickable <a> when the banner has a linkUrl
+ *   image  -- the <img> itself
+ *
+ * ---------------------------------------------------------------------
+ * WHY THE BAND DOES NOT SHADOW THE ServiceGrid RHYTHM
+ * ---------------------------------------------------------------------
+ *
+ *   The homepage stacks ServiceGrid sections, each of which already
+ *   carries its own vertical breathing room (see
+ *   ServiceGrid.module.css). The banner sits BETWEEN two of them, so
+ *   it must not fight that rhythm. It gets a modest top margin and
+ *   bottom margin -- roughly half the vertical space a grid section
+ *   claims -- so the eye reads it as a distinct band, not as part
+ *   of either row.
+ *
+ *   The alternative would be to give it huge top/bottom padding
+ *   (a true hero-style separation) and let the two adjacent grid
+ *   sections contribute nothing. That works for a page with ONE
+ *   interstitial ad, but the design allows the slot to be empty
+ *   (which we handle by returning `null` from the component). If
+ *   the band disappeared while reserving its own generous padding,
+ *   the two grid sections would suddenly butt against each other
+ *   with a gap twice as large as every other gap on the page. The
+ *   modest margins keep both states -- empty slot and filled slot --
+ *   visually consistent with the rest of the homepage.
+ *
+ * ---------------------------------------------------------------------
+ * WHY THE IMAGE IS `display: block` AND `width: 100%`
+ * ---------------------------------------------------------------------
+ *
+ *   An `<img>` in flow is an inline-replaced element. It renders with
+ *   a descender gap (roughly 4px) below it -- the same gap you see
+ *   under inline images everywhere. Setting `display: block` removes
+ *   that gap; `width: 100%` makes the image fill the container so its
+ *   intrinsic aspect ratio governs the height.
+ *
+ *   The height is NOT pinned to a fixed aspect ratio (unlike the
+ *   HomeRowBanner's sibling `HeroSkyline`, which uses a fixed
+ *   `12vw` strip). Reason: a skyline is a decorative base layer
+ *   with a specific visual role (the bottom of a hero band), so its
+ *   height SHOULD be uniform across every country's artwork. A
+ *   promotional banner is content -- the operator uploads whatever
+ *   creative the campaign needs, and forcing every banner into a
+ *   fixed aspect ratio would distort or letterbox anything that
+ *   didn't match. Native aspect is the honest default for
+ *   user-uploaded content.
+ *
+ *   A future slice could add a CSS `aspect-ratio` if the design
+ *   wants every homepage interstitial to be exactly 16:6. Not now
+ *   -- see `admin-banner.ts` "WHY THERE IS NO SUMMARY / VIEW SPLIT"
+ *   for the same reasoning about not inventing constraints ahead of
+ *   a real need.
+ *
+ * ---------------------------------------------------------------------
+ * HOVER AFFORDANCE -- ONLY WHEN THE BANNER IS A LINK
+ * ---------------------------------------------------------------------
+ *
+ *   When the banner has a `linkUrl`, the `<a>` gets a subtle lift
+ *   (`translateY(-2px)`) and a soft shadow on hover -- the standard
+ *   "this is clickable" signal, matching what a service card does
+ *   on the same page.
+ *
+ *   When the banner has no `linkUrl` (brand-awareness), the image
+ *   renders bare. No hover state, no cursor change. A
+ *   non-clickable ad with a clickable-looking hover would be a
+ *   lie -- the operator chooses "clickable" or "non-clickable" in
+ *   the admin form; the CSS respects that choice.
+ *
+ *   The transition is capped at 120ms -- the same `--bp-duration-*`
+ *   family every other hover in the marketing components uses. A
+ *   slower transition reads as sluggish on a full-width element.
+ *
+ * ---------------------------------------------------------------------
+ * ROUNDED CORNERS, SUBTLE BORDER
+ * ---------------------------------------------------------------------
+ *
+ *   The image is clipped with `border-radius: var(--bp-radius-lg)`
+ *   and wrapped in a 1px border that matches the sibling
+ *   ServiceCarousel cards. This is the visual signature of "content
+ *   card" on the marketing surface; the banner inherits it so the
+ *   page reads as one composition rather than an unbroken image
+ *   strip pasted onto the layout.
+ *
+ *   The radius must be applied to a wrapper -- not to the `<img>`
+ *   directly -- because `overflow: hidden` on the wrapper is what
+ *   actually clips the image's corners. An `<img>` with
+ *   `border-radius` alone will not clip when the source is a wide
+ *   image scaled by `width: 100%`. Same pattern as
+ *   `ServiceCarousel.module.css`'s `.imageWrap`.
+ *
+ * ---------------------------------------------------------------------
+ * TOKEN USAGE
+ * ---------------------------------------------------------------------
+ *
+ *   Every color, radius, and shadow value goes through a
+ *   `var(--bp-..., fallback)` form. Same discipline as every other
+ *   marketing component CSS module in this codebase.
+ *
+ * ---------------------------------------------------------------------
+ * NO NESTED COMMENT MARKERS
+ * ---------------------------------------------------------------------
+ *
+ *   Every comment in this file is single-level. No inline code
+ *   marker appears inside a comment block.
+ */
+
+/* ─────────────────────────────────────────────────────────────────
+ * Section wrapper
+ * -----------------------------------------------------------------
+ * The outer <section>. Owns the vertical rhythm between the two
+ * ServiceGrid sections above and below it. See "WHY THE BAND DOES
+ * NOT SHADOW THE ServiceGrid RHYTHM" in the file header.
+ * ───────────────────────────────────────────────────────────────── */
+
+.root {
+  /* Modest vertical separation. The two adjacent ServiceGrid
+   * sections contribute their own top/bottom padding; this adds a
+   * consistent break on top of that, so the banner reads as
+   * distinct from both rows without creating a double-height gap. */
+  margin-block: var(--bp-space-8, 32px);
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Link wrapper -- only rendered when the banner has a linkUrl
+ * -----------------------------------------------------------------
+ * The `<a>` element wraps the image directly. It owns the hover
+ * affordance, the radius, and the border. When the banner is not a
+ * link, this class is not applied -- the image renders bare inside
+ * the section. See "HOVER AFFORDANCE" in the file header.
+ * ───────────────────────────────────────────────────────────────── */
+
+.link {
+  display: block;
+
+  /* The radius lives on the wrapper, not on the <img>, because
+   * `overflow: hidden` here is what clips the image's corners. See
+   * "ROUNDED CORNERS" in the file header. */
+  overflow: hidden;
+  border-radius: var(--bp-radius-lg, 12px);
+
+  /* Matches the sibling ServiceCarousel cards so the banner reads
+   * as the same class of content. */
+  border: 1px solid var(--bp-color-border-subtle, #e5e7eb);
+
+  /* Neutral link defaults. The `color` and `text-decoration` are
+   * reset because an `<a>` in this position would otherwise inherit
+   * the site's link styling -- which is for inline text links, not
+   * for full-width images. */
+  color: inherit;
+  text-decoration: none;
+
+  transition:
+    transform var(--bp-duration-fast, 120ms) var(--bp-easing-ease-out, ease-out),
+    box-shadow var(--bp-duration-fast, 120ms) var(--bp-easing-ease-out, ease-out);
+}
+
+.link:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--bp-color-interactive-primary-bg, #2563eb);
+  outline-offset: 4px;
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Image
+ * -----------------------------------------------------------------
+ * The uploaded banner creative. Native aspect ratio, block
+ * display, full width. See "WHY THE IMAGE IS `display: block` AND
+ * `width: 100%`" in the file header.
+ * ───────────────────────────────────────────────────────────────── */
+
+.image {
+  display: block;
+  width: 100%;
+  height: auto;
+
+  /* Prevent the browser's native image drag affordance -- an ad
+   * that drags into a new tab on accident is not the interaction
+   * the operator intended. Same rule as HeroSkyline.module.css. */
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/*
+ * When the banner is NOT a link, the image is not wrapped in
+ * `.link`, so the radius and border would have nowhere to live.
+ * The bare `<img>` gets them via a compound selector on the parent
+ * section. This selector is intentionally the same declaration set
+ * as `.link`'s radius + border so the visual is identical between
+ * linked and non-linked banners.
+ *
+ * Implementation note: the `root > img` selector relies on the
+ * image being a DIRECT child of the section when no link is
+ * present. That is guaranteed by HomeRowBanner.tsx's render tree --
+ * see the `<picture>` variable and its two render branches.
+ */
+.root > .image {
+  overflow: hidden;
+  border-radius: var(--bp-radius-lg, 12px);
+  border: 1px solid var(--bp-color-border-subtle, #e5e7eb);
+}

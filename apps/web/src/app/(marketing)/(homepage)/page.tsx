@@ -29,15 +29,52 @@
  *        with `<SiteFooter />`. This page therefore returns a
  *        Fragment (`<>...</>`) and composes only content sections.
  *
- *        Previously the OUTER `(marketing)/layout.tsx` supplied
- *        both. It no longer does — `<main>` and the footer migrated
- *        out of the outer layout so each route group could own its
- *        own shell (fixing the "header renders inside <main>"
- *        semantic quirk on inner pages).
+ * ═════════════════════════════════════════════════════════════════════
+ * HOME_ROW_CTA BANNER — INSERTED BETWEEN ROWS
+ * ═════════════════════════════════════════════════════════════════════
  *
- *   Everything else — data fetching, the three-bucket split, the
- *   mapping function, the section composition — is byte-identical.
- *   This was a relocation, not a rewrite.
+ *   A `<HomeRowBanner>` is inserted between the "Most Popular
+ *   Services" row and the "Cleaning Services" row. It reads the
+ *   `home_row_cta` ad slot from the public catalog API — the same
+ *   slot the admin banner CRUD writes to.
+ *
+ *   WHY THIS POSITION:
+ *
+ *     The `home_row_cta` slot's name is literal: it renders between
+ *     two homepage rows. The current homepage stacks three rows
+ *     (Most Popular / Cleaning / Maintenance); the banner sits at
+ *     the first natural break — after the strongest row, before the
+ *     first category filter. That is the highest-visibility position
+ *     for a mid-page CTA.
+ *
+ *     The alternative insertion — between Cleaning and Maintenance —
+ *     is one JSX move away if the design ever changes. Same
+ *     component, same props, just a different line to move.
+ *
+ *   WHY NOT AFTER HERO:
+ *
+ *     The area below the hero is already visually dense (hero →
+ *     signup band → first row header). Throwing a full-width ad in
+ *     there would compress the "Most Popular Services" heading. The
+ *     between-rows break has enough whitespace to absorb the banner
+ *     without crowding either neighbor.
+ *
+ *   WHY THE BANNER IS A COMPONENT, NOT INLINE JSX:
+ *
+ *     The component owns the fetch, the null-render when the slot
+ *     is empty, the link wrapping, and the image rendering. Every
+ *     other marketing surface that hosts a slot (cart, dashboard)
+ *     will render the same component. See
+ *     `HomeRowBanner.tsx` "WHY A DEDICATED COMPONENT" for the full
+ *     reasoning.
+ *
+ *   WHY THIS POSITION RENDERS `null` INDEV TODAY:
+ *
+ *     The `home_row_cta` slot is empty until an admin creates a
+ *     banner for it. The component returns `null` in that case, so
+ *     the homepage renders exactly as it did before this slice
+ *     whenever the slot has no banner. The banner appears the
+ *     moment one is created via `/admin/banners`.
  *
  * ═════════════════════════════════════════════════════════════════════
  * REAL DATA — NOT MOCKS
@@ -45,10 +82,12 @@
  *
  *   The three <ServiceGrid /> sections render live data from the
  *   catalog API via `fetchServicesForCity()` (see `lib/catalog`).
- *   No mock data anywhere in this file.
+ *   The interleaved <HomeRowBanner /> reads live data from the same
+ *   API via `fetchBannersForSlot()`. No mock data anywhere in this
+ *   file.
  *
  * ═════════════════════════════════════════════════════════════════════
- * ONE FETCH, THREE BUCKETS
+ * ONE FETCH, THREE BUCKETS (PLUS ONE BANNER FETCH)
  * ═════════════════════════════════════════════════════════════════════
  *
  *   `GET /catalog/services?city=<slug>` returns every service
@@ -63,9 +102,10 @@
  *     Section 3  "Maintenance"             →  filter by categorySlug
  *                                             === 'maintenance'
  *
- *   One HTTP round-trip, three rendered sections. The alternative
- *   (three parallel fetches) would triple the payload over the wire
- *   and give the API zero opportunity to share an index scan.
+ *   The banner fetch is a SEPARATE endpoint (`GET /catalog/banners/:slot`)
+ *   with its own caching tag. Both fetches run inside
+ *   `Promise.all`, so the page's total latency is the slower of the
+ *   two, not the sum.
  *
  *   "Most Popular" without a popularity signal is a pragmatic
  *   approximation: the first N services the API returns, in whatever
@@ -94,11 +134,11 @@
  * ERROR POSTURE — LOUD ON FAILURE
  * ═════════════════════════════════════════════════════════════════════
  *
- *   `fetchServicesForCity` throws on any non-2xx response (see
- *   `lib/catalog.ts`). This page deliberately does NOT catch. If the
- *   API is unreachable, Next.js's error overlay surfaces the
- *   underlying fetch error — the correct debugging signal while
- *   wiring a page to a live backend.
+ *   `fetchServicesForCity` and `fetchBannersForSlot` both throw on
+ *   any non-2xx response (see `lib/catalog.ts`). This page
+ *   deliberately does NOT catch. If the API is unreachable, Next.js's
+ *   error overlay surfaces the underlying fetch error — the correct
+ *   debugging signal while wiring a page to a live backend.
  *
  *   A follow-up hardening pass will add graceful degradation
  *   (`Promise.allSettled` with empty-array fallbacks so the page
@@ -109,6 +149,7 @@
 import type { ServiceCardData } from '@businessplus/shared-types';
 
 import { HeroBanner } from '../../../components/marketing/HeroBanner';
+import { HomeRowBanner } from '../../../components/marketing/HomeRowBanner';
 import {
   ServiceGrid,
   type ServiceGridItem,
@@ -225,6 +266,14 @@ export default async function MarketingHomePage() {
         browseAllLabel={`Browse all Services in ${city.name}`}
         items={popular}
       />
+
+      {/*
+       * Interstitial ad slot between the first and second service
+       * rows. Renders `null` when the admin has not created a banner
+       * for this slot — the common case today. See "HOME_ROW_CTA
+       * BANNER" in the file header.
+       */}
+      <HomeRowBanner slot="home_row_cta" citySlug={city.slug} />
 
       <ServiceGrid
         title={`Cleaning Services in ${city.name}`}
