@@ -13,11 +13,9 @@
  *   The banner slot needs four things every time it renders:
  *
  *     1. A server-side fetch scoped to the resolved city.
- *     2. Selection of the winning banner when the API returns several
- *        (the API sorts by priority descending, createdAt ascending,
- *        so `banners[0]` is the winner).
- *     3. Null-rendering when the slot has no matching banner — the
- *        common case during launch, when most slots are empty.
+ *     2. Handling the "no banner for this slot" case (the common
+ *        case during launch, when most slots are empty).
+ *     3. Null-rendering when the slot has no matching banner.
  *     4. Conditional link-wrapping based on the banner's `linkUrl`
  *        and `openInNewTab` fields.
  *
@@ -26,6 +24,36 @@
  *   `cart_top` slot on the cart page, `dashboard_banner` on the
  *   provider dashboard, etc.). The component is the honest boundary:
  *   one place to change the resolution logic for every consumer.
+ *
+ * ---------------------------------------------------------------------
+ * WINNER RESOLUTION HAPPENS SERVER-SIDE
+ * ---------------------------------------------------------------------
+ *
+ *   An earlier revision of this component (and of its fetcher)
+ *   assumed the API returned a LIST of candidate banners sorted by
+ *   priority, and picked `banners[0]` client-side. That was wrong:
+ *
+ *     - The endpoint `GET /catalog/banners/:slot` resolves the
+ *       winner SERVER-SIDE — applying the priority sort, the window
+ *       check, and the city-vs-global fallback — and returns
+ *       `{ banner: Banner | null }`.
+ *
+ *     - The previous fetcher passed that response through
+ *       `extractItems()`, which looked for a `banners` (plural)
+ *       array, found none, and returned `[]`. This component then
+ *       rendered `null` even when a banner existed, and logged
+ *       `[catalog] Unexpected list payload shape for 'banners'` on
+ *       every homepage render.
+ *
+ *   The fix is in the fetcher (`lib/catalog.ts`
+ *   `fetchBannerForSlot`, renamed from `fetchBannersForSlot`). This
+ *   component now consumes the singular return directly.
+ *
+ *   WHY THE RESOLUTION BELONGS SERVER-SIDE: the winner is a single
+ *   deterministic answer — running the same priority sort on the
+ *   client would duplicate the server's logic in a second codebase
+ *   and let the two diverge. The API is authoritative; the client
+ *   renders what it says.
  *
  * ---------------------------------------------------------------------
  * WHY THE FETCH IS INSIDE THE COMPONENT
@@ -44,49 +72,33 @@
  *   one tag-scoped fetch, not a new network hop per slot.
  *
  *   COST OF THIS SHAPE: the homepage now has TWO catalog fetches
- *   instead of one (`fetchServicesForCity` + `fetchBannersForSlot`).
+ *   instead of one (`fetchServicesForCity` + `fetchBannerForSlot`).
  *   Both run under `force-dynamic` (the homepage layout opts out of
  *   every Next.js cache layer), so both hit the API per request. The
- *   banners fetch is bounded — one row per slot, at most — and the
- *   server's response for an empty slot is a `{ banners: [] }` that
- *   Next.js renders as nothing. This is the honest cost of a
- *   data-driven ad surface; the alternative (hardcoded homepage
- *   images) is what the banners collection exists to replace.
+ *   banner fetch is bounded — one row per slot, at most — and the
+ *   server's response for an empty slot is a `{ banner: null }` that
+ *   this component renders as nothing.
  *
  * ---------------------------------------------------------------------
  * WHY THE COMPONENT DOES NOT CATCH FETCH FAILURES
  * ---------------------------------------------------------------------
  *
- *   `fetchBannersForSlot` throws on any non-2xx response — same
+ *   `fetchBannerForSlot` throws on any non-2xx response — same
  *   posture as `fetchServicesForCity`. This component deliberately
  *   does NOT catch. If the catalog API is unreachable, Next.js's
  *   error overlay surfaces the underlying fetch error. Silent
  *   failures during initial wiring hide real bugs.
+ *
+ *   Note that the fetcher DOES translate a 404 to `null` — an
+ *   unknown slot identifier is a "no banner" signal, not an error.
+ *   That translation lives in the fetcher; this component sees only
+ *   `Banner | null`.
  *
  *   A follow-up hardening pass (tracked as debt in `page.tsx`'s own
  *   header) will wrap both fetches in `Promise.allSettled` so the
  *   homepage degrades gracefully when the API is down. The banners
  *   component inherits that improvement automatically when the
  *   page-level hardening ships — no change to this file.
- *
- * ---------------------------------------------------------------------
- * WHY THE WINNING BANNER IS `banners[0]`
- * ---------------------------------------------------------------------
- *
- *   The public catalog endpoint returns every eligible banner for the
- *   slot, sorted server-side (see `Banner.model.ts` "RESOLUTION MODEL") by:
- *
- *     1. priority descending
- *     2. createdAt ascending (older wins ties)
- *
- *   The client does NOT need to re-sort — the first item is the
- *   winner by the server's own rules. Re-sorting here would either
- *   duplicate the sort key or diverge from it the moment the server
- *   changes; either way it is a bug waiting to happen.
- *
- *   A future slice could surface "show the runner-up on hover" or
- *   "rotate between the top three" — that belongs in a new component
- *   with a different name, not as a mode flag on this one.
  *
  * ---------------------------------------------------------------------
  * WHY THE SECTION HAS NO ARIA-LABEL AND NO `<aside>`
@@ -134,7 +146,7 @@
  *     in the same slot, that is a new component.
  */
 
-import { fetchBannersForSlot } from '../../lib/catalog';
+import { fetchBannerForSlot } from '../../lib/catalog';
 import { buildCloudinaryUrl } from '../../lib/cloudinary-url';
 
 import styles from './HomeRowBanner.module.css';
@@ -183,12 +195,19 @@ export async function HomeRowBanner({
   // admin write to any banner for this slot purges every city's
   // version of it at once. See `admin-banners.action.ts`
   // "REVALIDATION -- TWO LAYERS, NOT ONE".
-  const banners = await fetchBannersForSlot(slot, citySlug);
+  //
+  // Returns `Banner | null`. The API resolves the winner server-side
+  // (priority sort, window check, city-vs-global fallback). See
+  // "WINNER RESOLUTION HAPPENS SERVER-SIDE" in the file header.
+  const banner = await fetchBannerForSlot(slot, citySlug);
 
-  // The common case during launch. See "WHY THE WINNING BANNER IS
-  // banners[0]" in the file header for why index 0 is the winner.
-  const banner = banners[0];
-  if (banner === undefined) {
+  // The common case during launch: no active banner for this slot.
+  // Rendering `null` here is the contract that lets the homepage
+  // stack cleanly whether the slot is filled or empty — no
+  // reserved-but-empty band, no placeholder. The two neighboring
+  // ServiceGrid sections butt together exactly as if this component
+  // were not in the tree.
+  if (banner === null) {
     return null;
   }
 

@@ -30,7 +30,7 @@
  *     5. `{ records: [...] }`                         → return records
  *     6. `{ results: [...] }`                         → return results
  *     7. `{ <entity>: [...] }` — e.g. `services`,
- *        `categories`, `banners`                       → return it
+ *        `categories`                                 → return it
  *
  *   If none match, returns `[]` and logs a warning to the server
  *   console with the payload's first 300 chars. That warning is the
@@ -42,6 +42,50 @@
  *   unrecognised payload — hides the shape mismatch behind an error
  *   page instead of a debug line. The next time a catalog endpoint
  *   changes shape, the warning tells us exactly what changed.
+ *
+ *   IT IS NOT USED FOR THE BANNER FETCHER. See "WHY THE BANNER
+ *   FETCHER BYPASSES extractItems" below.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * WHY THE BANNER FETCHER BYPASSES extractItems
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   The original `fetchBannersForSlot` — this file's previous
+ *   revision — was written for a LIST payload, on the assumption
+ *   (recorded in its docblock) that a slot "may hold several
+ *   concurrent campaigns". `extractItems` was called with the
+ *   `banners` entity hint, expecting `data.banners` to be an array.
+ *
+ *   The actual API response is `data.banner` — a SINGULAR object,
+ *   or `null` when no banner is eligible:
+ *
+ *     { success: true,
+ *       data: { banner: Banner | null },
+ *       message: 'Banner fetched' }
+ *
+ *   The endpoint resolves the winning banner SERVER-SIDE — applying
+ *   the priority sort, the window check, and the city-vs-global
+ *   fallback — and returns ONE banner or nothing. That is the
+ *   correct server behavior: the winning banner is a single
+ *   deterministic answer, and forcing every client to re-run the
+ *   same sort would duplicate logic across two codebases.
+ *
+ *   `extractItems` therefore could not resolve the shape and logged
+ *   `[catalog] Unexpected list payload shape for 'banners'` on every
+ *   homepage render, returning `[]`. The homepage's `<HomeRowBanner>`
+ *   interpreted the empty array as "no banner exists" and rendered
+ *   `null`. The feature appeared broken even though the API was
+ *   returning the banner correctly.
+ *
+ *   The fix — this revision — is to STOP treating the endpoint as a
+ *   list. `fetchBannerForSlot` (renamed to singular) returns
+ *   `Banner | null` directly from `data.banner`, bypassing
+ *   `extractItems` entirely. Callers get the shape they actually
+ *   need with no defensive unwrap.
+ *
+ *   A future change that reverts the endpoint to a list payload
+ *   would need to (a) change the wire and (b) update this function
+ *   in lockstep — same discipline as every other wire-shape change.
  *
  * ═════════════════════════════════════════════════════════════════════
  * WHY THIS FILE EXISTS (AND WHY IT'S SEPARATE FROM `api.ts`)
@@ -74,7 +118,7 @@
  *     Category detail   3600s  (1 hour)   tags: catalog:category:<slug>
  *     Services (city)    300s  (5 min)    tags: catalog:services:<city>
  *     Service detail     300s  (5 min)    tags: catalog:service:<slug>
- *     Banners             60s  (1 min)    tags: catalog:banners:<slot>
+ *     Banner (slot)       60s  (1 min)    tags: catalog:banners:<slot>
  *
  *   Banners get the shortest TTL because they carry a time window —
  *   `startsAt`/`endsAt` — and a cached banner that just went offline
@@ -337,33 +381,51 @@ export async function fetchServiceBySlug(
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Fetch the active banners for a slot, ordered by priority descending.
+ * Fetch the currently-winning banner for a slot, or `null` when the
+ * slot has no eligible banner.
  *
- * Returns an array (not a single banner) because the slot may hold
- * several concurrent campaigns. When no banner matches, returns an
- * empty array; the `<AdSlot>` component renders its empty state.
+ * The API resolves the winner SERVER-SIDE — applying the priority
+ * sort, the time-window check, and the city-vs-global fallback — and
+ * returns `{ banner: Banner | null }`. This fetcher passes that value
+ * through unchanged.
  *
- * `citySlug` scopes the result to the visitor's market.
+ * RENAMED FROM `fetchBannersForSlot` (plural). The previous name
+ * implied a list return; the API is a single-resource endpoint. See
+ * "WHY THE BANNER FETCHER BYPASSES extractItems" in the file header.
  *
- * The list response is unwrapped via `extractItems()`. Throws on any
- * error. A missing banner is not an error; a failed fetch is.
+ * `citySlug` scopes the result to the visitor's market. An empty
+ * string is legal — the API resolves the platform default.
+ *
+ * Returns `null` on 404 (an unknown slot, which the API rejects with
+ * `BANNER_NOT_FOUND`) and on a successful response whose `banner`
+ * field is null. Throws on any other failure.
  */
-export async function fetchBannersForSlot(
+export async function fetchBannerForSlot(
   slot: BannerSlot,
   citySlug?: string,
-): Promise<readonly Banner[]> {
-  const data = await apiFetch<unknown>(
-    `/catalog/banners/${encodeURIComponent(slot)}`,
-    {
-      ...(citySlug !== undefined && citySlug.length > 0
-        ? { query: { city: citySlug } }
-        : {}),
-      cache: 'force-cache',
-      next: {
-        revalidate: REVALIDATE.banners,
-        tags: [CATALOG_TAGS.banners(slot)],
+): Promise<Banner | null> {
+  try {
+    const data = await apiFetch<{ readonly banner: Banner | null }>(
+      `/catalog/banners/${encodeURIComponent(slot)}`,
+      {
+        ...(citySlug !== undefined && citySlug.length > 0
+          ? { query: { city: citySlug } }
+          : {}),
+        cache: 'force-cache',
+        next: {
+          revalidate: REVALIDATE.banners,
+          tags: [CATALOG_TAGS.banners(slot)],
+        },
       },
-    },
-  );
-  return extractItems<Banner>(data, 'banners');
+    );
+    return data.banner;
+  } catch (err) {
+    // 404 means the slot identifier is unknown to the API — treat
+    // as "no banner" so a future slot rename does not break the
+    // page. Same posture as `fetchServiceBySlug`'s 404 handling.
+    if (err instanceof ApiError && err.status === 404) {
+      return null;
+    }
+    throw err;
+  }
 }
