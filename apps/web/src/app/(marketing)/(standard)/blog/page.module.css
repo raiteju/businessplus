@@ -1,0 +1,284 @@
+/**
+ * @businessplus/web -- blog listing page styles
+ *
+ * Page-level layout for `/blog`. Anything card-local lives here
+ * alongside the page chrome (this page's BlogCard is temporarily
+ * inline in page.tsx -- see that file's "CARD MARKUP -- INLINE,
+ * WILL EXTRACT LATER" for the sequencing). When the extraction
+ * lands, the .card* classes below move to `BlogCard.module.css`
+ * verbatim.
+ *
+ * Values read through `var(--bp-*)` where the token exists; literal
+ * px values (padding, gap, font-sizes) are preserved from
+ * `catalog/page.module.css` so the two list pages share a visual
+ * rhythm. Border-radius, colour, and duration values match catalog
+ * exactly -- the two pages should feel like siblings.
+ */
+
+/* ── Page wrapper ── */
+
+.root {
+  padding: 40px 16px 80px;
+}
+
+/* ── Header (heading + subheading) ── */
+
+.header {
+  margin-bottom: 32px;
+}
+
+.heading {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--bp-color-text-primary);
+}
+
+.subheading {
+  margin: 8px 0 0;
+  font-size: 15px;
+  color: var(--bp-color-text-tertiary);
+}
+
+/* ── Tag-state "back to all posts" link ──
+ *
+ * Only rendered when `?tag=` is active. Sits between the header
+ * and the grid; small and unobtrusive so it does not compete with
+ * the page heading.
+ */
+
+.clearTag {
+  display: inline-block;
+  margin-bottom: 24px;
+  font-size: 14px;
+  color: var(--bp-color-text-secondary);
+  text-decoration: none;
+  transition: color var(--bp-duration-fast) var(--bp-easing-ease-out);
+}
+
+.clearTag:hover {
+  color: var(--bp-color-text-primary);
+}
+
+/* ── Empty state ──
+ *
+ * Same shape as catalog's empty state -- dashed border, centred,
+ * muted palette. Shared language between the two list pages.
+ */
+
+.empty {
+  padding: 48px 24px;
+  text-align: center;
+  border: 1px dashed var(--bp-color-border-default);
+  border-radius: 12px;
+  color: var(--bp-color-text-tertiary);
+}
+
+.emptyTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--bp-color-text-primary);
+}
+
+.emptyHint {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--bp-color-text-tertiary);
+}
+
+/* ── Results grid ──
+ *
+ * Three-up at desktop, two-up at tablet, one-up at mobile. Uses
+ * the same auto-fill/minmax pattern as catalog, but with a wider
+ * minimum (260px vs 240px) because blog cards carry more text
+ * (title + excerpt + author) and want more horizontal room per
+ * column.
+ */
+
+.grid {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 24px;
+}
+
+.gridItem {
+  /* `<li>` wrapper for semantic list markup and the React key.
+     Carries no layout styles -- the grid drives layout. Same
+     posture as catalog's `.gridItem`. */
+  display: block;
+}
+
+/* ── Card ──
+ *
+ * Will move to `BlogCard.module.css` when the component extracts.
+ * Card is a flex column so the meta rows (author + Read More) sit
+ * at the bottom regardless of title/excerpt length -- a 2-line
+ * title and a 4-line title render with their footers aligned.
+ */
+
+.card {
+  display: flex;
+  height: 100%;
+  border: 1px solid var(--bp-color-border-default);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--bp-color-surface-default);
+  transition:
+    border-color var(--bp-duration-fast) var(--bp-easing-ease-out),
+    box-shadow var(--bp-duration-fast) var(--bp-easing-ease-out);
+}
+
+.card:hover {
+  border-color: #d1d5db;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 6%);
+}
+
+.cardLink {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  padding: 20px;
+  text-decoration: none;
+  color: inherit;
+}
+
+/* ── Cover image slot ──
+ *
+ * Fixed aspect ratio so every card's image area is the same
+ * height regardless of the source image's proportions. This is
+ * the constraint BlogsRow.tsx's known-open-item asks for -- once
+ * that file gains the same rule, both surfaces render identically.
+ *
+ * The inline `style` in page.tsx overrides `background-image`
+ * when a URL resolves; when it does not, this class's default
+ * (a muted surface) shows through as the placeholder.
+ */
+
+.imageWrap {
+  margin: -20px -20px 16px;
+  aspect-ratio: 16 / 9;
+  background: var(--bp-color-surface-subtle);
+  overflow: hidden;
+}
+
+.imagePlaceholder {
+  width: 100%;
+  height: 100%;
+  background-color: var(--bp-color-surface-subtle);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+/* ── Card text ── */
+
+.cardTitle {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--bp-color-text-primary);
+
+  /* Clamp to two lines so a runaway title does not unbalance the
+     grid. Same technique the marketing cards use. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cardExcerpt {
+  margin: 0 0 16px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--bp-color-text-secondary);
+
+  /* Three-line clamp. */
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ── Card footer (author + Read More) ──
+ *
+ * Pushed to the bottom of the flex column via margin-top: auto
+ * on the first footer item, so the footer sits flush regardless
+ * of title/excerpt height.
+ */
+
+.cardAuthor {
+  margin-top: auto;
+  font-size: 13px;
+  color: var(--bp-color-text-tertiary);
+}
+
+.readMore {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--bp-color-accent-primary);
+}
+
+/* ── Pagination ──
+ *
+ * Only rendered when the result set spans more than one page.
+ * Centred flex row, prev / indicator / next -- same rhythm as the
+ * admin consoles' pagination footers.
+ */
+
+.pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  margin-top: 40px;
+  padding-top: 24px;
+  border-top: 1px solid var(--bp-color-border-default);
+}
+
+.pageLink {
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--bp-color-text-primary);
+  text-decoration: none;
+  border: 1px solid var(--bp-color-border-default);
+  border-radius: 8px;
+  background: var(--bp-color-surface-default);
+  transition:
+    border-color var(--bp-duration-fast) var(--bp-easing-ease-out),
+    background-color var(--bp-duration-fast) var(--bp-easing-ease-out);
+}
+
+.pageLink:hover {
+  border-color: #d1d5db;
+  background: var(--bp-color-surface-subtle);
+}
+
+.pageLinkDisabled {
+  /* Same box as `.pageLink` so the pagination row does not shift
+     when the prev or next link disappears on the first or last
+     page. The disabled state is a `<span>`, not a disabled
+     `<button>` -- it is not interactive, and screen readers
+     should not announce it as a control. */
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--bp-color-text-tertiary);
+  border: 1px solid var(--bp-color-border-default);
+  border-radius: 8px;
+  background: var(--bp-color-surface-default);
+  opacity: 0.5;
+  cursor: default;
+}
+
+.pageIndicator {
+  font-size: 14px;
+  color: var(--bp-color-text-tertiary);
+}

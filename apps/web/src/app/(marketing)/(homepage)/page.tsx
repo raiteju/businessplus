@@ -62,31 +62,43 @@
  *   restructure. Relative imports gained one `../` — three reach
  *   `src/` from this depth, two only reached `app/`.
  *
- *   This revision swaps the config fetcher from the admin variant to
- *   the public variant. Nothing else about the page changes: the
- *   three-bucket service split, the `toGridItem` mapper, the
- *   `HomeRowBanner` insertion — all byte-identical.
+ *   The PREVIOUS revision swapped the config fetcher from the admin
+ *   variant to the public variant. THIS revision wires the blog
+ *   section: the `<BlogsRow />` no longer renders hardcoded mock
+ *   posts — it now receives the three most-recent published posts
+ *   from `fetchPublishedBlogs({ pageSize: 3 })`. The blogs fetch
+ *   joins the existing round-1 `Promise.all` (see "FETCH SHAPE"),
+ *   so the critical path is unchanged.
+ *
+ *   With this revision, `REAL DATA — NOT MOCKS` (below) is finally,
+ *   actually, end-to-end true: the last placeholder on the homepage
+ *   is gone.
  *
  * ═════════════════════════════════════════════════════════════════════
- * FETCH SHAPE — CITY + CONFIG PARALLEL, THEN SERVICES
+ * FETCH SHAPE — CITY + CONFIG + BLOGS PARALLEL, THEN SERVICES
  * ═════════════════════════════════════════════════════════════════════
  *
- *   `getResolvedCity()` reads request headers (cheap, no network).
- *   `fetchHomepageConfigPublic()` hits the API but does not depend on
- *   the city. `fetchServicesForCity(city.slug)` depends on the city —
- *   it needs the resolved slug to query the right market.
+ *   Round 1 (parallel, no city dependency):
+ *     - `getResolvedCity()` reads request headers (cheap, no network).
+ *     - `fetchHomepageConfigPublic()` hits the API, city-independent.
+ *     - `fetchPublishedBlogs({ pageSize: 3 })` hits the API,
+ *       city-independent — the Blog contract has no `cityId`; posts
+ *       are global.
+ *
+ *   Round 2 (depends on city):
+ *     - `fetchServicesForCity(city.slug)` needs the resolved slug.
  *
  *   The critical path is:
  *
- *     max(getResolvedCity, fetchHomepageConfigPublic) + fetchServicesForCity
+ *     max(getResolvedCity, fetchHomepageConfigPublic, fetchPublishedBlogs)
+ *       + fetchServicesForCity
  *
- *   which the code below achieves by running the first two in
- *   parallel via `Promise.all`, then awaiting the services fetch.
- *   The alternative — awaiting the city first, then running the
- *   other two in parallel — would take `getResolvedCity +
- *   max(fetchHomepageConfigPublic, fetchServicesForCity)`, one extra
- *   hop on the critical path in every case where the config fetch is
- *   slower than the header read (which is essentially always).
+ *   which the code achieves by running the three city-independent
+ *   reads in parallel via `Promise.all`, then awaiting the services
+ *   fetch. The alternative — awaiting the city first, then running
+ *   the other three in parallel — would take `getResolvedCity +
+ *   max(the other three)`, one extra hop on the critical path in
+ *   essentially every case.
  *
  * ═════════════════════════════════════════════════════════════════════
  * REAL DATA — NOT MOCKS
@@ -96,10 +108,12 @@
  *   catalog API via `fetchServicesForCity()`. The interleaved
  *   `<HomeRowBanner />` reads live data via `fetchBannerForSlot()`.
  *   Every marketing string reads live data via
- *   `fetchHomepageConfigPublic()`. No mock data anywhere in this file.
+ *   `fetchHomepageConfigPublic()`. The blog strip reads live data
+ *   via `fetchPublishedBlogs()`. No mock data anywhere in this file
+ *   — or, as of this revision, anywhere in the rendered output.
  *
  * ═════════════════════════════════════════════════════════════════════
- * ONE FETCH, THREE BUCKETS (PLUS THE BANNER + CONFIG FETCHES)
+ * ONE FETCH, THREE BUCKETS (PLUS THE BANNER + CONFIG + BLOGS FETCHES)
  * ═════════════════════════════════════════════════════════════════════
  *
  *   `GET /catalog/services?city=<slug>` returns every service
@@ -111,10 +125,11 @@
  *     Section 2  "Cleaning Services"       →  filter by categorySlug
  *     Section 3  "Maintenance"             →  filter by categorySlug
  *
- *   Two additional fetches run alongside: `fetchBannerForSlot()`
- *   (inside `<HomeRowBanner />`) and `fetchHomepageConfigPublic()`
- *   (here). Each has its own caching tag, its own TTL, and its own
- *   admin write that purges it.
+ *   Three additional fetches run alongside: `fetchBannerForSlot()`
+ *   (inside `<HomeRowBanner />`), `fetchHomepageConfigPublic()`
+ *   (round 1), and `fetchPublishedBlogs()` (round 1). Each has its
+ *   own caching tag, its own TTL, and (once the admin write actions
+ *   land) its own invalidation trigger.
  *
  * ═════════════════════════════════════════════════════════════════════
  * TWO COLUMNS OF THE CARD DON'T MATCH THE REAL DTO
@@ -136,12 +151,12 @@
  * ERROR POSTURE — LOUD ON FAILURE
  * ═════════════════════════════════════════════════════════════════════
  *
- *   `fetchServicesForCity`, `fetchBannerForSlot`, and
- *   `fetchHomepageConfigPublic` all throw on any non-2xx response. This
- *   page deliberately does NOT catch. If the API is unreachable or
- *   the homepage-config singleton is missing, Next.js's error
- *   overlay surfaces the underlying error — the correct debugging
- *   signal.
+ *   `fetchServicesForCity`, `fetchBannerForSlot`,
+ *   `fetchHomepageConfigPublic`, and `fetchPublishedBlogs` all throw
+ *   on any non-2xx response. This page deliberately does NOT catch.
+ *   If the API is unreachable or the homepage-config singleton is
+ *   missing, Next.js's error overlay surfaces the underlying error —
+ *   the correct debugging signal.
  *
  *   NO HARDCODED FALLBACKS FOR CONFIG. A missing singleton throws
  *   `HOMEPAGE_CONFIG_NOT_FOUND` (500) and the page error boundary
@@ -149,6 +164,12 @@
  *   falling back to hardcoded strings would defeat the slice's
  *   guarantee that the config IS the source of truth — a stale
  *   hardcoded default would mask a missing seed forever.
+ *
+ *   AN EMPTY BLOG LIST IS NOT AN ERROR. `fetchPublishedBlogs` returns
+ *   `{ blogs: [], total: 0, ... }` when no posts are published — the
+ *   normal state on a fresh install. `<BlogsRow>` renders `null` for
+ *   an empty array (see its file header "EMPTY STATE"), so the
+ *   section hides itself cleanly until the first post is published.
  *
  *   A follow-up hardening pass will wrap the fetches in
  *   `Promise.allSettled` with empty-array fallbacks so the page
@@ -168,6 +189,7 @@ import { HowItWorks } from '../../../components/marketing/HowItWorks';
 import { GetStarted } from '../../../components/marketing/GetStarted';
 import { BlogsRow } from '../../../components/marketing/BlogsRow';
 import { PartnerCTA } from '../../../components/marketing/PartnerCTA';
+import { fetchPublishedBlogs } from '../../../lib/blogs';
 import { fetchServicesForCity } from '../../../lib/catalog';
 import { getResolvedCity } from '../../../lib/city';
 import { fetchHomepageConfigPublic } from '../../../lib/homepage-config';
@@ -177,9 +199,16 @@ import { fetchHomepageConfigPublic } from '../../../lib/homepage-config';
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Cards per section. Matches the design's horizontal-strip length.
+ * Cards per service section. Matches the design's horizontal-strip
+ * length.
  */
 const CARDS_PER_SECTION = 15;
+
+/**
+ * Posts in the homepage blog strip. Matches the mock's three-card
+ * layout — one row at every breakpoint.
+ */
+const BLOG_POSTS_PER_ROW = 3;
 
 /**
  * Category slug filter for section 2.
@@ -222,19 +251,25 @@ function toGridItem(service: ServiceCardData): ServiceGridItem {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export default async function MarketingHomePage() {
-  // ── Round 1: city + config in parallel ──
+  // ── Round 1: city + config + blogs in parallel ──
   //
-  // `getResolvedCity()` reads request headers.
-  // `fetchHomepageConfigPublic()` hits the API but is city-independent.
-  // Running them together means the round's latency is the slower of
-  // the two, not the sum.
+  // All three are city-independent:
+  //   - `getResolvedCity()` reads request headers (no network).
+  //   - `fetchHomepageConfigPublic()` hits the API but is not
+  //     scoped by city.
+  //   - `fetchPublishedBlogs()` hits the API but is not scoped by
+  //     city — the Blog contract has no `cityId`.
   //
-  // The PUBLIC variant is required here — the admin fetcher would
-  // return 401 for anonymous visitors. See "WHY THIS PAGE CALLS
-  // `fetchHomepageConfigPublic`" in the file header.
-  const [city, config] = await Promise.all([
+  // Running them together means the round's latency is the slower
+  // of the three, not the sum.
+  //
+  // The PUBLIC config variant is required here — the admin fetcher
+  // would return 401 for anonymous visitors. See "WHY THIS PAGE
+  // CALLS `fetchHomepageConfigPublic`" in the file header.
+  const [city, config, blogPosts] = await Promise.all([
     getResolvedCity(),
     fetchHomepageConfigPublic(),
+    fetchPublishedBlogs({ pageSize: BLOG_POSTS_PER_ROW }),
   ]);
 
   // ── Round 2: services ──
@@ -328,7 +363,15 @@ export default async function MarketingHomePage() {
         providerCtaLabel={config.getStartedProviderCtaLabel}
       />
 
-      <BlogsRow />
+      {/*
+       * Blog strip. Reads the three most-recent published posts from
+       * `fetchPublishedBlogs` (round 1, above) and passes them as
+       * `posts`. `<BlogsRow>` renders `null` when the array is empty
+       * — see its file header "EMPTY STATE". Once the admin console
+       * at `/admin/blogs` ships and posts are published, this strip
+       * lights up automatically.
+       */}
+      <BlogsRow posts={blogPosts.blogs} />
 
       <PartnerCTA
         heading={config.partnerCtaHeading}

@@ -1,0 +1,493 @@
+/*
+ * @businessplus/web -- blog detail page styles
+ *
+ * Companion stylesheet for `blog/[slug]/page.tsx`. Two halves:
+ *
+ *   1. PAGE CHROME -- breadcrumb, header, meta, tags, hero, author
+ *      card. Structural sibling of `services/[slug]/page.module.css`
+ *      (same class taxonomy: .breadcrumb, .header, .title, .hero,
+ *      .meta, .authorCard) but with article-appropriate typography
+ *      instead of the card-grid rhythm.
+ *
+ *   2. MARKDOWN BODY -- descendant element selectors inside
+ *      `.body` that style the HTML `react-markdown` produces (h1-h6,
+ *      p, ul, ol, li, blockquote, code, pre, table, etc.). The CSS
+ *      does not know which element react-markdown emits; it styles
+ *      by tag name.
+ *
+ * ---------------------------------------------------------------------
+ * TOKENS -- WITH FALLBACKS
+ * ---------------------------------------------------------------------
+ *
+ *   Same pattern as `services/[slug]/page.module.css`: read the
+ *   token where it clearly exists, fall back to a literal hex that
+ *   matches the brand palette already in the codebase. If the token
+ *   names drift, the fallbacks keep the page rendering correctly --
+ *   renaming later is a find-and-replace in this file.
+ *
+ *   Palette (mirrors the service detail page's documented set):
+ *      #0058f9  -- primary blue
+ *      #0046c7  -- primary blue (hover)
+ *      #0f172a  -- near-black text
+ *      #4b5563  -- muted body text
+ *      #6b7280  -- lighter muted
+ *      #9ca3af  -- placeholder gray
+ *      #d1d5db  -- control border
+ *      #e5e7eb  -- subtle border
+ *      #f3f4f6  -- placeholder surface
+ *      #f9fafb  -- form surface / code inline surface
+ */
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Page wrapper
+ * ───────────────────────────────────────────────────────────────────── */
+
+.root {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 40px 16px 80px;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Breadcrumb
+ *
+ * Same visual language as the service detail page: muted links,
+ * a slash separator, current item in a slightly darker muted gray.
+ * ───────────────────────────────────────────────────────────────────── */
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 24px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.breadcrumbLink {
+  color: #6b7280;
+  text-decoration: none;
+  transition: color 120ms ease;
+}
+
+.breadcrumbLink:hover {
+  color: #0058f9;
+}
+
+.breadcrumbSeparator {
+  color: #9ca3af;
+  user-select: none;
+}
+
+.breadcrumbCurrent {
+  /* The current page's title, in the breadcrumb, is truncated --
+     long titles would blow out the breadcrumb row and wrap onto
+     multiple lines, which reads worse than an ellipsis. */
+  color: #4b5563;
+  max-width: 40ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Header -- title, excerpt, meta row, tags
+ * ───────────────────────────────────────────────────────────────────── */
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: 32px;
+}
+
+.title {
+  margin: 0;
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  color: #0f172a;
+}
+
+@media (max-width: 640px) {
+  .title {
+    font-size: 28px;
+  }
+}
+
+.excerpt {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.55;
+  color: #4b5563;
+}
+
+/* ── Meta row (author · date) ── */
+
+.meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 14px;
+  color: #6b7280;
+}
+
+.metaAuthor {
+  font-weight: 500;
+  color: #0f172a;
+}
+
+.metaSeparator {
+  color: #9ca3af;
+  user-select: none;
+}
+
+.metaDate {
+  /* The `<time>` element is inline by default; it inherits its
+     colour from the parent `.meta` row. No additional rules. */
+}
+
+/* ── Tags ── */
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0;
+  margin: 4px 0 0;
+  list-style: none;
+}
+
+.tagItem {
+  display: inline-block;
+}
+
+.tagLink {
+  display: inline-block;
+  padding: 4px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #4b5563;
+  background-color: #f3f4f6;
+  border-radius: 999px;
+  text-decoration: none;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.tagLink:hover {
+  background-color: #e5e7eb;
+  color: #0f172a;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Hero -- cover image
+ *
+ * Aspect-ratio-locked like the service detail page's hero. The
+ * placeholder (data-has-image="false") is a subtle grey gradient.
+ * Same convention as services/[slug]/page.module.css.
+ * ───────────────────────────────────────────────────────────────────── */
+
+.hero {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin-bottom: 40px;
+  border-radius: 12px;
+  background-color: #f3f4f6;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.hero[data-has-image='false'] {
+  background-image: linear-gradient(135deg, #e5e7eb 0%, #f3f4f6 100%);
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Body -- markdown output
+ *
+ * react-markdown produces raw HTML elements. This section styles
+ * them all by tag name via descendant selectors. The elements the
+ * library emits for GitHub-flavoured markdown (tables, task lists,
+ * strikethrough via <del>) are covered explicitly.
+ *
+ * Line length on prose is the single biggest readability lever;
+ * the page wrapper already caps at 780px, and this block also
+ * caps `.body > *` at 68ch as a belt-and-braces guard.
+ * ───────────────────────────────────────────────────────────────────── */
+
+.body {
+  font-size: 17px;
+  line-height: 1.7;
+  color: #1f2937;
+}
+
+.body > * {
+  max-width: 68ch;
+}
+
+/* ── Headings ── */
+
+.body h1,
+.body h2,
+.body h3,
+.body h4,
+.body h5,
+.body h6 {
+  margin: 40px 0 16px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #0f172a;
+}
+
+.body h1 {
+  font-size: 28px;
+}
+
+.body h2 {
+  font-size: 24px;
+}
+
+.body h3 {
+  font-size: 20px;
+}
+
+.body h4 {
+  font-size: 18px;
+}
+
+.body h5,
+.body h6 {
+  font-size: 16px;
+  color: #4b5563;
+}
+
+.body > h1:first-child,
+.body > h2:first-child,
+.body > h3:first-child {
+  margin-top: 0;
+}
+
+/* ── Paragraphs ── */
+
+.body p {
+  margin: 0 0 20px;
+}
+
+.body p:last-child {
+  margin-bottom: 0;
+}
+
+/* ── Links ── */
+
+.body a {
+  color: #0058f9;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  transition: color 120ms ease;
+}
+
+.body a:hover {
+  color: #0046c7;
+}
+
+/* ── Lists ── */
+
+.body ul,
+.body ol {
+  margin: 0 0 20px;
+  padding-left: 24px;
+}
+
+.body li {
+  margin-bottom: 8px;
+}
+
+.body li:last-child {
+  margin-bottom: 0;
+}
+
+.body li > ul,
+.body li > ol {
+  margin-top: 8px;
+  margin-bottom: 0;
+}
+
+/* GFM task lists emit a checkbox as the first child of the `<li>`.
+   Left-aligning the checkbox against the text baseline is the
+   standard fix for the misalignment that occurs by default. */
+.body li > input[type='checkbox'] {
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+/* ── Blockquote ── */
+
+.body blockquote {
+  margin: 24px 0;
+  padding: 4px 0 4px 20px;
+  border-left: 4px solid #d1d5db;
+  color: #4b5563;
+  font-style: italic;
+}
+
+.body blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+/* ── Inline code and code blocks ── */
+
+.body code {
+  padding: 2px 6px;
+  font-family:
+    'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 0.9em;
+  color: #0f172a;
+  background-color: #f3f4f6;
+  border-radius: 4px;
+}
+
+.body pre {
+  margin: 0 0 20px;
+  padding: 16px 20px;
+  font-family:
+    'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #e5e7eb;
+  background-color: #0f172a;
+  border-radius: 8px;
+  overflow-x: auto;
+}
+
+.body pre code {
+  /* Nested `code` inside a `<pre>` block must NOT inherit the
+     inline-code background or padding -- the `<pre>` supplies both. */
+  padding: 0;
+  font-size: inherit;
+  color: inherit;
+  background-color: transparent;
+  border-radius: 0;
+}
+
+/* ── Horizontal rule ── */
+
+.body hr {
+  margin: 40px 0;
+  border: 0;
+  border-top: 1px solid #e5e7eb;
+}
+
+/* ── Images ── */
+
+.body img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 24px auto;
+  border-radius: 8px;
+}
+
+/* ── Tables (GFM) ── */
+
+.body table {
+  width: 100%;
+  margin: 0 0 24px;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+
+.body th,
+.body td {
+  padding: 10px 14px;
+  text-align: left;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.body th {
+  font-weight: 600;
+  color: #0f172a;
+  background-color: #f9fafb;
+}
+
+.body tr:last-child td {
+  border-bottom: none;
+}
+
+/* Wrapping a wide table in an overflow-x container is handled by
+   the browser: the page wrapper is fluid, and cells break long
+   content. If a table with many columns starts causing horizontal
+   page scroll, the fix is a `<TableWrapper>` React component that
+   wraps the emitted `<table>` in an `.overflow { overflow-x: auto; }`
+   div. Deferred until the need appears. */
+
+/* ── Strikethrough (GFM `~~text~~`) ── */
+
+.body del {
+  color: #6b7280;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+ * Author card -- rendered at the bottom of the article
+ * ───────────────────────────────────────────────────────────────────── */
+
+.authorCard {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  margin-top: 56px;
+  padding: 24px;
+  background-color: #f9fafb;
+  border-radius: 12px;
+}
+
+.authorAvatar {
+  flex-shrink: 0;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background-color: #e5e7eb;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.authorText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.authorLabel {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6b7280;
+}
+
+.authorName {
+  font-size: 16px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.authorBio {
+  margin: 6px 0 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #4b5563;
+}
+
+@media (max-width: 480px) {
+  .authorCard {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
