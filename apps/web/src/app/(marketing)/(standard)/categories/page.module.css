@@ -1,0 +1,355 @@
+/*
+ * @businessplus/web -- category index page styles
+ *
+ * Companion stylesheet for `(marketing)/(standard)/categories/page.tsx`.
+ * A grid of category cards. Each card is a single <Link> wrapping an
+ * icon block, a name + description block, and a trailing chevron.
+ *
+ * ---------------------------------------------------------------------
+ * WHAT THIS FILE REUSES FROM SIBLINGS
+ * ---------------------------------------------------------------------
+ *
+ *   The page shell -- .root, .header, .heading, .subheading, .empty,
+ *   .emptyTitle, .emptyHint -- matches `catalog/page.module.css` and
+ *   `blog/page.module.css` byte-for-byte. Same paddings, same
+ *   type scale, same muted palette. The three list pages should
+ *   feel like siblings.
+ *
+ *   The grid -- .grid, .gridItem -- matches `blog/page.module.css`
+ *   (itself a template-literal of the catalog grid). Two-column
+ *   minimum at desktop, one column at mobile. The wider minmax
+ *   (300px vs catalog's 240px) reflects the card shape: each card
+ *   has more horizontal content (icon + two lines of text + chevron)
+ *   than a service thumbnail.
+ *
+ * ---------------------------------------------------------------------
+ * THE CARD -- WHAT IT LOOKS LIKE
+ * ---------------------------------------------------------------------
+ *
+ *   ┌──────────────────────────────────────────────────────┐
+ *   │  [icon]  Category name                          →   │
+ *   │          Short description goes here                │
+ *   └──────────────────────────────────────────────────────┘
+ *
+ *   Layout is a horizontal flex row:
+ *
+ *     .cardIcon    -- fixed 48x48 square, rounded, tinted blue
+ *     .cardBody    -- flex 1, vertical stack of .cardTitle +
+ *                     .cardDescription
+ *     .cardChevron -- fixed size, muted, nudges right on hover
+ *
+ *   Card geometry matches BlogCard and ServiceCard: 16px radius,
+ *   hairline border, subtle shadow. Card scale is more compact
+ *   (12px vs 24px padding) because the content is less dense.
+ *
+ *   The hover treatment lifts the card by 2px, deepens the shadow,
+ *   darkens the border, and nudges the chevron 2px to the right.
+ *   The chevron nudge is the single most valuable interactive cue
+ *   here: it says "this card leads somewhere" without any text.
+ *
+ * ---------------------------------------------------------------------
+ * PALETTE
+ * ---------------------------------------------------------------------
+ *
+ *   Literals are used rather than `var(--bp-*)` tokens, matching every
+ *   admin module and both sibling list pages. Same palette:
+ *
+ *     #0058f9  -- primary blue (link/accent)
+ *     #0f172a  -- near-black text
+ *     #4b5563  -- muted body text
+ *     #6b7280  -- lighter muted
+ *     #9ca3af  -- placeholder gray (chevron, disabled hint)
+ *     #d1d5db  -- default border
+ *     #e5e7eb  -- subtle border
+ *     #eff6ff  -- tinted blue background (icon chip)
+ *     #dbeafe  -- tinted blue border (icon chip)
+ *     #1d4ed8  -- icon foreground (blue, contrasts on #eff6ff)
+ *     #f3f4f6  -- surface gray (empty state)
+ *     #f9fafb  -- lighter surface (card hover)
+ *     #ffffff  -- card surface
+ *     #2563eb  -- focus ring (matches PageForm/BlogCard)
+ *
+ * ---------------------------------------------------------------------
+ * ACCESSIBILITY
+ * ---------------------------------------------------------------------
+ *
+ *   - The whole card is a single <Link> -- tab lands on the card,
+ *     not on the icon, name, or chevron separately. The focus ring
+ *     pulls inside (-3px offset) so the parent's `overflow: hidden`
+ *     does not clip it on the top and left edges.
+ *
+ *   - The chevron is a decorative <span aria-hidden>, styled by
+ *     `.cardChevron`. It is not an interactive element -- nothing
+ *     to focus, nothing to announce.
+ *
+ *   - Text-decoration is neutralized on every text-bearing child
+ *     for the same reason BlogCard does it: some browsers paint the
+ *     anchor's default underline through descendant line boxes even
+ *     when the parent declares `text-decoration: none`.
+ *
+ *   - Reduced-motion turns off the card's lift and the chevron's
+ *     nudge. Both are cosmetic; neither is functional.
+ */
+
+/* ── Page wrapper ──
+ *
+ * Same padding scale as /catalog and /blog. The three list pages
+ * share a visual rhythm.
+ */
+
+.root {
+  padding: 40px 16px 80px;
+}
+
+/* ── Header (heading + subheading) ── */
+
+.header {
+  margin-bottom: 32px;
+}
+
+.heading {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #0f172a;
+}
+
+.subheading {
+  margin: 8px 0 0;
+  font-size: 15px;
+  color: #6b7280;
+}
+
+/* ── Empty state ──
+ *
+ * Same dashed-border panel as the catalog and blog empty states.
+ * Only appears when the API returns [] -- a fresh install before
+ * the seed runs, or a maintenance window where every category has
+ * been deactivated.
+ */
+
+.empty {
+  padding: 48px 24px;
+  text-align: center;
+  border: 1px dashed #d1d5db;
+  border-radius: 12px;
+  color: #6b7280;
+}
+
+.emptyTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  color: #0f172a;
+}
+
+.emptyHint {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: #6b7280;
+}
+
+/* ── Results grid ──
+ *
+ * Two-column minimum at wide desktop, one column at mobile. The
+ * 300px minimum is wider than the sibling list pages' 240px/260px
+ * because the category card is horizontal (icon + body + chevron)
+ * rather than vertical -- each card needs room for a name, a
+ * description, and a chevron on one row.
+ */
+
+.grid {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
+}
+
+.gridItem {
+  /* The <li> wrapper exists for list semantics and the React key.
+     Carries no layout styles -- the grid drives layout. Same
+     posture as every other list page. */
+  display: block;
+}
+
+/* ── The card ──
+ *
+ * Horizontal flex row. The whole card is a single <Link>, so the
+ * focus ring, hover treatment, and text-decoration suppression all
+ * belong here.
+ */
+
+.card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 100%;
+  padding: 16px 18px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  text-decoration: none;
+  color: inherit;
+  /*
+   * The shadow is subtle at rest (matching BlogCard). The hover
+   * below deepens it and adds the 2px lift -- the standard
+   * "this is a clickable card" language used throughout the
+   * marketing surface.
+   */
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    transform 150ms ease;
+}
+
+.card:hover {
+  border-color: #d1d5db;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  transform: translateY(-2px);
+}
+
+.card:focus-visible {
+  /*
+   * `outline-offset: -3px` pulls the focus ring INSIDE the card so
+   * it is not clipped by the parent's border. Same convention as
+   * BlogCard.
+   */
+  outline: 2px solid #2563eb;
+  outline-offset: -3px;
+}
+
+/* ── Icon chip ──
+ *
+ * A square, tinted-blue block that holds the SVG. The chip itself
+ * owns the background and radius; the SVG (rendered by the TSX as
+ * an inline icon component) inherits size via the child combinator.
+ *
+ * The tint (#eff6ff) and its border (#dbeafe) come from the
+ * Tailwind blue-50/blue-100 ramp used elsewhere in the admin
+ * console (see the moderation count badge). This keeps the
+ * marketing surface and the admin surface in the same blue family.
+ */
+
+.cardIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 48px;
+  height: 48px;
+  color: #1d4ed8;
+  background: #eff6ff;
+  border: 1px solid #dbeafe;
+  border-radius: 10px;
+}
+
+/* The SVG inside the chip. No width/height attributes are set in
+   the TSX -- the CSS sizes the icon here so all icons are visually
+   consistent regardless of what viewBox the component declares. */
+.cardIcon > svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* ── Body (name + description) ──
+ *
+ * The body owns the flex-grow, so the chevron sits flush against
+ * the card's right edge regardless of how long the name or
+ * description runs. `min-width: 0` allows text-overflow ellipsis
+ * on the description without expanding the card.
+ */
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.cardTitle {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #0f172a;
+  /*
+   * Explicitly neutralized -- the parent is a <Link>, and some
+   * browsers paint the anchor's underline through descendant line
+   * boxes. Same discipline as BlogCard.
+   */
+  text-decoration: none;
+}
+
+.cardDescription {
+  font-size: 14px;
+  line-height: 1.45;
+  color: #6b7280;
+  text-decoration: none;
+  /*
+   * Single-line ellipsis. Descriptions are short by design (a
+   * sentence or two), but a longer one from an admin-entered
+   * category should truncate rather than expand the card and break
+   * the grid row.
+   */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Chevron ──
+ *
+ * A decorative indicator that the card leads somewhere. Pushed to
+ * the card's right by `margin-left: auto` -- no explicit sizing
+ * conflict with `.cardBody { flex: 1 }`. The hover nudge on the
+ * card's `:hover` is the sole interactive cue; the chevron itself
+ * has no interactive behavior.
+ */
+
+.cardChevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  margin-left: auto;
+  color: #9ca3af;
+  transition: transform 150ms ease, color 150ms ease;
+}
+
+.cardChevron > svg {
+  width: 18px;
+  height: 18px;
+}
+
+.card:hover .cardChevron {
+  /* The nudge: 2px right and a darker gray. Reads as "leading
+     onward" without needing any additional affordance. */
+  transform: translateX(2px);
+  color: #4b5563;
+}
+
+/* ── Accessibility -- reduced motion ──
+ *
+ * Both the card's lift and the chevron's nudge are cosmetic. Users
+ * who prefer reduced motion get the same static card and chevron
+ * (state colors still apply on hover; only the movement is
+ * suppressed).
+ */
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .cardChevron {
+    transition: none;
+  }
+  .card:hover {
+    transform: none;
+  }
+  .card:hover .cardChevron {
+    transform: none;
+  }
+}

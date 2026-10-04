@@ -44,6 +44,33 @@
  *   signed-out and signed-in visitors. It stays as the first item
  *   in the strip.
  *
+ *   ---------------------------------------------------------------------
+ *   TWO DESTINATIONS NAMED "CATEGORIES"-ADJACENT -- WHY
+ *   ---------------------------------------------------------------------
+ *
+ *   Before the categories-index slice, the signed-out "Categories"
+ *   link pointed at `/catalog` -- the SAME destination as the
+ *   "Start Now" CTA and the signed-in "Browse Services" link. Three
+ *   different affordances, one destination. That was not a bug, but
+ *   it was a lie: a nav item labeled "Categories" promised a
+ *   taxonomy index and delivered a service listing.
+ *
+ *   THIS REVISION SPLITS THE TWO DESTINATIONS:
+ *
+ *     "Categories"      ->  /categories   (the discovery index --
+ *                           a grid of category cards, each linking
+ *                           into the filtered catalog)
+ *
+ *     "Start Now"       ->  /catalog      (the service listing,
+ *                           unchanged)
+ *
+ *     "Browse Services" ->  /catalog      (signed-in customer link,
+ *                           unchanged)
+ *
+ *   The signed-out nav item now matches its label. The primary CTA
+ *   and the signed-in nav keep their existing destination, which is
+ *   what they were always labeled as.
+ *
  * ---------------------------------------------------------------------
  * BELL - SHARED COMPONENT (KNOWN ISSUE A RESOLVED)
  * ---------------------------------------------------------------------
@@ -142,8 +169,8 @@
  *   inline via a local `getInitial` helper and a
  *   `styles.drawerUserAvatar` span. As of this revision, it renders
  *   `components/shared/UserAvatar` instead -- the same component
- *   used by ProviderHeader's dropdown trigger and (via UserMenu)
- *   the desktop dropdown.
+ *   used by ProviderHeader's dropdown trigger and (via UserMenu) the
+ *   desktop dropdown.
  *
  *   What changed:
  *     - Real Cloudinary-hosted avatars now render in the drawer.
@@ -320,9 +347,15 @@ interface NavLink {
 
 /**
  * Signed-out visitors browse the marketing surface.
+ *
+ * "Categories" points at `/categories` -- the discovery index that
+ * renders a grid of category cards. Before the categories-index
+ * slice, this entry pointed at `/catalog` (the service listing),
+ * making the label a lie. See "TWO DESTINATIONS NAMED
+ * CATEGORIES-ADJACENT" in the file header for the full reasoning.
  */
 const PUBLIC_LINKS: readonly NavLink[] = [
-  { href: '/catalog', label: 'Categories' },
+  { href: '/categories', label: 'Categories' },
   { href: '/faq', label: 'FAQ' },
   { href: '/blog', label: 'Blog' },
 ];
@@ -332,6 +365,10 @@ const PUBLIC_LINKS: readonly NavLink[] = [
  * deliberate: Dashboard first (the account home), then Browse
  * Services (the marketplace), then My Jobs (the active work),
  * then Reviews (past completed work).
+ *
+ * "Browse Services" continues to point at `/catalog` -- that IS the
+ * service listing, and the label is honest. The signed-out
+ * "Categories" entry points at the discovery index instead.
  */
 const CUSTOMER_LINKS: readonly NavLink[] = [
   { href: '/dashboard', label: 'Dashboard' },
