@@ -1,0 +1,70 @@
+/*
+ * @businessplus/web -- admin edit blog route styles
+ *
+ * Companion module for app/(marketing)/admin/blogs/[id]/page.tsx.
+ * Scoped to the ROUTE-LEVEL wrapper ONLY. The header that used to
+ * live in this file has moved to
+ * `components/admin/AdminPageHeader.module.css` -- see "WHY THE
+ * HEADER CLASSES ARE GONE" below.
+ *
+ * Palette matches BlogForm.module.css and the admin shell: near-
+ * black text, gray-200 borders, gray-600 muted meta. Literal hex
+ * values, per the palette note in BlogForm.module.css.
+ *
+ * ---------------------------------------------------------------------
+ * WHY THE HEADER CLASSES ARE GONE
+ * ---------------------------------------------------------------------
+ *
+ *   Before the AdminPageHeader extraction slice, this file carried
+ *   nine header-related classes -- the same set as its Pages edit
+ *   sibling:
+ *
+ *     .header                -- the flex column wrapper
+ *     .backLink              -- the "<- Blogs" link
+ *     .backLink:hover        -- its hover state
+ *     .backLink:focus-visible -- its focus ring
+ *     .title                 -- the <h1>
+ *     .breadcrumb            -- the slug + status paragraph
+ *     .slugCode              -- the <code>/{slug}</code> pill
+ *     .breadcrumbSeparator   -- the middot between slug and status
+ *     .breadcrumbMeta        -- the status text
+ *
+ *   Those classes styled an inline `<header>` block in `page.tsx`
+ *   that has since been replaced by a single `<AdminPageHeader />`
+ *   call. The header's markup AND its styles both moved to the
+ *   shared component.
+ *
+ *   This file's remaining job is the page-level wrapper (`.wrapper`
+ *   -- the vertical flex column that stacks the header above the
+ *   form), which is page structure, not header structure.
+ *
+ *   All the removed classes are now declared in
+ *   `components/admin/AdminPageHeader.module.css`. That file is the
+ *   single source of truth for header styling across every admin
+ *   create/edit route.
+ *
+ *   THIS FILE IS NOW BYTE-IDENTICAL TO
+ *   admin/blogs/new/page.module.css AND TO BOTH pages
+ *   siblings. The four admin create/edit route modules are the same
+ *   one-rule file after this slice -- they exist as four copies
+ *   because their route folders are four copies, not because the
+ *   styling differs.
+ *
+ *   A future "extract an AdminRouteWrapper component" pass would
+ *   collapse the four copies into one component + one CSS module.
+ *   Not this slice: the wrapper is one rule, and the extraction is
+ *   a one-line refactor best done when a second distinct wrapper
+ *   shape appears (or when a fifth route lands and the duplication
+ *   starts to feel disproportionate).
+ */
+
+/* ----------------------------------------------------------------------- */
+/* Wrapper                                                                  */
+/* ----------------------------------------------------------------------- */
+
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 24px 0;
+}

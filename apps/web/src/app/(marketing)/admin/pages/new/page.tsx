@@ -1,11 +1,36 @@
 /**
  * @businessplus/web -- admin create page route
  *
- * The Server Component behind /admin/pages/new. Renders a minimal
- * route-level header (back link + title) and hands off to
- * <PageForm /> with NO initial prop -- which puts the form into
+ * The Server Component behind /admin/pages/new. Renders a route-level
+ * header via the SHARED `<AdminPageHeader>` component, then hands off
+ * to `<PageForm />` with NO initial prop -- which puts the form into
  * create mode. See the file header of PageForm.tsx for the "the
  * presence of `initial` IS the mode" rationale.
+ *
+ * ---------------------------------------------------------------------
+ * THE HEADER IS NOW SHARED
+ * ---------------------------------------------------------------------
+ *
+ *   Before this revision, this file carried an inline
+ *   `<header className={styles.header}>` block with a back link, an
+ *   `<h1>`, and a subtitle paragraph. So did the three sibling admin
+ *   create/edit routes (pages edit, blogs new, blogs edit). All four
+ *   were byte-identical modulo the copy, and their `page.module.css`
+ *   files all declared the same header classes.
+ *
+ *   The header markup and its styles now live in
+ *   `components/admin/AdminPageHeader.tsx` and
+ *   `components/admin/AdminPageHeader.module.css`. This file passes
+ *   four props and delegates:
+ *
+ *     backHref   --  '/admin/pages'
+ *     backLabel  --  'Pages'
+ *     title      --  'New page'
+ *     subtitle   --  the JSX fragment below (contains <strong>draft</strong>,
+ *                    which is why the prop is ReactNode, not string)
+ *
+ *   See `AdminPageHeader.tsx`'s file header for the extraction
+ *   rationale and the "why ReactNode" reasoning.
  *
  * ---------------------------------------------------------------------
  * THIS FILE IS THE SHORTEST ROUTE IN THE ADMIN CONSOLE. ON PURPOSE.
@@ -14,9 +39,7 @@
  *   Everything that makes create mode different from edit mode lives
  *   INSIDE PageForm, keyed on `initial === undefined`. Splitting the
  *   two modes across two Server Components would duplicate the
- *   route-level chrome (back link, title) and invite the two mode
- *   headers to drift. The create route's only job is "render the
- *   header, then render the form with no initial."
+ *   route-level chrome and invite the two mode headers to drift.
  *
  *   This is the same discipline as the edit route: route files in
  *   the admin console are thin wrappers that fetch (when there is
@@ -61,8 +84,7 @@
  *   wondering what identity it encodes.
  */
 
-import Link from 'next/link';
-
+import { AdminPageHeader } from '../../../../../components/admin/AdminPageHeader';
 import { PageForm } from '../../../../../components/admin/PageForm';
 
 import styles from './page.module.css';
@@ -74,16 +96,17 @@ import styles from './page.module.css';
 export default function NewPageRoute() {
   return (
     <div className={styles.wrapper}>
-      <header className={styles.header}>
-        <Link href="/admin/pages" className={styles.backLink}>
-          <span aria-hidden="true">&larr;</span> Pages
-        </Link>
-        <h1 className={styles.title}>New page</h1>
-        <p className={styles.subtitle}>
-          The page is created as a <strong>draft</strong>. Publishing is a
-          separate step, from the edit view.
-        </p>
-      </header>
+      <AdminPageHeader
+        backHref="/admin/pages"
+        backLabel="Pages"
+        title="New page"
+        subtitle={
+          <>
+            The page is created as a <strong>draft</strong>. Publishing is a
+            separate step, from the edit view.
+          </>
+        }
+      />
 
       <PageForm />
     </div>

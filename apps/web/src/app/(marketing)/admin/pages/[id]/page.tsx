@@ -3,8 +3,40 @@
  *
  * The Server Component behind /admin/pages/[id]. Fetches the page by
  * id (ANY status -- drafts included; see fetchAdminPageById's header),
- * renders a small page header (back link + title + slug breadcrumb),
- * and hands off to <PageForm initial={page} />.
+ * renders a route-level header via the SHARED `<AdminPageHeader>`
+ * component with the breadcrumb slot, and hands off to
+ * `<PageForm initial={page} />`.
+ *
+ * ---------------------------------------------------------------------
+ * THE HEADER IS NOW SHARED
+ * ---------------------------------------------------------------------
+ *
+ *   Before this revision, this file carried an inline
+ *   `<header className={styles.header}>` block with a back link, an
+ *   `<h1>` set to the document's title, and a slug/status breadcrumb
+ *   paragraph. So did the three sibling admin create/edit routes
+ *   (pages new, blogs new, blogs edit). All four were byte-identical
+ *   modulo the copy, and their `page.module.css` files all declared
+ *   the same header classes.
+ *
+ *   The header markup and its styles now live in
+ *   `components/admin/AdminPageHeader.tsx` and
+ *   `components/admin/AdminPageHeader.module.css`. This file passes
+ *   five props and delegates:
+ *
+ *     backHref    --  '/admin/pages'
+ *     backLabel   --  'Pages'
+ *     title       --  page.title (the document's own H1)
+ *     slug        --  page.slug  (the component renders /{slug})
+ *     statusText  --  computed from page.status (see below)
+ *
+ *   See `AdminPageHeader.tsx`'s file header for the extraction
+ *   rationale and the "all-or-nothing breadcrumb" reasoning.
+ *
+ *   Note the create/edit asymmetry in the header's optional slots:
+ *   the create route uses `subtitle` (a prose paragraph), the edit
+ *   route uses `slug` + `statusText` (a data breadcrumb). The
+ *   component supports both independently.
  *
  * ---------------------------------------------------------------------
  * ROLE GATE IS THE LAYOUT'S JOB -- NOT THIS PAGE'S
@@ -107,9 +139,9 @@
  *   one and wonders whether the OTHER page is missing something.
  */
 
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
+import { AdminPageHeader } from '../../../../../components/admin/AdminPageHeader';
 import { PageForm } from '../../../../../components/admin/PageForm';
 import { fetchAdminPageById } from '../../../../../lib/admin-pages';
 
@@ -145,23 +177,17 @@ export default async function EditPageRoute({ params }: EditPageRouteProps) {
 
   return (
     <div className={styles.wrapper}>
-      <header className={styles.header}>
-        <Link href="/admin/pages" className={styles.backLink}>
-          <span aria-hidden="true">&larr;</span> Pages
-        </Link>
-        <h1 className={styles.title}>{page.title}</h1>
-        <p className={styles.breadcrumb}>
-          <code className={styles.slugCode}>/{page.slug}</code>
-          <span className={styles.breadcrumbSeparator} aria-hidden="true">
-            &middot;
-          </span>
-          <span className={styles.breadcrumbMeta}>
-            {page.status === 'published'
-              ? 'Live'
-              : 'Draft -- not visible to visitors'}
-          </span>
-        </p>
-      </header>
+      <AdminPageHeader
+        backHref="/admin/pages"
+        backLabel="Pages"
+        title={page.title}
+        slug={page.slug}
+        statusText={
+          page.status === 'published'
+            ? 'Live'
+            : 'Draft -- not visible to visitors'
+        }
+      />
 
       <PageForm key={page.id} initial={page} />
     </div>

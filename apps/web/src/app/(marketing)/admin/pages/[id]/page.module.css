@@ -2,12 +2,48 @@
  * @businessplus/web -- admin edit page route styles
  *
  * Companion module for app/(marketing)/admin/pages/[id]/page.tsx.
- * Scoped to the route-level header (back link, title, breadcrumb).
- * The form below it is styled by PageForm.module.css.
+ * Scoped to the ROUTE-LEVEL wrapper ONLY. The header that used to
+ * live in this file has moved to
+ * `components/admin/AdminPageHeader.module.css` -- see "WHY THE
+ * HEADER CLASSES ARE GONE" below.
  *
  * Palette matches PageForm.module.css and the admin shell: near-
  * black text, gray-200 borders, gray-600 muted meta. Literal hex
  * values, per the palette note in PageForm.module.css.
+ *
+ * ---------------------------------------------------------------------
+ * WHY THE HEADER CLASSES ARE GONE
+ * ---------------------------------------------------------------------
+ *
+ *   Before the AdminPageHeader extraction slice, this file carried
+ *   seven header-related classes:
+ *
+ *     .header                -- the flex column wrapper
+ *     .backLink              -- the "<- Pages" link
+ *     .backLink:hover        -- its hover state
+ *     .backLink:focus-visible -- its focus ring
+ *     .title                 -- the <h1>
+ *     .breadcrumb            -- the slug + status paragraph
+ *     .slugCode              -- the <code>/{slug}</code> pill
+ *     .breadcrumbSeparator   -- the middot between slug and status
+ *     .breadcrumbMeta        -- the status text
+ *
+ *   Those classes styled an inline `<header>` block in `page.tsx`
+ *   that has since been replaced by a single `<AdminPageHeader />`
+ *   call. The header's markup AND its styles both moved to the
+ *   shared component.
+ *
+ *   This file's remaining job is the page-level wrapper (`.wrapper`
+ *   -- the vertical flex column that stacks the header above the
+ *   form), which is page structure, not header structure.
+ *
+ *   All the removed classes are now declared in
+ *   `components/admin/AdminPageHeader.module.css`. That file is the
+ *   single source of truth for header styling across every admin
+ *   create/edit route.
+ *
+ *   A future tweak to the header (a color, a spacing adjustment, a
+ *   new badge) is a change in one place, not four.
  */
 
 /* ----------------------------------------------------------------------- */
@@ -19,82 +55,4 @@
   flex-direction: column;
   gap: 20px;
   padding: 24px 0;
-}
-
-/* ----------------------------------------------------------------------- */
-/* Header                                                                   */
-/* ----------------------------------------------------------------------- */
-
-.header {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid #e5e7eb;
-}
-
-.backLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  align-self: flex-start;
-  font-size: 13px;
-  font-weight: 500;
-  color: #6b7280;
-  text-decoration: none;
-  transition: color 120ms ease;
-}
-
-.backLink:hover {
-  color: #111827;
-}
-
-.backLink:focus-visible {
-  outline: 2px solid #2563eb;
-  outline-offset: 2px;
-  border-radius: 3px;
-}
-
-.title {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 600;
-  line-height: 1.25;
-  letter-spacing: -0.01em;
-  color: #111827;
-  word-break: break-word;
-}
-
-/* ----------------------------------------------------------------------- */
-/* Breadcrumb                                                               */
-/* ----------------------------------------------------------------------- */
-
-.breadcrumb {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  font-size: 13px;
-  color: #6b7280;
-  flex-wrap: wrap;
-}
-
-.slugCode {
-  display: inline-block;
-  padding: 3px 8px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
-  color: #111827;
-  background: #f3f4f6;
-  border: 1px solid #e5e7eb;
-  border-radius: 4px;
-}
-
-.breadcrumbSeparator {
-  color: #d1d5db;
-  user-select: none;
-}
-
-.breadcrumbMeta {
-  color: #6b7280;
 }

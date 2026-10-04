@@ -2,12 +2,33 @@
  * @businessplus/web -- admin create page route styles
  *
  * Companion module for app/(marketing)/admin/pages/new/page.tsx.
- * Scoped to the route-level header (back link, title, subtitle).
- * The form below it is styled by PageForm.module.css.
+ * Scoped to the ROUTE-LEVEL wrapper ONLY. The header that used to
+ * live in this file has moved to
+ * `components/admin/AdminPageHeader.module.css` -- see "WHY THE
+ * HEADER CLASSES ARE GONE" below.
  *
- * Near-duplicate of [id]/page.module.css by design -- see the
- * "NEXT UP" note in new/page.tsx. Extraction to a shared
- * AdminPageHeader component is a follow-up slice, not this one.
+ * Palette matches PageForm.module.css and the admin shell: near-
+ * black text, gray-200 borders, gray-600 muted meta. Literal hex
+ * values, per the palette note in PageForm.module.css.
+ *
+ * ---------------------------------------------------------------------
+ * WHY THE HEADER CLASSES ARE GONE
+ * ---------------------------------------------------------------------
+ *
+ *   Before the AdminPageHeader extraction slice, this file carried
+ *   `.header`, `.backLink`, `.title`, and `.subtitle`. Those classes
+ *   styled an inline `<header>` block in `page.tsx` that has since
+ *   been replaced by a single `<AdminPageHeader />` call.
+ *
+ *   The header's markup AND its styles both moved to the shared
+ *   component. This file's remaining job is the page-level wrapper
+ *   (`.wrapper` -- the vertical flex column that stacks the header
+ *   above the form), which is page structure, not header structure.
+ *
+ *   All four removed classes are now declared in
+ *   `components/admin/AdminPageHeader.module.css`. That file is the
+ *   single source of truth for header styling across every admin
+ *   create/edit route.
  */
 
 /* ----------------------------------------------------------------------- */
@@ -19,59 +40,4 @@
   flex-direction: column;
   gap: 20px;
   padding: 24px 0;
-}
-
-/* ----------------------------------------------------------------------- */
-/* Header                                                                   */
-/* ----------------------------------------------------------------------- */
-
-.header {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid #e5e7eb;
-}
-
-.backLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  align-self: flex-start;
-  font-size: 13px;
-  font-weight: 500;
-  color: #6b7280;
-  text-decoration: none;
-  transition: color 120ms ease;
-}
-
-.backLink:hover {
-  color: #111827;
-}
-
-.backLink:focus-visible {
-  outline: 2px solid #2563eb;
-  outline-offset: 2px;
-  border-radius: 3px;
-}
-
-.title {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 600;
-  line-height: 1.25;
-  letter-spacing: -0.01em;
-  color: #111827;
-}
-
-.subtitle {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.5;
-  color: #6b7280;
-}
-
-.subtitle strong {
-  color: #111827;
-  font-weight: 600;
 }

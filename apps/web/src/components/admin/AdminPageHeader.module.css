@@ -1,0 +1,209 @@
+/*
+ * @businessplus/web -- admin page header styles
+ *
+ * Companion module for `AdminPageHeader.tsx`. This file owns the
+ * route-level header rendered at the top of every admin create/edit
+ * page: back link, title, optional subtitle, optional slug/status
+ * breadcrumb.
+ *
+ * ---------------------------------------------------------------------
+ * WHAT THIS FILE IS (AND WHY IT IS NOT IN A page.module.css)
+ * ---------------------------------------------------------------------
+ *
+ *   Before this slice, four route files carried identical header
+ *   markup and their `page.module.css` files carried byte-identical
+ *   header CSS. Extracting the component is only half the fix --
+ *   the CSS had to move with it, or the next divergence would
+ *   appear in one of four copies.
+ *
+ *   This file is the CSS half. The classes here are the EXACT
+ *   union of what the four previous header blocks declared:
+ *
+ *     Pages new:   .header, .backLink, .title, .subtitle
+ *     Pages edit:  .header, .backLink, .title,
+ *                  .breadcrumb, .slugCode,
+ *                  .breadcrumbSeparator, .breadcrumbMeta
+ *     Blogs new:   (same as Pages new)
+ *     Blogs edit:  (same as Pages edit)
+ *
+ *   No declaration changed in the move. Any visual difference
+ *   introduced here would be a bug in the extraction, not a
+ *   feature.
+ *
+ * ---------------------------------------------------------------------
+ * WHAT THIS FILE DOES NOT OWN
+ * ---------------------------------------------------------------------
+ *
+ *   The page-LEVEL wrapper (`.wrapper` -- the vertical flex column
+ *   that stacks the header above the form) stays in each route's
+ *   `page.module.css`. That wrapper is page structure, not header
+ *   structure. A future route that wants a different wrapper
+ *   (side-by-side instead of stacked, for instance) should not
+ *   have to fork this file to get it.
+ *
+ * ---------------------------------------------------------------------
+ * PALETTE
+ * ---------------------------------------------------------------------
+ *
+ *   Literal hex values, matching the sibling admin modules. The
+ *   admin console is a fixed internal surface -- theme variation
+ *   would be a bug, not a feature. Same palette as
+ *   `admin/pages/page.module.css`, `admin/blogs/page.module.css`,
+ *   and the two route wrappers this file replaces:
+ *
+ *     #111827  -- primary text (title)
+ *     #0f172a  -- alternate near-black (unused here, listed for
+ *                 completeness -- the sibling admin modules use
+ *                 both #111827 and #0f172a for headings; the
+ *                 extracted header uses #111827, matching the
+ *                 routes it replaces today)
+ *     #6b7280  -- muted text (back link, subtitle)
+ *     #4b5563  -- body muted (breadcrumb meta)
+ *     #9ca3af  -- placeholder gray (unused here)
+ *     #d1d5db  -- default border (unused here)
+ *     #e5e7eb  -- subtle border (header underline, slug pill)
+ *     #f3f4f6  -- surface gray (slug pill background)
+ *     #2563eb  -- focus ring (back link focus-visible)
+ *
+ * ---------------------------------------------------------------------
+ * ACCESSIBILITY
+ * ---------------------------------------------------------------------
+ *
+ *   The back link is a real `<Link>` (an anchor at runtime). It gets
+ *   `:focus-visible` styling that matches every other focusable
+ *   element in the admin console. The `←` arrow is an `aria-hidden`
+ *   span -- the accessible name of the link is the label text
+ *   ("Pages", "Blogs"), which is what a screen reader announces.
+ */
+
+/* =================================================================
+ * Header
+ *
+ * The flex column that stacks the four optional pieces. Not the
+ * page wrapper -- the page's own `.wrapper` sits OUTSIDE this.
+ * ================================================================= */
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+/* =================================================================
+ * Back link
+ *
+ * Rendered through Next.js's <Link>. The label text is the anchor's
+ * accessible name; the `←` arrow is a decorative span.
+ * ================================================================= */
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  font-size: 13px;
+  font-weight: 500;
+  color: #6b7280;
+  text-decoration: none;
+  transition: color 120ms ease;
+}
+
+.backLink:hover {
+  color: #111827;
+}
+
+.backLink:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* =================================================================
+ * Title
+ *
+ * The route's <h1>. `word-break: break-word` handles the edit-mode
+ * case where a document's title can be arbitrarily long -- without
+ * it, a single unbroken token (a long slug-like name) would force
+ * the header to overflow horizontally.
+ * ================================================================= */
+
+.title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: #111827;
+  word-break: break-word;
+}
+
+/* =================================================================
+ * Subtitle (create mode)
+ *
+ * A paragraph below the title. The `<strong>` child inside the
+ * caller-supplied ReactNode picks up emphasis without this file
+ * having to target it -- the browser's default bold weight is what
+ * the design intends.
+ * ================================================================= */
+
+.subtitle {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+.subtitle strong {
+  color: #111827;
+  font-weight: 600;
+}
+
+/* =================================================================
+ * Breadcrumb (edit mode)
+ *
+ * A single row: `<code>/{slug}</code>` pill, a middot separator,
+ * then the status text. The row wraps at narrow widths so a long
+ * slug does not push the status off-screen.
+ * ================================================================= */
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  color: #6b7280;
+  flex-wrap: wrap;
+}
+
+.slugCode {
+  display: inline-block;
+  padding: 3px 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: #111827;
+  background: #f3f4f6;
+  border: 1px solid #e5e7eb;
+  border-radius: 4px;
+}
+
+.breadcrumbSeparator {
+  color: #d1d5db;
+  user-select: none;
+}
+
+.breadcrumbMeta {
+  color: #6b7280;
+}
+
+/* =================================================================
+ * Accessibility -- reduced motion
+ * ================================================================= */
+
+@media (prefers-reduced-motion: reduce) {
+  .backLink {
+    transition: none;
+  }
+}
