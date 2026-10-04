@@ -103,3 +103,5 @@ temp/
 *.seed
 *.tgz
 .eslintcache
+deepseek_markdown_*.md
+deepseek_text_*.txt
