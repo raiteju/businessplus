@@ -10,9 +10,11 @@
   },
   "scripts": {
     "dev": "next dev --port 3000",
+    "prebuild": "npm run gen:cities",
     "build": "next build",
     "start": "next start --port 3000",
     "typecheck": "tsc --noEmit",
+    "gen:cities": "tsx scripts/generate-cities.ts",
     "clean": "node -e \"const fs=require('fs');['.next','dist','.turbo','.vercel','node_modules/.cache'].forEach(d=>fs.rmSync(d,{recursive:true,force:true}))\""
   },
   "dependencies": {
@@ -30,6 +32,7 @@
     "@types/node": "^20.19.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "tsx": "^4.19.2",
     "typescript": "^5.7.2"
   }
 }
