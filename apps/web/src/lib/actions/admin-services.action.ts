@@ -91,16 +91,16 @@
  *
  *     2. THE TAG-TAGGED FETCH CACHE.
  *        The public catalog fetchers in `lib/catalog.ts` opt into
- *        Next.js's fetch cache with tags:
+ *        Next.js's fetch cache with tags. Every service read
+ *        registers BOTH a specific tag and a root catch-all:
  *
- *          CATALOG_TAGS.service(slug)        -- /services/<slug> detail
  *          CATALOG_TAGS.services(citySlug)   -- city-scoped service list
+ *          CATALOG_TAGS.service(slug)        -- /services/<slug> detail
+ *          CATALOG_TAGS.servicesAll          -- catch-all (both of the above)
  *
  *        `revalidatePath('/', 'layout')` does NOT purge tag-tagged
  *        fetch caches (lesson #472 in handoff v35). To purge them,
  *        the admin action must call `revalidateTag(...)` explicitly.
- *        Without it, the public detail page can serve a stale fetch
- *        for up to `REVALIDATE.service` (5 minutes in prod).
  *
  *   THE `profile` ARGUMENT:
  *
@@ -116,54 +116,52 @@
  *     `admin-countries.action.ts` and `admin-cities.action.ts` both
  *     call `revalidateTag('geo', 'default')`.
  *
- *     A future slice that wants a different profile (e.g. `'max'`
- *     for a stricter cache) is a per-call-site change, not a
- *     signature change.
+ * ---------------------------------------------------------------------
+ * WHY EVERY ACTION PURGES THE ROOT `catalog:services` TAG
+ * ---------------------------------------------------------------------
  *
- *   THIS FILE COVERS WHAT THE API RESPONSE ALLOWS:
+ *   Every action calls `revalidateTag(CATALOG_TAGS.servicesAll, 'default')`.
+ *   That tag is registered on BOTH `fetchServicesForCity` and
+ *   `fetchServiceBySlug` -- see `lib/catalog.ts` "THE TWO-TAG SCHEME
+ *   FOR SERVICES". Purging it clears EVERY cached service entry: all
+ *   city-scoped lists and all detail pages.
  *
- *     updateService  ->  revalidateTag(CATALOG_TAGS.service(newSlug), 'default')
- *                        on success. The response carries the fresh
- *                        slug, so the detail-page tag is purgeable.
+ *   WHY THIS OVER-INVALIDATES (AND WHY THAT IS CORRECT):
  *
- *   THIS FILE CANNOT COVER THREE CASES -- DOCUMENTED, NOT SILENT:
+ *     The narrower alternative -- purge only the specific entries a
+ *     write affected -- requires data the API responses do not
+ *     carry:
  *
- *     createService  ->  CATALOG_TAGS.services(citySlug) cannot be
- *                        purged for the affected cities. The create
- *                        response carries `cityCount` but NOT the
- *                        list of city slugs. A new service may take
- *                        up to 5 minutes to appear in a city's
- *                        public listing. Fix requires widening the
- *                        API create response to include the fan-out
- *                        city slugs (or passing the admin's known
- *                        active-city slugs through the caller).
- *                        Tracked as a follow-up slice.
+ *       createService  -- the fan-out touched N cities; the response
+ *                         has `cityCount: N` but no slug list, so
+ *                         `CATALOG_TAGS.services(citySlug)` is
+ *                         uncomputable for each affected city.
  *
- *     updateService  ->  the OLD slug's tag cannot be purged when the
- *                        slug itself changes. The action receives the
- *                        NEW slug from the response; the prior slug
- *                        is not in scope. A renamed service's former
- *                        URL may serve a stale page for up to
- *                        5 minutes. Fix requires the caller to pass
- *                        the prior slug alongside the input.
+ *       updateService  -- the response carries the NEW slug; when a
+ *                         rename occurred, the OLD slug's tag is
+ *                         uncomputable (the prior slug was never in
+ *                         scope of this call).
  *
- *     deleteService  ->  CATALOG_TAGS.service(oldSlug) cannot be
- *                        purged. The action takes only `id`; the
- *                        slug lives on the deleted resource and is
- *                        not returned by the API. The former page
- *                        may serve a stale render until the TTL
- *                        expires. Fix requires a signature change
- *                        to `deleteService(id, slug)` and a caller
- *                        update. Tracked as a follow-up slice.
+ *       deleteService  -- the signature is `(id)`. The slug lives on
+ *                         the deleted resource and the API does not
+ *                         return it, so `CATALOG_TAGS.service(slug)`
+ *                         is uncomputable.
  *
- *   All three limitations share one shape: an invalidation NARROWER
- *   than the mutation. They are acceptable today because the TTLs
- *   are short (5 minutes) and public catalog traffic is low during
- *   the launch-free phase. They become non-negotiable when a market
- *   flips to monetized and every stale listing is revenue-visible
- *   lag. The three fixes ship together in a single follow-up slice
- *   so the "invalidate what you changed" invariant is restored in
- *   one place.
+ *     Widening three API responses to carry Web-only plumbing, or
+ *     paying one extra round trip per write to fetch the missing
+ *     data before the mutation, are both worse than a broad purge
+ *     at the current scale (10 cities x 6 services).
+ *
+ *   THE SPECIFIC TAGS ARE STILL REGISTERED -- AND STILL PURGED
+ *   WHERE POSSIBLE. `updateService` keeps its existing targeted
+ *   purge of `CATALOG_TAGS.service(service.slug)` in ADDITION to the
+ *   root purge. The specific tags exist so a future narrowing pass
+ *   can swap one broad purge for a set of targeted ones without
+ *   touching `lib/catalog.ts`.
+ *
+ *   See `lib/catalog.ts` "THE TWO-TAG SCHEME FOR SERVICES" for the
+ *   fetcher-side half of this reasoning, including the "when to
+ *   narrow" note.
  *
  * ---------------------------------------------------------------------
  * WHY THIS FILE DOES **NOT** CALL revalidateTag('geo', 'default')
@@ -177,8 +175,8 @@
  *
  *   Country and city mutations call `revalidateTag('geo', 'default')`
  *   because they alter the picker's geo hierarchy. Service mutations
- *   do not. The `CATALOG_TAGS.service(...)` invalidation above is a
- *   separate cache (the service page fetch), not the geo hierarchy.
+ *   do not. The `catalog:*` invalidation above is a separate cache
+ *   (the service page fetch), not the geo hierarchy.
  *
  * ---------------------------------------------------------------------
  * WHY EVERY ACTION CALLS revalidatePath('/', 'layout')
@@ -326,14 +324,16 @@ type DeleteServiceResult =
  * ServiceArea rows for every active city. See the file header
  * "THE SERVICEAREA SIDE EFFECTS ARE TRANSPARENT TO THIS LAYER".
  *
- * TAG-CACHE LIMITATION (see file header "REVALIDATION -- TWO
- * LAYERS, NOT ONE"): this action CANNOT purge
- * `CATALOG_TAGS.services(citySlug)` for the cities the new service
- * now appears in. The API response carries `cityCount`, not the
- * city slugs. A new service may therefore take up to
- * `REVALIDATE.services` (5 minutes in prod) to show up in a city's
- * public listing. The RSC tree is invalidated immediately by
- * `revalidatePath` below -- only the tag-tagged fetch cache lags.
+ * TAG-CACHE: on success this action purges
+ * `CATALOG_TAGS.servicesAll` -- the root catch-all covering every
+ * cached service entry (city lists and detail pages). The create
+ * response carries `cityCount`, not the affected city slugs, so a
+ * targeted purge is not computable. See file header "WHY EVERY
+ * ACTION PURGES THE ROOT `catalog:services` TAG".
+ *
+ * The `'default'` profile argument is REQUIRED by this codebase's
+ * Next.js version -- it matches the pattern every other
+ * `revalidateTag` call site uses.
  *
  * Failure modes:
  *   - 401 AUTH_REQUIRED                -- no valid admin session
@@ -346,8 +346,8 @@ type DeleteServiceResult =
  *                                         an active parent
  *   - 422 VALIDATION_FAILED            -- malformed body
  *
- * On success, revalidates the root layout and returns the created
- * service.
+ * On success, revalidates the root layout, purges the services tag,
+ * and returns the created service.
  */
 export async function createService(
   input: CreateServiceInput,
@@ -362,6 +362,7 @@ export async function createService(
     );
 
     revalidatePath('/', 'layout');
+    revalidateTag(CATALOG_TAGS.servicesAll, 'default');
 
     return { success: true, service };
   } catch (err) {
@@ -404,20 +405,25 @@ export async function createService(
  * `admin-service.service.ts` "WHY `SERVICE_CATEGORY_INACTIVE` IS
  * CREATE-ONLY".
  *
- * TAG-CACHE: on success this action purges the affected
- * `/services/<slug>` detail-page fetch via
- * `revalidateTag(CATALOG_TAGS.service(newSlug), 'default')`. The
- * response carries the fresh slug; see file header "REVALIDATION
- * -- TWO LAYERS, NOT ONE". The `'default'` profile argument is
- * REQUIRED by this codebase's Next.js version -- it matches the
- * pattern every other `revalidateTag` call site uses.
+ * TAG-CACHE: on success this action purges BOTH:
  *
- * TAG-CACHE LIMITATION: if `input.slug` renames the service, the
- * OLD slug's tag is NOT purged -- the action does not receive the
- * prior slug. The former URL may serve a stale render for up to
- * `REVALIDATE.service` (5 minutes in prod). Documented; fix
- * requires a caller change to pass the prior slug. Not in this
- * slice's scope.
+ *   1. `CATALOG_TAGS.service(service.slug)` -- the specific detail-
+ *      page tag for the returned (NEW) slug. This is the targeted
+ *      purge: when the slug did not change, it is redundant with the
+ *      root purge below but costs nothing; when the slug DID change,
+ *      it is the ONLY purge that covers the new slug's page (the
+ *      root purge covers it too, but the specific tag is the hook
+ *      a future narrowing pass will use).
+ *
+ *   2. `CATALOG_TAGS.servicesAll` -- the root catch-all. This
+ *      covers every case the specific purge cannot:
+ *        - the OLD slug's page when a rename occurred (the prior
+ *          slug is not in scope of this call);
+ *        - every city-scoped list the service now appears in.
+ *
+ *   See file header "WHY EVERY ACTION PURGES THE ROOT
+ *   `catalog:services` TAG" for the reasoning and the deferred
+ *   narrowing plan.
  *
  * Failure modes:
  *   - 401 AUTH_REQUIRED                -- no valid admin session
@@ -429,8 +435,8 @@ export async function createService(
  *                                         at a missing category
  *   - 422 VALIDATION_FAILED            -- malformed body
  *
- * On success, revalidates the root layout, purges the detail-page
- * tag, and returns the updated service.
+ * On success, revalidates the root layout, purges both tags, and
+ * returns the updated service.
  */
 export async function updateService(
   id: string,
@@ -447,6 +453,7 @@ export async function updateService(
 
     revalidatePath('/', 'layout');
     revalidateTag(CATALOG_TAGS.service(service.slug), 'default');
+    revalidateTag(CATALOG_TAGS.servicesAll, 'default');
 
     return { success: true, service };
   } catch (err) {
@@ -476,15 +483,18 @@ export async function updateService(
  * the destructive path. Callers MUST present a confirm step before
  * invoking it.
  *
- * TAG-CACHE LIMITATION (see file header "REVALIDATION -- TWO
- * LAYERS, NOT ONE"): this action CANNOT purge
- * `CATALOG_TAGS.service(oldSlug)` for the deleted service. The
- * action takes only `id`; the slug is on the deleted resource's
- * identity and is not returned by the API. The former page may
- * serve a stale render for up to `REVALIDATE.service` (5 minutes
- * in prod). Documented; fix requires changing the signature to
- * `deleteService(id, slug)` and updating every caller. Not in this
- * slice's scope.
+ * TAG-CACHE: on success this action purges
+ * `CATALOG_TAGS.servicesAll` -- the root catch-all. A targeted
+ * purge of `CATALOG_TAGS.service(slug)` is not computable because
+ * the action's signature is `(id)` and the API does not return the
+ * deleted slug. The root purge covers the former detail page AND
+ * every city-scoped list the service used to appear in. See file
+ * header "WHY EVERY ACTION PURGES THE ROOT `catalog:services` TAG".
+ *
+ * THE SIGNATURE STAYS `(id)`. The tracked alternative -- widen it to
+ * `(id, slug)` and update every caller -- is a legitimate narrowing
+ * pass for the day the broad purge becomes measurable. Until then,
+ * the caller-change cost is not worth the invalidation savings.
  *
  * Failure modes:
  *   - 401 AUTH_REQUIRED      -- no valid admin session
@@ -493,8 +503,9 @@ export async function updateService(
  *   - 422 VALIDATION_FAILED  -- id failed the API's Zod schema
  *                               (malformed ObjectId)
  *
- * On success, revalidates the root layout. The success-half carries
- * NO payload -- see `DeleteServiceResult`'s JSDoc.
+ * On success, revalidates the root layout and purges the services
+ * tag. The success-half carries NO payload -- see
+ * `DeleteServiceResult`'s JSDoc.
  */
 export async function deleteService(
   id: string,
@@ -505,6 +516,7 @@ export async function deleteService(
     });
 
     revalidatePath('/', 'layout');
+    revalidateTag(CATALOG_TAGS.servicesAll, 'default');
 
     return { success: true };
   } catch (err) {

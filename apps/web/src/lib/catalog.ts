@@ -114,16 +114,71 @@
  *
  *   Tiers:
  *
- *     Categories        3600s  (1 hour)   tags: catalog:categories
- *     Category detail   3600s  (1 hour)   tags: catalog:category:<slug>
- *     Services (city)    300s  (5 min)    tags: catalog:services:<city>
- *     Service detail     300s  (5 min)    tags: catalog:service:<slug>
- *     Banner (slot)       60s  (1 min)    tags: catalog:banners:<slot>
+ *     Categories         3600s  (1 hour)  tags: catalog:categories
+ *     Category detail    3600s  (1 hour)  tags: catalog:category:<slug>
+ *     Services (city)     300s  (5 min)   tags: catalog:services:<city>,
+ *                                                catalog:services
+ *     Service detail      300s  (5 min)   tags: catalog:service:<slug>,
+ *                                                catalog:services
+ *     Banner (slot)        60s  (1 min)   tags: catalog:banners:<slot>
  *
  *   Banners get the shortest TTL because they carry a time window —
  *   `startsAt`/`endsAt` — and a cached banner that just went offline
  *   must not keep rendering. One minute of staleness is acceptable;
  *   an hour is not.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * THE TWO-TAG SCHEME FOR SERVICES — WHY BOTH TAGS ARE REGISTERED
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   Every service fetch registers TWO tags:
+ *
+ *     - the SPECIFIC tag (`catalog:services:<citySlug>` for the city
+ *       list; `catalog:service:<slug>` for the detail), which enables
+ *       TARGETED invalidation once an admin action knows which
+ *       specific entries changed;
+ *
+ *     - the ROOT tag `catalog:services` (see `CATALOG_TAGS.servicesAll`),
+ *       which enables CATCH-ALL invalidation for the three cases
+ *       where an admin write cannot compute the specific tags:
+ *
+ *         createService  -- response carries `cityCount`, not the
+ *                           list of affected city slugs;
+ *         updateService  -- response carries the NEW slug; the OLD
+ *                           slug (when the rename is a change) is
+ *                           not in scope;
+ *         deleteService  -- signature is `(id)`; the slug lives on
+ *                           the deleted resource and is not
+ *                           returned.
+ *
+ *   An admin write therefore calls
+ *   `revalidateTag('catalog:services', 'default')`, which purges
+ *   EVERY cached entry that registered the root tag -- i.e. every
+ *   city-scoped service list AND every service detail page. The
+ *   trade-off is over-invalidation: an edit to one service purges
+ *   the cache for all of them.
+ *
+ *   WHY THIS IS THE RIGHT TRADE TODAY:
+ *
+ *     - At the launch scale (10 cities × 6 services), a purge costs
+ *       a handful of database reads on the next request. Cheap.
+ *     - The alternative -- widening three API responses to carry
+ *       plumbing that only the Web app needs -- pollutes the wire
+ *       contract.
+ *     - The alternative -- an extra round trip before each write to
+ *       derive the affected slugs -- costs more than the purge it
+ *       avoids.
+ *     - The codebase already does "purge broadly, narrow later"
+ *       elsewhere: every admin write calls
+ *       `revalidatePath('/', 'layout')` rather than enumerating the
+ *       affected subtrees.
+ *
+ *   WHEN TO NARROW: the day a market flips to monetized and public
+ *   catalog traffic makes a full purge noticeable, the specific tags
+ *   are already registered -- the write actions swap their single
+ *   root purge for a set of specific purges, and this file's tag
+ *   list does not change. The narrowing is a change to the CALLER,
+ *   not the FETCHER.
  *
  * ═════════════════════════════════════════════════════════════════════
  * CITY SCOPING — QUERY PARAM, NOT HEADER
@@ -173,10 +228,28 @@ import { ApiError, apiFetch } from './api';
  * without typing the string. Tag strings are a public contract — the
  * API's admin invalidation endpoint (Phase 13c) will use the same
  * values, so drift is a bug.
+ *
+ * THE ROOT `servicesAll` TAG is the catch-all described in the file
+ * header "THE TWO-TAG SCHEME FOR SERVICES". It is a plain string,
+ * NOT a function -- there is exactly one such tag, and it identifies
+ * "every cached service entry, in any city, at any scope".
+ *
+ * NOTE ON TAG NAMING: `servicesAll` is `'catalog:services'` and
+ * `services(citySlug)` is `` `catalog:services:${citySlug}` ``.
+ * Next.js tags are EXACT-MATCH -- `revalidateTag('catalog:services')`
+ * does NOT purge entries tagged `'catalog:services:dubai'`. The two
+ * are independent, and the two-tag registration on each fetch is
+ * what connects them.
  */
 export const CATALOG_TAGS = {
   categories: 'catalog:categories',
   category: (slug: string) => `catalog:category:${slug}`,
+  /**
+   * Catch-all tag for every cached service read. Registered on BOTH
+   * `fetchServicesForCity` and `fetchServiceBySlug`; purged by every
+   * admin service write. See the file header for the trade-off.
+   */
+  servicesAll: 'catalog:services',
   services: (citySlug: string) => `catalog:services:${citySlug}`,
   service: (slug: string) => `catalog:service:${slug}`,
   banners: (slot: BannerSlot) => `catalog:banners:${slot}`,
@@ -322,6 +395,10 @@ export async function fetchCategoryBySlug(
  *
  * The list response is unwrapped via `extractItems()`. Throws on any
  * error.
+ *
+ * TAGS: registers BOTH the specific `catalog:services:<citySlug>` tag
+ * AND the root `catalog:services` tag. See the file header "THE
+ * TWO-TAG SCHEME FOR SERVICES" for the reasoning.
  */
 export async function fetchServicesForCity(
   citySlug: string,
@@ -331,7 +408,7 @@ export async function fetchServicesForCity(
     cache: 'force-cache',
     next: {
       revalidate: REVALIDATE.services,
-      tags: [CATALOG_TAGS.services(citySlug)],
+      tags: [CATALOG_TAGS.services(citySlug), CATALOG_TAGS.servicesAll],
     },
   });
   return extractItems<ServiceCardData>(data, 'services');
@@ -349,6 +426,10 @@ export async function fetchServicesForCity(
  * that are city-agnostic.
  *
  * Returns `null` on 404. Throws on any other failure.
+ *
+ * TAGS: registers BOTH the specific `catalog:service:<slug>` tag
+ * AND the root `catalog:services` tag. See the file header "THE
+ * TWO-TAG SCHEME FOR SERVICES" for the reasoning.
  */
 export async function fetchServiceBySlug(
   slug: string,
@@ -364,7 +445,7 @@ export async function fetchServiceBySlug(
         cache: 'force-cache',
         next: {
           revalidate: REVALIDATE.service,
-          tags: [CATALOG_TAGS.service(slug)],
+          tags: [CATALOG_TAGS.service(slug), CATALOG_TAGS.servicesAll],
         },
       },
     );
