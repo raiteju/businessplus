@@ -42,6 +42,7 @@ export * from './admin-service-area';
 export * from './admin-user';
 export * from './api';
 export * from './auth';
+export * from './blog';
 export * from './cart';
 export * from './catalog';
 export * from './city-catalog';

@@ -70,6 +70,7 @@
  *   /api/v1/quote-requests/* -> quoteRequestRouter     (Phase 5-6)
  *   /api/v1/provider/*      -> providerRouter          (Phase 8.1 profile; 8.2 leads; 9 quotations)
  *   /api/v1/admin/banners/* -> adminBannerRouter       (Admin banner CRUD)
+ *   /api/v1/admin/blogs/*   -> adminBlogRouter         (Admin blog CMS CRUD)
  *   /api/v1/admin/categories/* -> adminCategoryRouter  (Admin category taxonomy CRUD)
  *   /api/v1/admin/cities/*  -> adminCityRouter         (Phase 13 admin city management)
  *   /api/v1/admin/city-catalog/* -> adminCityCatalogRouter (Phase 13 admin catalog search)
@@ -91,6 +92,7 @@
  *   /api/v1/notifications/* -> notificationRouter      (Phase 12 email + v20 in-app inbox)
  *   /api/v1/homepage-config/* -> homepageConfigRouter  (Public homepage-config read)
  *   /api/v1/pages/*         -> pageRouter              (Content CMS - public read)
+ *   /api/v1/blogs/*         -> blogRouter              (Blog CMS - public read)
  *
  *   Kebab-case for multi-word paths (matches URL convention, Section 6
  *   of the master handoff). Plural collection names within a feature
@@ -130,8 +132,11 @@
  *   (`/admin/homepage-config`) is the fifteenth -- the SECOND
  *   singleton on the platform (after `platform-config`), and the
  *   first surface that makes marketing-authored copy editable WITHOUT
- *   turning the homepage into a page-builder. See "TWO SINGLETONS,
- *   ONE PATTERN" below.
+ *   turning the homepage into a page-builder. Admin BLOG
+ *   (`/admin/blogs`) is the sixteenth -- the editorial CMS for the
+ *   public blog surface, closing the last remaining hardcoded
+ *   content on the marketing homepage (the `<BlogsRow>` section).
+ *   See "TWO SINGLETONS, ONE PATTERN" below.
  *
  *   TWO DISTINCT MILESTONES, BOTH NOW GROWING. The platform-config
  *   slice closed the SIDEBAR milestone: every "Soon" entry that was
@@ -144,11 +149,13 @@
  *   to those slices -- editable by editing `seed-catalog.ts` and
  *   re-running, not by an operator through the console. Categories
  *   was the first gap closed; Services was the second; Banners was
- *   the first NON-taxonomy gap; Homepage Config closes a fourth class
+ *   the first NON-taxonomy gap; Homepage Config closed a fourth class
  *   of gap: content that had NO seed-only precedent, that was
  *   simply hardcoded in the JSX with no admin surface ever
- *   contemplated. Each successive slice narrows the set of "things
- *   that require a code change to alter".
+ *   contemplated. Blog closes a fifth: content that existed as
+ *   MOCK DATA in the JSX (three hardcoded `<BlogsRow>` posts) with
+ *   a full editorial CMS behind it. Each successive slice narrows
+ *   the set of "things that require a code change to alter".
  *
  *   Mounting each admin router at its OWN sub-prefix (not at
  *   `/admin`) means additions are strictly additive: new router
@@ -242,6 +249,42 @@
  *   handler in `page.controller.ts` is public; every handler in
  *   `admin-page.controller.ts` assumes an admin has already passed
  *   the routes-layer gate.
+ *
+ * BLOG CMS (PUBLIC READ + ADMIN CRUD)
+ *
+ *   Two routers share the Blog CMS:
+ *
+ *     - `blogRouter` at `/blogs` -- PUBLIC read surface. TWO
+ *       endpoints:
+ *         - `GET /blogs` returns a paginated list of published posts
+ *           (optionally filtered by `?tag=`). Anonymous; the public
+ *           /blog listing page consumes it.
+ *         - `GET /blogs/:slug` returns a published post by slug. No
+ *           authentication; drafts return 404.
+ *       Blog has a PUBLIC LIST endpoint where Page does not -- see
+ *       `blog.controller.ts` "WHY BLOG HAS A PUBLIC LIST (AND PAGE
+ *       DOES NOT)" for the reasoning (a first-class listing page at
+ *       /blog is a legitimate consumer need; the legal-doc CMS has
+ *       no equivalent).
+ *
+ *     - `adminBlogRouter` at `/admin/blogs` -- ADMIN CRUD surface.
+ *       Eight endpoints (list, detail, create, update, publish,
+ *       unpublish, rename slug, delete). Every route is behind
+ *       `authenticate + authorize('admin')`.
+ *
+ *   THE SPLIT MIRRORS THE CONTENT CMS EXACTLY. Public read on the
+ *   unprefixed router; admin CRUD under `/admin/*`. The service
+ *   layer (`modules/blog/blog.service.ts`) is shared by both
+ *   controllers -- one service, two exposure surfaces. Same pattern
+ *   as the Content CMS and the homepage-config singleton.
+ *
+ *   THE DIVERGENCES FROM PAGE are all editorial: author attribution
+ *   stored verbatim (no FK to `users`), optional cover image
+ *   (`coverImagePublicId: string | null`), freeform tags
+ *   (`tags: string[]`, lowercase-normalized on write), a REQUIRED
+ *   excerpt, and the public list endpoint. See
+ *   `packages/shared-types/src/blog.ts` for the full wire contract
+ *   and the design reasoning behind each divergence.
  *
  * ADMIN USER MANAGEMENT
  *
@@ -659,6 +702,7 @@ import { createGeoContextMiddleware } from '../shared/middleware/geoContext';
 
 import { addressRouter } from '../modules/address/address.routes';
 import { adminBannerRouter } from '../modules/admin/admin-banner.routes';
+import { adminBlogRouter } from '../modules/admin/admin-blog.routes';
 import { adminCategoryRouter } from '../modules/admin/admin-category.routes';
 import { adminCityRouter } from '../modules/admin/admin-city.routes';
 import { adminCityCatalogRouter } from '../modules/admin/admin-city-catalog.routes';
@@ -674,6 +718,7 @@ import { adminServiceRouter } from '../modules/admin/admin-service.routes';
 import { adminUserRouter } from '../modules/admin/admin-user.routes';
 import { matchingAdminRouter } from '../modules/admin/matching.admin.routes';
 import { authRouter } from '../modules/auth/auth.routes';
+import { blogRouter } from '../modules/blog/blog.routes';
 import { cartRouter } from '../modules/cart/cart.routes';
 import { catalogRouter } from '../modules/catalog/catalog.routes';
 import { geoRouter } from '../modules/geo/geo.routes';
@@ -767,6 +812,13 @@ routes.use('/provider', providerRouter);
 //   -- HAS a delete; nothing structural references a banner.
 //   -- paginated list (banners accumulate over time).
 //   -- isActive is a PATCH body field, not a verb.
+// Admin BLOG CRUD surface (list, detail, create, update, publish,
+// unpublish, rename, delete).
+//   -- HAS a delete; nothing structural references a blog post.
+//   -- paginated list (posts accumulate over time).
+//   -- publish/unpublish/rename are dedicated POST routes, not PATCH
+//      body fields.
+//   -- the PUBLIC sibling is `blogRouter` at `/blogs` below.
 // Admin HOMEPAGE CONFIG singleton surface (GET, PATCH).
 //   -- singleton resource; no list, no :id, no DELETE.
 //   -- content-only: strings for the marketing homepage; no
@@ -799,18 +851,17 @@ routes.use('/provider', providerRouter);
 // The admin namespace has moved BEYOND the sidebar milestone:
 // every sidebar "Soon" placeholder points at a live route (closed
 // with platform-config), and the capability-gap sequence has closed
-// four distinct classes of gap: catalog taxonomy (categories,
+// five distinct classes of gap: catalog taxonomy (categories,
 // services), marketing-authored content with seed-only precedent
-// (banners), and hardcoded marketing copy with NO prior admin
-// surface at all (homepage-config). Each admin concern mounts at its
-// own sub-prefix; additions remain strictly additive. The two
+// (banners), hardcoded marketing copy with NO prior admin surface
+// at all (homepage-config), and mock-content-in-JSX with a full CMS
+// behind it (blogs). Each admin concern mounts at its own
+// sub-prefix; additions remain strictly additive. The two
 // singletons (platform-config, homepage-config) share a single
 // file-for-file pattern; a third singleton would be the point at
-// which a shared factory becomes worth extracting. The homepage
-// config singleton additionally exposes a PUBLIC read at
-// `/homepage-config` -- the only admin-editable singleton with an
-// unauthenticated twin.
+// which a shared factory becomes worth extracting.
 routes.use('/admin/banners', adminBannerRouter);
+routes.use('/admin/blogs', adminBlogRouter);
 routes.use('/admin/categories', adminCategoryRouter);
 routes.use('/admin/cities', adminCityRouter);
 routes.use('/admin/city-catalog', adminCityCatalogRouter);
@@ -883,6 +934,24 @@ routes.use('/homepage-config', homepageConfigRouter);
 // The matching ADMIN CRUD router (`adminPageRouter`) is mounted
 // under `/admin/pages` in the ADMIN NAMESPACE section above.
 routes.use('/pages', pageRouter);
+
+// Blog CMS - public read surface.
+// TWO endpoints: `GET /blogs` (paginated list, optional ?tag= filter)
+// and `GET /blogs/:slug` (single post). No auth - the blog is a
+// marketing surface that must be crawlable and shareable. Drafts are
+// filtered out by the service; a draft slug returns 404.
+//
+// The matching ADMIN CRUD router (`adminBlogRouter`) is mounted
+// under `/admin/blogs` in the ADMIN NAMESPACE section above. Both
+// controllers delegate to `modules/blog/blog.service.ts` -- one
+// service, two exposure surfaces.
+//
+// Blog has a PUBLIC LIST endpoint where Page does not. The public
+// /blog listing page (with pagination and tag filters) is a
+// first-class consumer; the legal-doc CMS has no equivalent. See
+// `blog.controller.ts` "WHY BLOG HAS A PUBLIC LIST (AND PAGE DOES
+// NOT)" for the reasoning.
+routes.use('/blogs', blogRouter);
 
 // -- Future mount points (uncomment as features land) -------------------
 //
