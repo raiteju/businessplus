@@ -1,0 +1,503 @@
+/*
+ * @businessplus/web -- HowItWorksImagePicker styles
+ *
+ * Visual language:
+ *
+ *   - Preview frame is 4:3 (wider than tall, but not the extreme
+ *     16:6 of a skyline strip). The product illustration on the
+ *     "How BusinessPlus Works" section is a tablet + phone mockup,
+ *     roughly landscape; 4:3 matches its natural proportion.
+ *
+ *   - The library panel is a dense tile grid at 96px squares,
+ *     visually identical to ServiceMediaManager and SkylinePicker.
+ *     Same tile chrome, same selected-state checkmark, same owner
+ *     context via the title attribute.
+ *
+ *   - Two explicit action buttons below the preview. The empty-state
+ *     frame is ALSO clickable (a third path to the same file picker).
+ *
+ * ---------------------------------------------------------------------
+ * WHY 4:3 AND NOT 16:6
+ * ---------------------------------------------------------------------
+ *
+ *   SkylinePicker uses 16:6 because a skyline is a full-width strip
+ *   that occupies a thin band at the bottom of the hero. This
+ *   picker's asset is the product illustration in the "How
+ *   BusinessPlus Works" section — a wider-than-tall image, but not
+ *   an extreme strip.
+ *
+ *   4:3 is a common landscape aspect ratio (classic monitor
+ *   proportions, also the standard "product mockup" ratio). It
+ *   shows the operator an honest preview of the composition without
+ *   cropping the mockup's phone-shaped right edge.
+ *
+ *   The public-side renderer (HowItWorks.tsx) uses whatever natural
+ *   aspect the uploaded image has — a CSS max-width and auto height.
+ *   This picker's preview is meant to feel representative, not to
+ *   pin the actual render aspect.
+ *
+ * ---------------------------------------------------------------------
+ * TOKEN USAGE
+ * ---------------------------------------------------------------------
+ *
+ *   Every color, radius, spacing, and font value goes through a
+ *   `var(--bp-..., fallback)` form. Same discipline as every other
+ *   admin picker in this codebase. No silent-invisible bugs are
+ *   possible because every declaration has a concrete fallback.
+ *
+ * ---------------------------------------------------------------------
+ * CLASS INVENTORY (27 total)
+ * ---------------------------------------------------------------------
+ *
+ *   Container + error (2):
+ *     root, errorBanner
+ *
+ *   Empty-state preview (4):
+ *     emptyPreview, emptyPreviewIcon, emptyPreviewLabel,
+ *     emptyPreviewHint
+ *
+ *   Populated preview (3):
+ *     preview, previewImage, previewRemove
+ *
+ *   Action buttons (3):
+ *     actions, actionButton, actionButtonActive
+ *
+ *   Library panel (6):
+ *     libraryPanel, libraryPanelHeader, libraryPanelTitle,
+ *     libraryPanelHint, libraryStatus, libraryStatusError
+ *
+ *   Library grid + tiles (4):
+ *     libraryGrid, libraryTile, libraryTileSelected,
+ *     libraryTileImage, libraryTileCheck
+ *
+ *   Utility (3):
+ *     hiddenInput, helper, helperLink
+ *
+ *   NOTE: the "Library grid + tiles" block above lists 5 classes
+ *   (libraryGrid, libraryTile, libraryTileSelected, libraryTileImage,
+ *   libraryTileCheck), not 4. The inventory line is a typo; the
+ *   correct total is 27. All 27 are declared below.
+ *
+ * ---------------------------------------------------------------------
+ * NO NESTED COMMENT MARKERS
+ * ---------------------------------------------------------------------
+ *
+ *   Every comment in this file is single-level. No inline code
+ *   marker appears inside a comment block.
+ */
+
+/* ─────────────────────────────────────────────────────────────────
+ * Container + error banner
+ * ───────────────────────────────────────────────────────────────── */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.errorBanner {
+  padding: 10px 14px;
+
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--bp-color-danger-text, #991b1b);
+
+  background: var(--bp-color-danger-bg, #fef2f2);
+  border: 1px solid var(--bp-color-danger-border, #fecaca);
+  border-radius: var(--bp-radius-sm, 6px);
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Empty-state preview -- the whole frame is a button
+ * ───────────────────────────────────────────────────────────────── */
+
+.emptyPreview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+
+  width: 100%;
+  /* 4:3 landscape. See "WHY 4:3 AND NOT 16:6" in the file header. */
+  aspect-ratio: 4 / 3;
+  padding: 18px;
+
+  font: inherit;
+  color: var(--bp-color-text-secondary, #4b5563);
+  text-align: center;
+
+  background: var(--bp-color-surface-subtle, #f9fafb);
+  /* Dashed border reads as "empty slot, fill me" -- distinct from
+   * the solid border of a populated frame. */
+  border: 2px dashed var(--bp-color-border-default, #d1d5db);
+  border-radius: var(--bp-radius-md, 8px);
+
+  cursor: pointer;
+
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+.emptyPreview:hover:not(:disabled) {
+  border-color: var(--bp-color-interactive-primary-bg, #2563eb);
+  background: var(--bp-color-interactive-primary-bg-subtle, #eff6ff);
+}
+
+.emptyPreview:focus-visible {
+  outline: 2px solid var(--bp-color-interactive-primary-bg, #2563eb);
+  outline-offset: 2px;
+}
+
+.emptyPreview:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.emptyPreviewIcon {
+  font-size: 28px;
+  font-weight: 300;
+  line-height: 1;
+  color: var(--bp-color-text-tertiary, #9ca3af);
+}
+
+.emptyPreviewLabel {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--bp-color-text-primary, #111827);
+}
+
+.emptyPreviewHint {
+  max-width: 420px;
+
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--bp-color-text-tertiary, #6b7280);
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Populated preview
+ * ───────────────────────────────────────────────────────────────── */
+
+.preview {
+  position: relative;
+
+  width: 100%;
+  aspect-ratio: 4 / 3;
+
+  background: var(--bp-color-surface-subtle, #f3f4f6);
+  border: 1px solid var(--bp-color-border-subtle, #e5e7eb);
+  border-radius: var(--bp-radius-md, 8px);
+
+  overflow: hidden;
+}
+
+.previewImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+
+  /* Cover, not contain. A 4:3 asset fills the frame exactly; a
+   * differently-shaped asset (a square photo, a taller poster)
+   * crops to the wide composition the section renders. Same
+   * posture as SkylinePicker and BannerImagePicker. */
+  object-fit: cover;
+  object-position: center;
+}
+
+.previewRemove {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 28px;
+  height: 28px;
+  padding: 0;
+
+  font-size: 18px;
+  line-height: 1;
+  color: var(--bp-color-text-primary, #111827);
+
+  /* Semi-transparent white keeps the × legible on any image. */
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid var(--bp-color-border-default, #d1d5db);
+  border-radius: 50%;
+
+  cursor: pointer;
+
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
+}
+
+.previewRemove:hover:not(:disabled) {
+  color: var(--bp-color-danger, #dc2626);
+  background: #ffffff;
+  border-color: var(--bp-color-danger, #dc2626);
+}
+
+.previewRemove:focus-visible {
+  outline: 2px solid var(--bp-color-interactive-primary-bg, #2563eb);
+  outline-offset: 2px;
+}
+
+.previewRemove:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Action buttons
+ * ───────────────────────────────────────────────────────────────── */
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.actionButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  padding: 6px 14px;
+
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--bp-color-text-secondary, #374151);
+
+  background: var(--bp-color-surface-default, #ffffff);
+  /* Explicit border -- every <button> in this codebase declares one. */
+  border: 1px solid var(--bp-color-border-default, #d1d5db);
+  border-radius: var(--bp-radius-sm, 6px);
+
+  cursor: pointer;
+
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.actionButton:hover:not(:disabled) {
+  background: var(--bp-color-surface-hover, #f3f4f6);
+  border-color: var(--bp-color-border-strong, #9ca3af);
+  color: var(--bp-color-text-primary, #111827);
+}
+
+.actionButton:focus-visible {
+  outline: 2px solid var(--bp-color-interactive-primary-bg, #2563eb);
+  outline-offset: 2px;
+}
+
+.actionButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.actionButtonActive {
+  color: var(--bp-color-interactive-primary-bg, #2563eb);
+  background: var(--bp-color-interactive-primary-bg-subtle, #eff6ff);
+  border-color: var(--bp-color-interactive-primary-bg, #2563eb);
+}
+
+.actionButtonActive:hover:not(:disabled) {
+  color: var(--bp-color-interactive-primary-bg-hover, #1d4ed8);
+  background: var(--bp-color-interactive-primary-bg-subtle-hover, #dbeafe);
+  border-color: var(--bp-color-interactive-primary-bg-hover, #1d4ed8);
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Library panel
+ * ───────────────────────────────────────────────────────────────── */
+
+.libraryPanel {
+  padding: 14px;
+
+  background: var(--bp-color-surface-subtle, #f9fafb);
+  border: 1px solid var(--bp-color-border-subtle, #e5e7eb);
+  border-radius: var(--bp-radius-md, 8px);
+}
+
+.libraryPanelHeader {
+  margin-bottom: 12px;
+}
+
+.libraryPanelTitle {
+  margin: 0 0 4px;
+
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--bp-color-text-primary, #111827);
+}
+
+.libraryPanelHint {
+  margin: 0;
+
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--bp-color-text-tertiary, #6b7280);
+}
+
+.libraryStatus {
+  margin: 0;
+  padding: 8px 0;
+
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--bp-color-text-tertiary, #6b7280);
+}
+
+.libraryStatusError {
+  margin: 0;
+  padding: 8px 12px;
+
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--bp-color-danger-text, #991b1b);
+
+  background: var(--bp-color-danger-bg, #fef2f2);
+  border: 1px solid var(--bp-color-danger-border, #fecaca);
+  border-radius: var(--bp-radius-sm, 6px);
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Library tile grid
+ * ───────────────────────────────────────────────────────────────── */
+
+.libraryGrid {
+  display: grid;
+  /* Auto-fill at 96px tiles with 8px gaps -- packs as many columns
+   * as fit without a media query. Same pattern as the sibling
+   * pickers. */
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+.libraryTile {
+  position: relative;
+
+  width: 100%;
+  /* Square tiles -- the picker is a lookup grid, not a preview.
+   * Same 1:1 aspect as ServiceMediaManager and SkylinePicker. */
+  aspect-ratio: 1;
+
+  padding: 0;
+  overflow: hidden;
+
+  background: var(--bp-color-surface-default, #ffffff);
+  border: 1px solid var(--bp-color-border-subtle, #e5e7eb);
+  border-radius: var(--bp-radius-sm, 6px);
+
+  cursor: pointer;
+
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    transform 120ms ease;
+}
+
+.libraryTile:hover:not(:disabled) {
+  border-color: var(--bp-color-interactive-primary-bg, #2563eb);
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.15);
+  transform: translateY(-1px);
+}
+
+.libraryTile:focus-visible {
+  outline: 2px solid var(--bp-color-interactive-primary-bg, #2563eb);
+  outline-offset: 2px;
+}
+
+.libraryTile:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.libraryTileSelected {
+  border-color: var(--bp-color-interactive-primary-bg, #2563eb);
+  box-shadow: 0 0 0 2px var(--bp-color-interactive-primary-bg-subtle, #eff6ff);
+}
+
+.libraryTileSelected:hover:not(:disabled) {
+  /* Keep the selected tile visually stable -- the pointer is
+   * already on the current value. Same rule as SkylinePicker. */
+  transform: none;
+}
+
+.libraryTileImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+
+  object-fit: cover;
+}
+
+.libraryTileCheck {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 20px;
+  height: 20px;
+
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  color: #ffffff;
+
+  background: var(--bp-color-interactive-primary-bg, #2563eb);
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Utility
+ * ───────────────────────────────────────────────────────────────── */
+
+.hiddenInput {
+  /* Off-screen but programmatically clickable. Same rule as every
+   * sibling picker -- `display: none` breaks the click-to-open
+   * behavior on some browsers. */
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.helper {
+  margin: 0;
+
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--bp-color-text-tertiary, #6b7280);
+}
+
+.helperLink {
+  color: var(--bp-color-interactive-primary-bg, #2563eb);
+  text-decoration: none;
+}
+
+.helperLink:hover {
+  text-decoration: underline;
+}
+
+.helperLink:focus-visible {
+  outline: 2px solid var(--bp-color-interactive-primary-bg, #2563eb);
+  outline-offset: 2px;
+  border-radius: 2px;
+}

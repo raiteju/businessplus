@@ -1,98 +1,176 @@
 /**
  * @businessplus/web — HowItWorks section
  *
- * Three numbered steps on the left, product screenshot on the right.
- * Server Component — pure markup, no state.
+ * The "How BusinessPlus Works?" band: three numbered steps on the
+ * left, a product illustration on the right. Server Component — pure
+ * markup, no state.
  *
  * ═════════════════════════════════════════════════════════════════════
- * PRODUCT IMAGE
+ * CONFIG-DRIVEN STRINGS + ILLUSTRATION
  * ═════════════════════════════════════════════════════════════════════
  *
- *   The right-hand side renders a raster image from
- *   `public/brand/how-it-works-devices.webp` — a mockup showing the
- *   BusinessPlus interface on a tablet and a phone side-by-side.
+ *   Every visible string and the illustration come from the
+ *   `HomepageConfig` singleton (fetched by the parent page and passed
+ *   as props):
  *
- *   Served from `public/` (Next.js's static-asset convention) so the
- *   file is available at `/brand/how-it-works-devices.webp` without
- *   any configuration.
+ *     heading        — the section's <h2>
+ *     subtitle       — the paragraph underneath
+ *     steps          — exactly three { title, body } objects
+ *     imagePublicId  — the Cloudinary public ID of the illustration,
+ *                      or `null` to use the bundled default
  *
- *   WHY A PLAIN `<img>` NOT `next/image`:
+ *   The component reads them as individual props rather than a
+ *   sliced config object — the same discipline the parent page uses
+ *   for every section.
  *
- *     - This is a single, fixed image with known dimensions. The
- *       `next/image` optimizer would add a runtime resize step for a
- *       file that ships once and never changes.
- *     - The rest of the marketing components use plain `<img>` (see
- *       `ServiceCarousel.tsx`). Same convention keeps the codebase
- *       coherent.
+ * ═════════════════════════════════════════════════════════════════════
+ * THE ILLUSTRATION — TWO SOURCES, ONE SLOT
+ * ═════════════════════════════════════════════════════════════════════
  *
- *   WHEN TO SWITCH TO `next/image`: when the app has 20+ images from
- *   Cloudinary with varied sizes and lazy-loading needs. Then the
- *   optimizer earns its keep.
+ *   When `imagePublicId` is a non-null string, this component renders
+ *   the Cloudinary asset at `buildCloudinaryUrl(imagePublicId)`.
  *
- *   If the asset is later redesigned, replace the file in `public/`
- *   and update the `width` / `height` numbers below to match the new
- *   intrinsic size — the browser needs both to reserve the correct
- *   space and prevent layout shift.
+ *   When `imagePublicId` is `null`, OR when `buildCloudinaryUrl`
+ *   returns `null` (missing env var, malformed public ID), the
+ *   component renders the bundled file at
+ *   `/brand/how-it-works-devices.webp` — the asset that shipped with
+ *   the original design.
+ *
+ *   The bundled file lives in `apps/web/public/brand/` and is NEVER
+ *   deleted. It is the fallback the operator reverts to by clicking
+ *   "Remove" in the admin picker — see `HomepageConfig`'s
+ *   "THE ONE IMAGE FIELD" header for the null-means-default contract.
+ *
+ *   INTRINSIC DIMENSIONS ARE ONLY PASSED FOR THE BUNDLED CASE.
+ *   The bundled file's size (519×428) is known and stable, so
+ *   `width` / `height` attributes are set to reserve the correct
+ *   box before the bytes load — this prevents the "content jumps
+ *   down as the image loads" layout shift.
+ *
+ *   For a Cloudinary-sourced image the intrinsic size is unknown at
+ *   render time (the public ID does not encode dimensions). The
+ *   `<img>` therefore renders without width/height, clamped by the
+ *   existing `.deviceImage` CSS (`max-width: 100%; height: auto`)
+ *   and the `.illustration` wrapper. The layout treats whatever size
+ *   Cloudinary delivers as the intrinsic size.
+ *
+ *   TRACKED FOLLOW-UP: a future slice could constrain the
+ *   Cloudinary image to the bundled file's aspect ratio via a
+ *   wrapper with `aspect-ratio` and `object-fit: contain`. That
+ *   would make any uploaded image render in the same box regardless
+ *   of its native dimensions. Not done here because the current
+ *   CSS + the fix would require a change to
+ *   `HowItWorks.module.css`, which is outside this slice's scope.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * WHY A PLAIN `<img>` NOT `next/image`
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   Same reasoning as every other marketing image in this codebase
+ *   (ServiceCarousel, HeroSkyline). The `next/image` optimizer would
+ *   add a runtime resize step for images that ship once and rarely
+ *   change. The rest of the marketing components use plain `<img>`.
+ *
+ *   When to switch: when the app has 20+ Cloudinary-hosted images
+ *   with varied sizes and lazy-loading needs.
  */
+
+import { buildCloudinaryUrl } from '../../lib/cloudinary-url';
 
 import styles from './HowItWorks.module.css';
 
-const STEPS = [
-  {
-    number: 1,
-    title: 'Select the Service',
-    body:
-      'Browse our catalog and pick the service you need. From cleaning ' +
-      'to renovation, every category is one click away.',
-  },
-  {
-    number: 2,
-    title: 'Post your Requirements',
-    body:
-      'Describe the job, add photos, set your budget. The more detail ' +
-      'you provide, the more accurate your quotations will be.',
-  },
-  {
-    number: 3,
-    title: 'Get Quotes from Service Provider',
-    body:
-      'Up to three verified local providers respond with quotations. ' +
-      'Compare them side-by-side and hire the one that fits.',
-  },
-] as const;
+import type { HomepageConfigStep } from '@businessplus/shared-types';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Bundled fallback
+// ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Intrinsic size of the source image. Used by the browser to reserve
- * the correct aspect-ratio box before the bytes arrive — prevents the
- * classic "content jumps down as the image loads" layout shift.
+ * The bundled default illustration. Rendered when the config field is
+ * `null` — see "THE ILLUSTRATION — TWO SOURCES, ONE SLOT" in the file
+ * header.
  *
- * Update these numbers if the source image is redrawn at a different
- * size. The CSS scales the display; these are the raw dimensions.
+ * The dimensions are the file's intrinsic size. Passed to `<img>` to
+ * reserve the correct aspect-ratio box before the bytes arrive.
+ *
+ * If the asset is later redesigned, replace the file in
+ * `apps/web/public/brand/` and update the `width` / `height` numbers
+ * below to match the new intrinsic size.
  */
-const DEVICES_IMAGE = {
+const BUNDLED_IMAGE = {
   src: '/brand/how-it-works-devices.webp',
   width: 519,
   height: 428,
   alt: 'BusinessPlus shown on a tablet and mobile phone',
 } as const;
 
-export function HowItWorks() {
+// ─────────────────────────────────────────────────────────────────────────────
+// Props
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface HowItWorksProps {
+  /** The section heading. Rendered as the <h2>. */
+  readonly heading: string;
+
+  /** The descriptive paragraph underneath the heading. */
+  readonly subtitle: string;
+
+  /**
+   * Exactly three steps, in display order. The COUNT is fixed by the
+   * design — the model and the controller both enforce length 3.
+   *
+   * The component maps over the array; a fourth element, if one ever
+   * reached this layer, would render a fourth step. The validation
+   * that stops that happens upstream.
+   */
+  readonly steps: readonly HomepageConfigStep[];
+
+  /**
+   * Cloudinary public ID for the product illustration, or `null` to
+   * render the bundled default. See "THE ILLUSTRATION — TWO SOURCES,
+   * ONE SLOT" in the file header.
+   */
+  readonly imagePublicId: string | null;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Component
+// ─────────────────────────────────────────────────────────────────────────────
+
+export function HowItWorks({
+  heading,
+  subtitle,
+  steps,
+  imagePublicId,
+}: HowItWorksProps) {
+  // Resolve the Cloudinary URL once. `buildCloudinaryUrl` returns
+  // `null` when the input is null/empty OR when the Cloudinary env
+  // var is missing. Both cases collapse to "render the bundled
+  // default" — the same `null` fallback path.
+  const cloudinaryUrl =
+    imagePublicId !== null ? buildCloudinaryUrl(imagePublicId) : null;
+
+  const useCloudinaryImage =
+    imagePublicId !== null && cloudinaryUrl !== null;
+
   return (
     <section className={styles.root}>
       <div className="container">
         <div className={styles.header}>
           <span className={styles.eyebrow} aria-hidden="true" />
-          <h2 className={styles.title}>How BusinessPlus Works?</h2>
-          <p className={styles.subtitle}>
-            A simple three-step flow that connects you with the right
-            service provider — no haggling, no phone tag, no uncertainty.
-          </p>
+          <h2 className={styles.title}>{heading}</h2>
+          <p className={styles.subtitle}>{subtitle}</p>
         </div>
 
         <div className={styles.body}>
           <ol className={styles.steps}>
-            {STEPS.map((step) => (
-              <li key={step.number} className={styles.step}>
+            {steps.map((step, index) => (
+              // Using the index as key is safe here: the array is
+              // fixed-length (3), the order is fixed by the design,
+              // and the items do not reorder. A content-derived key
+              // would remount the wrong rows when an operator edits
+              // a step title.
+              <li key={index} className={styles.step}>
                 <span className={styles.stepIcon} aria-hidden="true">
                   <CheckIcon />
                 </span>
@@ -105,15 +183,32 @@ export function HowItWorks() {
           </ol>
 
           <div className={styles.illustration}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={DEVICES_IMAGE.src}
-              alt={DEVICES_IMAGE.alt}
-              width={DEVICES_IMAGE.width}
-              height={DEVICES_IMAGE.height}
-              className={styles.deviceImage}
-              loading="lazy"
-            />
+            {useCloudinaryImage ? (
+              // Cloudinary image: intrinsic size unknown at render
+              // time. Renders without width/height; the existing
+              // `.deviceImage` CSS clamps it to the layout column.
+              // See "THE ILLUSTRATION — TWO SOURCES, ONE SLOT".
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={cloudinaryUrl}
+                alt={BUNDLED_IMAGE.alt}
+                className={styles.deviceImage}
+                loading="lazy"
+              />
+            ) : (
+              // Bundled default: intrinsic size is known and stable.
+              // width/height reserve the correct box before the bytes
+              // arrive, preventing layout shift.
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={BUNDLED_IMAGE.src}
+                alt={BUNDLED_IMAGE.alt}
+                width={BUNDLED_IMAGE.width}
+                height={BUNDLED_IMAGE.height}
+                className={styles.deviceImage}
+                loading="lazy"
+              />
+            )}
           </div>
         </div>
       </div>

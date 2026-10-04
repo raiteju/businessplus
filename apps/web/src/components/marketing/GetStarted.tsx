@@ -8,6 +8,34 @@
  * modal — in customer or provider register mode respectively.
  *
  * ═════════════════════════════════════════════════════════════════════
+ * CONFIG-DRIVEN STRINGS
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   Eight strings come from the `HomepageConfig` singleton (fetched
+ *   by the parent page and passed as props):
+ *
+ *     heading            — the section's <h2>
+ *     subtitle           — the paragraph underneath
+ *     customerTitle      — the customer card's <h3>
+ *     customerBody       — the customer card's body copy
+ *     customerCtaLabel   — the customer card's button label
+ *     providerTitle      — the provider card's <h3>
+ *     providerBody       — the provider card's body copy
+ *     providerCtaLabel   — the provider card's button label
+ *
+ *   The component reads them as individual props rather than a
+ *   sliced config object — same discipline the parent page uses for
+ *   every section.
+ *
+ *   WHAT IS *NOT* CONFIG-DRIVEN: the two CTA actions. The customer
+ *   card opens the customer registration flow (`openRegister`); the
+ *   provider card opens the provider registration flow
+ *   (`openProviderRegister`). Those are structural decisions, not
+ *   marketing decisions — see `homepage-config.ts`'s "WHAT IS
+ *   EDITABLE AND WHAT IS NOT". The operator edits the LABEL;
+ *   engineers edit the DESTINATION.
+ *
+ * ═════════════════════════════════════════════════════════════════════
  * WHY THIS IS A CLIENT COMPONENT
  * ═════════════════════════════════════════════════════════════════════
  *
@@ -22,23 +50,19 @@
  *
  *   That's the pattern used elsewhere in the marketing site
  *   (ServiceGrid → ServiceCarousel, HeroBanner → HeroNav +
- *   PopularSearches). It keeps the client JS to the absolute
- *   minimum — only the interactive piece ships to the browser.
+ *   PopularSearches). The split wasn't done here because the ratio
+ *   is different: the whole section is 2 short SVGs + 6 short
+ *   paragraphs + 2 buttons — roughly 2 KB of markup either way.
+ *   Splitting would add one file and one indirection for a saving
+ *   measured in bytes.
  *
- *   The split wasn't done here because the ratio is different. In
- *   ServiceGrid, the server content is dozens of cards (a whole
- *   horizontal strip) versus one small client island. Here, the
- *   whole section is 2 short SVGs + 6 short paragraphs + 2 buttons —
- *   roughly 2 KB of markup either way. Splitting would add one file
- *   and one indirection for a saving measured in bytes.
+ *   Passing the config strings as props does NOT change this
+ *   calculus. Plain strings serialize across the Server → Client
+ *   boundary trivially; the parent page is a Server Component and
+ *   this file remains a Client Component, with the strings flowing
+ *   as immutable props.
  *
- *   The rule of thumb: split when the client island is small
- *   RELATIVE to the surrounding server content. Skip the split when
- *   the section is small enough that the whole thing fits in the
- *   client bundle without meaningful cost. This section is the
- *   latter.
- *
- *   If the section grows — say, testimonial cards, richer visuals,
+ *   If the section grows — testimonial cards, richer visuals,
  *   embedded video — the split becomes worth doing. Flagged here so
  *   the decision is visible and revisitable.
  *
@@ -53,8 +77,8 @@
  *   Provider" — so it's the natural place to route them into the
  *   matching register flow:
  *
- *     "Get Started Now"    → openRegister()          → role 'customer'
- *     "Join BusinessPlus"  → openProviderRegister()  → role 'provider'
+ *     customer CTA  → openRegister()          → role 'customer'
+ *     provider CTA  → openProviderRegister()  → role 'provider'
  *
  *   The modal's subtitle reflects the role ("Join to post requests…"
  *   vs "Join as a service provider…"), so the user sees confirmation
@@ -67,22 +91,10 @@
  * WHY <button> NOT <a href="/register">
  * ═════════════════════════════════════════════════════════════════════
  *
- *   The previous revision rendered the CTAs as `<a href="/register">`
- *   — a link to a page that doesn't exist yet (404). This revision
- *   turns them into buttons that open the auth modal.
- *
- *   Semantically correct: a link navigates to a URL; a button
+ *   The CTAs are buttons that open the auth modal, not links to a
+ *   URL. Semantically correct: a link navigates to a URL; a button
  *   performs an action. Opening a modal is an action, not a
- *   navigation. Screen readers announce them differently, and
- *   right-click / middle-click on a button behaves correctly (no
- *   "open in new tab" for an action).
- *
- *   The `.cardCta` class was originally written for an `<a>` element.
- *   `<button>` inherits most of the same styling but carries a few
- *   user-agent defaults (padding, border, font). If the CSS module
- *   doesn't already reset those, the visual difference is minor but
- *   visible — flagged so a follow-up CSS pass can normalize if
- *   needed.
+ *   navigation.
  */
 
 import { useAuthModal } from './AuthModalProvider';
@@ -90,10 +102,56 @@ import { useAuthModal } from './AuthModalProvider';
 import styles from './GetStarted.module.css';
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Props
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface GetStartedProps {
+  /** The section heading. Rendered as the <h2>. */
+  readonly heading: string;
+
+  /** The descriptive paragraph underneath the heading. */
+  readonly subtitle: string;
+
+  /** The customer card's <h3>. */
+  readonly customerTitle: string;
+
+  /** The customer card's body copy. */
+  readonly customerBody: string;
+
+  /**
+   * The customer card's CTA label. The DESTINATION is fixed to the
+   * customer registration flow — see "CONFIG-DRIVEN STRINGS" in the
+   * file header.
+   */
+  readonly customerCtaLabel: string;
+
+  /** The provider card's <h3>. */
+  readonly providerTitle: string;
+
+  /** The provider card's body copy. */
+  readonly providerBody: string;
+
+  /**
+   * The provider card's CTA label. The DESTINATION is fixed to the
+   * provider registration flow.
+   */
+  readonly providerCtaLabel: string;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Component
 // ─────────────────────────────────────────────────────────────────────────────
 
-export function GetStarted() {
+export function GetStarted({
+  heading,
+  subtitle,
+  customerTitle,
+  customerBody,
+  customerCtaLabel,
+  providerTitle,
+  providerBody,
+  providerCtaLabel,
+}: GetStartedProps) {
   const { openRegister, openProviderRegister } = useAuthModal();
 
   return (
@@ -101,11 +159,8 @@ export function GetStarted() {
       <div className="container">
         <div className={styles.header}>
           <span className={styles.eyebrow} aria-hidden="true" />
-          <h2 className={styles.title}>Let&rsquo;s Get Started</h2>
-          <p className={styles.subtitle}>
-            Whether you need a service done or you provide one, the
-            platform is built for you.
-          </p>
+          <h2 className={styles.title}>{heading}</h2>
+          <p className={styles.subtitle}>{subtitle}</p>
         </div>
 
         <div className={styles.cards}>
@@ -114,20 +169,14 @@ export function GetStarted() {
             <span className={styles.cardIcon} aria-hidden="true">
               <CustomerIcon />
             </span>
-            <h3 className={styles.cardTitle}>
-              I need a Service Provider
-            </h3>
-            <p className={styles.cardText}>
-              Post your job in minutes and receive quotations from
-              verified local providers — no phone calls, no paperwork,
-              no commitment.
-            </p>
+            <h3 className={styles.cardTitle}>{customerTitle}</h3>
+            <p className={styles.cardText}>{customerBody}</p>
             <button
               type="button"
               className={styles.cardCta}
               onClick={openRegister}
             >
-              Get Started Now
+              {customerCtaLabel}
             </button>
           </article>
 
@@ -136,17 +185,14 @@ export function GetStarted() {
             <span className={styles.cardIcon} aria-hidden="true">
               <ProviderIcon />
             </span>
-            <h3 className={styles.cardTitle}>I am a Service Provider</h3>
-            <p className={styles.cardText}>
-              Grow your business with qualified leads in your city.
-              Respond to jobs you want, on your terms, at your price.
-            </p>
+            <h3 className={styles.cardTitle}>{providerTitle}</h3>
+            <p className={styles.cardText}>{providerBody}</p>
             <button
               type="button"
               className={styles.cardCta}
               onClick={openProviderRegister}
             >
-              Join BusinessPlus
+              {providerCtaLabel}
             </button>
           </article>
         </div>

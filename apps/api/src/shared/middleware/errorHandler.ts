@@ -39,7 +39,8 @@
  *   `admin-user.service.ts`, `admin-provider.service.ts`,
  *   `admin-pricing.service.ts`, `admin-media.service.ts`,
  *   `admin-moderation.service.ts`,
- *   `admin-platform-config.service.ts`) throw DOMAIN ERRORS —
+ *   `admin-platform-config.service.ts`,
+ *   `admin-homepage-config.service.ts`) throw DOMAIN ERRORS —
  *   custom classes that extend `Error` and carry a machine-readable
  *   `code` union alongside the human-readable `message`:
  *
@@ -78,7 +79,7 @@
  *   code must appear here. Codes from the handoff's wire contract
  *   tables for admin countries, cities, categories, services,
  *   service areas, users, providers, pricing, media, moderation,
- *   and platform config are included.
+ *   platform config, and homepage config are included.
  *
  * ---------------------------------------------------------------------
  * MEDIA CODES -- WHY THEY ARE HERE (EVEN THOUGH media.ts ALSO HAS THEM)
@@ -161,37 +162,35 @@
  *   user-facing admin group below.
  *
  * ---------------------------------------------------------------------
- * PLATFORM CONFIG CODES -- THE MIXED-STATUS CASE
+ * THE SINGLETON CODES -- WHY BOTH ARE 500, NOT 404
  * ---------------------------------------------------------------------
  *
- *   The platform-config slice is the FIRST admin slice whose error
- *   codes do not all map to the same status class. Three of the
- *   four are input-validation failures (400); ONE is a
- *   boot-time invariant violation (500):
+ *   Two admin slices expose a SINGLETON resource:
  *
- *     PLATFORM_CONFIG_NOT_FOUND            -> 500 (NOT 404)
- *     PLATFORM_FLAG_OVERRIDE_NOT_PERMITTED -> 400
- *     PLATFORM_DEFAULT_CITY_NOT_FOUND      -> 400
- *     PLATFORM_DEFAULT_CITY_INVALID        -> 400
+ *     admin-platform-config.service.ts   -> PLATFORM_CONFIG_NOT_FOUND
+ *     admin-homepage-config.service.ts   -> HOMEPAGE_CONFIG_NOT_FOUND
  *
- *   WHY `PLATFORM_CONFIG_NOT_FOUND` IS 500, NOT 404. Every other
- *   `*_NOT_FOUND` code in this map means "the resource the caller
- *   named does not exist" -- a caller-side fact, correctly a 404.
- *   THIS ONE IS DIFFERENT. The singleton is created by
- *   `seed-config.ts` and never removed by any runtime path. Its
- *   absence is therefore not "the caller asked for something that
- *   isn't there" -- it is "the platform is in a state that should
- *   be impossible". The seed's own header calls this out: a
- *   missing singleton is a boot-time problem, and the entitlement
- *   service throws on first read rather than silently falling back
- *   to hard-coded defaults.
+ *   Both codes map to 500, and the reasoning is IDENTICAL:
  *
- *   Surfacing that as a 404 would tell the operator "the config
- *   doesn't exist" -- technically true, but misleading. The
- *   correct message is "the platform is broken in a specific,
- *   actionable way". A 500 with the service's explicit message
- *   ("Run the platform config seed before using the admin
- *   console.") is the honest code.
+ *     The singleton is created by its seed script
+ *     (`seed-config.ts`, `seed-homepage-config.ts`) and never removed
+ *     by any runtime path. Its absence is therefore not "the caller
+ *     asked for something that isn't there" -- it is "the platform
+ *     is in a state that should be impossible".
+ *
+ *     Surfacing that as a 404 would tell the operator "the config
+ *     doesn't exist" -- technically true, but misleading. The
+ *     correct message is "the platform is broken in a specific,
+ *     actionable way". A 500 with the service's explicit message
+ *     ("Run the homepage-config seed before using the admin
+ *     console.") is the honest code.
+ *
+ *   WHY NOT SHARE ONE CODE STRING. The two singletons are DIFFERENT
+ *   documents with DIFFERENT seed scripts and DIFFERENT recovery
+ *   steps. A single `SINGLETON_NOT_FOUND` code would force the
+ *   operator to read the message to know which seed to re-run.
+ *   Two codes, two messages, two clear remediations. Same posture
+ *   as every other distinct-resource code in this map.
  *
  * ---------------------------------------------------------------------
  * UNKNOWN-CODES FALLBACK -- 500 + A LOUD WARN
@@ -218,13 +217,14 @@
  *   `AdminCountryError`, `AdminCategoryError`, `AdminServiceError`,
  *   `AdminServiceAreaError`, `AdminUserError`, `AdminProviderError`,
  *   `AdminPricingError`, `AdminMediaError`, `AdminModerationError`,
- *   and `AdminPlatformConfigError` to extend `ApiError` directly —
- *   each instance carrying its own `statusCode` at throw time, no
- *   map needed.
+ *   `AdminPlatformConfigError`, and `AdminHomepageConfigError` to
+ *   extend `ApiError` directly — each instance carrying its own
+ *   `statusCode` at throw time, no map needed.
  *
  *   That migration is NOT done here because:
  *
- *     1. It touches eleven service files, each with many throw sites.
+ *     1. It touches twelve service files, each with many throw
+ *        sites.
  *
  *     2. It entangles the service layer with the transport layer,
  *        which the current architecture deliberately separates.
@@ -234,8 +234,8 @@
  *
  *   The migration threshold was "when the count of admin services
  *   grows past eight" (documented when the count was six). The
- *   count is now ELEVEN — the migration trigger has been exceeded.
- *   The work is not done in this slice because it is a
+ *   count is now TWELVE — the migration trigger has been exceeded
+ *   twice over. The work is not done in this slice because it is a
  *   cross-cutting refactor with no functional benefit, and it
  *   deserves its own dedicated slice rather than riding along on
  *   a feature commit. Recording the trigger here so the next
@@ -453,14 +453,26 @@ const DOMAIN_ERROR_STATUS: Readonly<Record<string, number>> = {
 
   // ── Admin: Platform Config (admin-platform-config.service.ts) ───
   //
-  // See "PLATFORM CONFIG CODES -- THE MIXED-STATUS CASE" in the file
-  // header for why `PLATFORM_CONFIG_NOT_FOUND` is 500 (not 404) --
-  // the singleton's absence is a boot-time invariant violation, not
-  // a caller-side "resource not found".
+  // See "THE SINGLETON CODES -- WHY BOTH ARE 500, NOT 404" in the
+  // file header for the reasoning shared by the two singleton codes.
   PLATFORM_CONFIG_NOT_FOUND: 500,
   PLATFORM_FLAG_OVERRIDE_NOT_PERMITTED: 400,
   PLATFORM_DEFAULT_CITY_NOT_FOUND: 400,
   PLATFORM_DEFAULT_CITY_INVALID: 400,
+
+  // ── Admin: Homepage Config (admin-homepage-config.service.ts) ───
+  //
+  // See "THE SINGLETON CODES -- WHY BOTH ARE 500, NOT 404" in the
+  // file header for the reasoning shared by the two singleton codes.
+  //
+  // The homepage-config slice has ONLY this one error code — every
+  // input-shape violation is caught by the controller's Zod schema
+  // (422) before reaching the service, and every semantic violation
+  // (empty required field, wrong step count) is caught by the
+  // model's field validators (500 via the errorHandler's generic
+  // ValidationError path). The service itself only ever throws when
+  // the singleton is missing.
+  HOMEPAGE_CONFIG_NOT_FOUND: 500,
 };
 
 /**

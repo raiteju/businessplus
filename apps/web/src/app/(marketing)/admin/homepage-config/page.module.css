@@ -1,0 +1,113 @@
+/*
+ * @businessplus/web -- /admin/homepage-config page shell styles
+ *
+ * The page shell for the singleton homepage-config editor. Four
+ * classes:
+ *
+ *   wrapper   -- vertical stack container for the whole page
+ *   header    -- title + subtitle block
+ *   title     -- the <h1>
+ *   subtitle  -- the descriptive paragraph below the title
+ *
+ * ---------------------------------------------------------------------
+ * WHY THIS MODULE MIRRORS THE OTHER SINGLETON'S PAGE SHELL
+ * ---------------------------------------------------------------------
+ *
+ *   The sibling admin pages that are "one page, one form" — the
+ *   country edit form, the banner detail form, the platform config
+ *   form — all use the same four classes with the same declarations:
+ *
+ *     wrapper   -- flex column with `gap: 20px` and a `max-width`
+ *     header    -- flex column with `gap: 6px`
+ *     title     -- 22px bold, tight letter-spacing
+ *     subtitle  -- 13px tertiary text
+ *
+ *   This file reproduces that pattern exactly. The visual rhythm
+ *   matches because the pages are the same SHAPE — a header above a
+ *   single-column form. An operator navigating between them should
+ *   not perceive a difference in the chrome.
+ *
+ *   THE MODULES REMAIN SEPARATE. CSS Modules scope class names per
+ *   file, so `wrapper` here and `wrapper` in
+ *   `/admin/banners/new/page.module.css` do not share a selector —
+ *   they just happen to have identical bodies. This is the correct
+ *   shape for CSS Modules: duplication across files is honest,
+ *   extraction to a shared module would create a cross-page
+ *   coupling that costs more than it saves when the pages
+ *   eventually diverge (which they will).
+ *
+ * ---------------------------------------------------------------------
+ * WHY max-width: 720px LIVES ON THE FORM, NOT HERE
+ * ---------------------------------------------------------------------
+ *
+ *   The form component (`HomepageConfigForm.tsx`) declares its own
+ *   `max-width: 720px` — see that file's CSS module. This page
+ *   shell does NOT repeat it.
+ *
+ *   The distinction:
+ *
+ *     - The PAGE SHELL owns the outer vertical rhythm: gaps between
+ *       the header and the form, page padding if any.
+ *
+ *     - The FORM owns its own reading-measure cap: a form is a
+ *       single column of inputs, and a 720px ceiling on the inputs
+ *       is a form-level decision.
+ *
+ *   If a future design wants the page to feel wider (an image
+ *   preview column beside the form, say), the page shell can widen
+ *   without touching the form's own cap. If the form's reading
+ *   measure needs to change, it changes in one place. Two concerns,
+ *   two files.
+ *
+ * ---------------------------------------------------------------------
+ * TOKEN USAGE
+ * ---------------------------------------------------------------------
+ *
+ *   Every color, spacing, and font value goes through a
+ *   `var(--bp-..., fallback)` form. Same discipline as every other
+ *   admin page CSS module in this codebase.
+ *
+ *   No silent-invisible bugs are possible because every declaration
+ *   has a concrete fallback.
+ *
+ * ---------------------------------------------------------------------
+ * NO NESTED COMMENT MARKERS
+ * ---------------------------------------------------------------------
+ *
+ *   Every comment in this file is single-level. No inline code
+ *   marker appears inside a comment block.
+ */
+
+/* ─────────────────────────────────────────────────────────────────
+ * Page shell
+ * ───────────────────────────────────────────────────────────────── */
+
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.title {
+  margin: 0;
+
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--bp-color-text-primary, #111827);
+}
+
+.subtitle {
+  margin: 0;
+  max-width: 640px;
+
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--bp-color-text-tertiary, #6b7280);
+}

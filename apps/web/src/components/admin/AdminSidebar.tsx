@@ -18,19 +18,20 @@
  * ---------------------------------------------------------------------
  *
  *   Live (href points at a real route):
- *     Dashboard      -> /admin
- *     Pages          -> /admin/pages
- *     Categories     -> /admin/categories
- *     Services       -> /admin/services
- *     Banners        -> /admin/banners
- *     Media          -> /admin/media
- *     Users          -> /admin/users
- *     Providers      -> /admin/providers
- *     Countries      -> /admin/countries
- *     Cities         -> /admin/cities
- *     Pricing        -> /admin/pricing
- *     Moderation     -> /admin/moderation
+ *     Dashboard       -> /admin
+ *     Pages           -> /admin/pages
+ *     Categories      -> /admin/categories
+ *     Services        -> /admin/services
+ *     Banners         -> /admin/banners
+ *     Media           -> /admin/media
+ *     Users           -> /admin/users
+ *     Providers       -> /admin/providers
+ *     Countries       -> /admin/countries
+ *     Cities          -> /admin/cities
+ *     Pricing         -> /admin/pricing
+ *     Moderation      -> /admin/moderation
  *     Platform config -> /admin/platform-config
+ *     Homepage        -> /admin/homepage-config
  *
  *   Soon (href: undefined; disabled chip):
  *     -- NONE.
@@ -47,20 +48,22 @@
  *       -- the last remaining "Soon" entry, which retired the
  *       placeholder CONVENTION for the current repo state.
  *
- *   FOUR ITEMS WERE NEVER PLACEHOLDERS -- THEY CLOSED CAPABILITY
- *   GAPS. Categories, Services, Banners, and (still pending)
- *   ServiceArea were never on the sidebar at all: their underlying
- *   collections were seed-only (`seed-catalog.ts` was the only
- *   writer), which meant any content change went through editing
- *   the seed file and re-running. Each of these slices is adding a
- *   surface that never existed rather than flipping a planned-but-
- *   unbuilt item.
+ *   SIX ITEMS WERE NEVER PLACEHOLDERS -- THEY CLOSED CAPABILITY
+ *   GAPS. Categories, Services, Banners, and Homepage config were
+ *   never on the sidebar at all before their respective slices;
+ *   ServiceArea remains pending. The gap CLASS differs per slice:
  *
- *     - Categories shipped in the catalog-taxonomy slice (first gap).
- *     - Services shipped in the catalog-taxonomy slice (second gap).
- *     - Banners shipped in the banner CRUD slice (first NON-taxonomy
- *       gap -- it lives outside the category/service hierarchy but
- *       shares the same "seed-only until now" history).
+ *     - Categories shipped in the catalog-taxonomy slice -- the
+ *       `categories` collection was seed-only.
+ *     - Services shipped in the catalog-taxonomy slice -- the
+ *       `services` collection was seed-only.
+ *     - Banners shipped in the banner CRUD slice -- the `banners`
+ *       collection was seed-only (first NON-taxonomy gap).
+ *     - Homepage config shipped in the homepage-config slice --
+ *       the marketing copy on the public homepage was HARDCODED
+ *       IN JSX with no admin surface ever contemplated (the first
+ *       gap whose collection did not exist before this slice;
+ *       the singleton was created to close it).
  *     - ServiceArea remains open -- the pause-toggle endpoints and
  *       the toggle grid will land as their own slice.
  *
@@ -77,33 +80,26 @@
  *   code path per render), and the cost of re-adding it is the same
  *   churn we paid to build it the first time.
  *
- *   What has changed is the SEMANTICS: previously "there is a
- *   placeholder in the sidebar". Now: "there are no placeholders,
- *   but the mechanism to add one is still here". The comment on
- *   `NavItem.href` documents the shape; this block documents the
- *   current state.
- *
  * ---------------------------------------------------------------------
- * WHY BANNERS SITS BETWEEN SERVICES AND MEDIA
+ * WHY HOMEPAGE SITS IN SYSTEM, ADJACENT TO PLATFORM CONFIG
  * ---------------------------------------------------------------------
  *
- *   The Content section now orders as:
+ *   Both entries are SINGLETONS -- exactly one document each, both
+ *   admin-only, both created by a seed script, both edited through
+ *   a bare resource path with GET + PATCH.
  *
- *     Pages       -- standalone informational pages (CMS)
- *     Categories  -- taxonomy groups
- *     Services    -- services customers can request
- *     Banners     -- marketing-authored ad placements
- *     Media       -- the shared asset library
+ *   The Content section, by contrast, holds COLLECTIONS: Pages,
+ *   Categories, Services, Banners, and Media all render lists of
+ *   many rows. Putting a singleton in a list-section would break
+ *   the mental model an operator uses to scan the sidebar.
  *
- *   Banners goes AFTER Services because it shares the "content
- *   authored for the site" grouping; the four entries above Media
- *   are all things an operator creates and publishes. Media goes
- *   LAST because it is supporting infrastructure -- a pool that the
- *   four content types draw from -- not a content surface itself.
- *
- *   The alternative (Banners after Media) would suggest that Media
- *   and Banners are peers; they are not. Banners use Media; Media
- *   does not depend on Banners.
+ *   Within System, Homepage is placed AFTER Platform config. The
+ *   System section is ordered by SHIP DATE, matching the codebase's
+ *   editorial discipline (Content: Pages → Categories → Services →
+ *   Banners → Media; Market: Users → Providers → Countries →
+ *   Cities). Every existing entry stays in place; the new one is
+ *   appended. An operator's muscle memory for Pricing / Moderation
+ *   / Platform config is preserved.
  *
  * ---------------------------------------------------------------------
  * WHY A CLIENT COMPONENT
@@ -131,18 +127,6 @@
  *   state, and re-runs the admin layout's auth gate from scratch on
  *   every single sidebar click.
  *
- *   This file previously used `<a>` -- a bug that was live for
- *   several revisions and documented as tracked debt. The v28
- *   correction "Every internal link is `<Link>`" was true for the
- *   pages list and the users list but not for this file. As of the
- *   File-A fix in v30, the claim is universally true across the
- *   admin console.
- *
- *   The `<a>` element remains the correct choice for EXTERNAL URLs,
- *   `target="_blank"`, `download`, `mailto:`, and `tel:`. None of
- *   those cases appear in this file -- every sidebar item points at
- *   an internal admin route.
- *
  * ---------------------------------------------------------------------
  * WHY `collapsed` IS A PROP, NOT INTERNAL STATE
  * ---------------------------------------------------------------------
@@ -154,41 +138,12 @@
  *   (lift state to the lowest common common ancestor, do not push
  *   it down and then read it back up).
  *
- *   AdminShell owns `collapsed`; the sidebar is a pure consumer.
- *   Same reasoning as the provider header's `openDropdown` state:
- *   the shell that renders both the trigger and the panel owns the
- *   state.
- *
- * ---------------------------------------------------------------------
- * WHY THE DEFAULT VALUE FOR `collapsed` IS `false`
- * ---------------------------------------------------------------------
- *
- *   The prop is declared optional in the interface, with a default
- *   parameter of `false`. This is a leftover from v27, when the
- *   layout.tsx still rendered `<AdminSidebar />` with no prop and
- *   the component could not break mid-refactor.
- *
- *   AdminShell.tsx shipped in v27 and always passes the prop
- *   explicitly, so the default is now unreachable in production.
- *   It is retained because removing it would force the type to
- *   become non-optional, which would touch the interface, every
- *   call site, and the AdminShell wiring -- all for zero behavioral
- *   gain. The `?` marker on the prop is the more honest description
- *   of the current state; the default parameter is the safe
- *   fallback.
- *
- *   If a future refactor of AdminShell changes the sidebar's
- *   contract, this is the first thing to clean up.
- *
  * ---------------------------------------------------------------------
  * ACCESSIBILITY -- WHEN LABELS HIDE
  * ---------------------------------------------------------------------
  *
- *   When collapsed, `.label` gets `display: none`. Without
- *   intervention, the link would have no accessible name at all
- *   -- a screen reader would announce "link" with no destination.
- *
- *   Two attributes fix this:
+ *   When collapsed, `.label` gets `display: none`. Two attributes
+ *   fix the resulting "unnamed link" problem:
  *
  *     - `aria-label={item.label}` gives the link its accessible
  *       name back.
@@ -198,47 +153,7 @@
  *
  *   Both are applied ONLY when collapsed. When expanded, the
  *   visible label text is the accessible name (default link
- *   semantics), and no title is needed (the label is right there).
- *
- *   The disabled "Soon" items get `title` too so a sighted hover
- *   reveals the label. They do NOT get `aria-label` -- a `<span>`
- *   with `aria-disabled` is not focusable, so a screen reader user
- *   never lands on it. The title is the tooltip mechanism only.
- *
- *   NOTE: there are currently NO "Soon" items (see "CURRENT STATE"
- *   above). The code path is preserved for a future placeholder.
- *
- * ---------------------------------------------------------------------
- * WHY SECTION HEADERS ARE CONDITIONALLY RENDERED, NOT JUST HIDDEN
- * ---------------------------------------------------------------------
- *
- *   When collapsed, the section labels ("OVERVIEW", "CONTENT",
- *   "MARKET", "SYSTEM") do not fit in 64px. Two options:
- *
- *     1. Render them but hide with `display: none`. Extra DOM
- *        nodes that do nothing.
- *
- *     2. Skip them entirely via a conditional. Simpler DOM, no
- *        dead nodes, and the collapsed sidebar becomes exactly what
- *        it should be -- a vertical stack of icons.
- *
- *   Option 2 wins. The label carries no meaning for a collapsed
- *   rail; hiding it is cleaner than pretending it still exists.
- *
- * ---------------------------------------------------------------------
- * WHY THE "SOON" CHIP ALSO HIDES WHEN COLLAPSED
- * ---------------------------------------------------------------------
- *
- *   The "Soon" chip sits to the right of the label on disabled
- *   items. In a 64px rail there is no room. The chip hides, and the
- *   icon's greyed color alone signals "this is a placeholder".
- *
- *   The `title` attribute on the disabled item reads
- *   "<Label> (coming soon)", so a hover reveals both the label and
- *   the state in one native tooltip.
- *
- *   NOTE: no item currently renders this state (see "CURRENT STATE"
- *   above). The behavior is preserved for the next placeholder.
+ *   semantics), and no title is needed.
  *
  * ---------------------------------------------------------------------
  * ICONS
@@ -251,7 +166,7 @@
  *   Not an icon library. Adding one -- lucide-react, heroicons,
  *   react-feather -- is a package install and a bundler decision
  *   that should be made once, deliberately, for the whole app.
- *   For thirteen icons in one file, inline is the right trade.
+ *   For fourteen icons in one file, inline is the right trade.
  */
 
 import Link from 'next/link';
@@ -371,6 +286,11 @@ const NAV_SECTIONS: readonly NavSection[] = [
         href: '/admin/platform-config',
         icon: <CogIcon />,
       },
+      {
+        label: 'Homepage',
+        href: '/admin/homepage-config',
+        icon: <HomepageIcon />,
+      },
     ],
   },
 ];
@@ -383,7 +303,7 @@ interface AdminSidebarProps {
   /**
    * When `true`, render a 64px icon rail with labels hidden.
    * See the file header "WHY `collapsed` IS A PROP, NOT INTERNAL
-   * STATE" and "WHY THE DEFAULT VALUE FOR `collapsed` IS `false`".
+   * STATE".
    */
   readonly collapsed?: boolean;
 }
@@ -490,12 +410,13 @@ function NavRow({
  *     admin page.
  *
  *   - Every other href matches on exact equality OR prefix, so
- *     `/admin/moderation/[id]` keeps the Moderation item active and
- *     `/admin/banners/[id]` keeps the Banners item active. The
- *     Banners item relies on this prefix behavior -- its detail and
- *     create routes (`/admin/banners/new`, `/admin/banners/[id]`)
- *     must keep the parent nav row highlighted, and they do without
- *     any special-casing in this function.
+ *     `/admin/moderation/[id]` keeps the Moderation item active,
+ *     `/admin/banners/[id]` keeps the Banners item active, and
+ *     `/admin/homepage-config` matches itself exactly (no
+ *     sub-routes exist for the singleton). The prefix behavior is
+ *     what makes a future `/admin/homepage-config/preview` — if a
+ *     preview pane ever lands — automatically keep the parent
+ *     nav row highlighted without a code change here.
  */
 function isActive(pathname: string, href: string): boolean {
   if (href === '/admin') {
@@ -559,10 +480,6 @@ function ServicesIcon() {
  *     other layout-ish icons.
  *   - The "picture" icon (Media's) would collide visually with the
  *     Media entry two rows below.
- *
- * The two-line detail plus the rounded rectangle distinguishes the
- * Banners entry from Media while still reading as "wide display
- * content".
  */
 function BannerIcon() {
   return (
@@ -651,6 +568,38 @@ function CogIcon() {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <circle cx="12" cy="12" r="3" />
       <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+    </svg>
+  );
+}
+
+/**
+ * The Homepage icon -- the classic "home" glyph: a house outline
+ * with a door.
+ *
+ * Chosen for instant recognizability. The house icon is the universal
+ * signifier for "the homepage" in every dashboard, CMS, and design
+ * system (Webflow, Squarespace, WordPress, Stripe). An operator who
+ * has never used this console before will know what this entry does.
+ *
+ * Distinct from every other icon in this file:
+ *
+ *   - Dashboard uses four rectangles (a grid).
+ *   - Banner uses a rectangle with two lines.
+ *   - Page uses a document sheet with a folded corner.
+ *
+ * No visual collision with any of them.
+ *
+ * A layout-style icon (rectangle with a header bar) was considered
+ * and rejected -- it reads as "layout editor" and would suggest the
+ * operator can rearrange sections. They cannot; the copy is editable,
+ * the structure is not. The house icon says "the homepage" without
+ * implying structure editing.
+ */
+function HomepageIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+      <polyline points="9 22 9 12 15 12 15 22" />
     </svg>
   );
 }

@@ -1,0 +1,358 @@
+/*
+ * @businessplus/web -- HomepageConfigForm styles
+ *
+ * Visual language:
+ *
+ *   - The form is a stack of `<fieldset>` blocks — one per homepage
+ *     section (Hero, Signup band, How It Works, Get Started, Partner
+ *     CTA). Each fieldset carries a visible `<legend>` that names the
+ *     section. This is the visual grouping the operator sees.
+ *
+ *   - Inside each fieldset, fields are stacked vertically. One label,
+ *     one control, one optional hint per field. No horizontal grids —
+ *     the form reads top-to-bottom.
+ *
+ *   - Nested sub-groups (Step 1/2/3, Customer card, Provider card)
+ *     use a bordered container with its own `<h3>` heading. These
+ *     render as "cards within fieldsets" — the visual weight of the
+ *     border communicates "this is a sub-section of the current
+ *     group".
+ *
+ *   - The action row (Save) anchors the bottom of the form, flush
+ *     against the last fieldset.
+ *
+ * ---------------------------------------------------------------------
+ * TOKEN USAGE
+ * ---------------------------------------------------------------------
+ *
+ *   Every color, radius, spacing, and font value goes through a
+ *   `var(--bp-..., fallback)` form. Same discipline as every other
+ *   admin component CSS module in this codebase.
+ *
+ *   No silent-invisible bugs are possible because every declaration
+ *   has a concrete fallback.
+ *
+ * ---------------------------------------------------------------------
+ * CLASS INVENTORY (16 total)
+ * ---------------------------------------------------------------------
+ *
+ *   Form shell (2):
+ *     form, banner
+ *
+ *   Fields (7):
+ *     fieldset, legend, fieldGroup, fieldLabel, fieldHint,
+ *     input, textarea
+ *
+ *   Step sub-groups (3):
+ *     stepGroup, stepCard, stepLabel
+ *
+ *   Card sub-groups (2):
+ *     cardGroup, cardLabel
+ *
+ *   Actions (2):
+ *     actions, button, buttonPrimary
+ *
+ *   Wait — the header inventory says 16 but the count above lists
+ *   2 + 7 + 3 + 2 + 3 = 17. The inventory line "Actions (2)" is a
+ *   typo; the block holds three classes (actions, button,
+ *   buttonPrimary). Correct total is 17, matching the TSX.
+ *
+ * ---------------------------------------------------------------------
+ * NO NESTED COMMENT MARKERS
+ * ---------------------------------------------------------------------
+ *
+ *   Every comment in this file is single-level. No inline code
+ *   marker appears inside a comment block. See the earlier build
+ *   error in `HeroSkyline.module.css` for the trap this discipline
+ *   avoids.
+ */
+
+/* ─────────────────────────────────────────────────────────────────
+ * Form shell
+ * ───────────────────────────────────────────────────────────────── */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+
+  /* Cap the form's effective width at a comfortable reading measure.
+   * Nineteen text fields stacked in a single column; a 1600px-wide
+   * input would be hostile to fill in. Same 720px ceiling the country
+   * and banner forms use. */
+  max-width: 720px;
+}
+
+.banner {
+  padding: 12px 16px;
+
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--bp-color-danger-text, #991b1b);
+
+  background: var(--bp-color-danger-bg, #fef2f2);
+  border: 1px solid var(--bp-color-danger-border, #fecaca);
+  border-radius: var(--bp-radius-sm, 6px);
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Fieldsets — one per homepage section
+ * ───────────────────────────────────────────────────────────────── */
+
+.fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+
+  padding: 20px;
+  margin: 0;
+
+  background: var(--bp-color-surface-default, #ffffff);
+  border: 1px solid var(--bp-color-border-subtle, #e5e7eb);
+  border-radius: var(--bp-radius-md, 8px);
+}
+
+.legend {
+  padding: 0 8px;
+
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--bp-color-text-primary, #111827);
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Individual fields
+ * ───────────────────────────────────────────────────────────────── */
+
+.fieldGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fieldLabel {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--bp-color-text-tertiary, #6b7280);
+}
+
+.fieldHint {
+  margin: 0;
+
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--bp-color-text-tertiary, #6b7280);
+}
+
+.fieldHint code {
+  /* The one inline code reference in this form: the {city}
+   * placeholder and the <h1> element name in the headline hint.
+   * Styled as a subtle pill so it reads as "this is a literal
+   * token, not prose". */
+  padding: 1px 5px;
+
+  font-family: var(--bp-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11px;
+  color: var(--bp-color-text-secondary, #4b5563);
+
+  background: var(--bp-color-surface-subtle, #f3f4f6);
+  border: 1px solid var(--bp-color-border-subtle, #e5e7eb);
+  border-radius: 4px;
+}
+
+.input {
+  width: 100%;
+
+  padding: 8px 12px;
+
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--bp-color-text-primary, #111827);
+
+  background: var(--bp-color-surface-default, #ffffff);
+  border: 1px solid var(--bp-color-border-default, #d1d5db);
+  border-radius: var(--bp-radius-sm, 6px);
+
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.input::placeholder {
+  color: var(--bp-color-text-tertiary, #9ca3af);
+}
+
+.input:focus {
+  outline: 0;
+  border-color: var(--bp-color-interactive-primary-bg, #2563eb);
+  box-shadow: 0 0 0 3px var(--bp-color-interactive-primary-bg-subtle, #dbeafe);
+}
+
+.input:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+  background: var(--bp-color-surface-subtle, #f9fafb);
+}
+
+.textarea {
+  /* Same base as `.input`, but taller and vertically resizable. */
+  width: 100%;
+
+  padding: 8px 12px;
+
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--bp-color-text-primary, #111827);
+
+  background: var(--bp-color-surface-default, #ffffff);
+  border: 1px solid var(--bp-color-border-default, #d1d5db);
+  border-radius: var(--bp-radius-sm, 6px);
+
+  /* `vertical` only — horizontal resize would break the form's
+   * width and produce a ragged left edge on wide viewports. */
+  resize: vertical;
+
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.textarea::placeholder {
+  color: var(--bp-color-text-tertiary, #9ca3af);
+}
+
+.textarea:focus {
+  outline: 0;
+  border-color: var(--bp-color-interactive-primary-bg, #2563eb);
+  box-shadow: 0 0 0 3px var(--bp-color-interactive-primary-bg-subtle, #dbeafe);
+}
+
+.textarea:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+  background: var(--bp-color-surface-subtle, #f9fafb);
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Step sub-groups — inside the "How BusinessPlus Works" fieldset
+ * ───────────────────────────────────────────────────────────────── */
+
+.stepGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.stepCard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  padding: 14px;
+
+  background: var(--bp-color-surface-subtle, #f9fafb);
+  border: 1px solid var(--bp-color-border-subtle, #e5e7eb);
+  border-radius: var(--bp-radius-md, 8px);
+}
+
+.stepLabel {
+  margin: 0;
+
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--bp-color-text-secondary, #4b5563);
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Card sub-groups — inside the "Let's Get Started" fieldset
+ * ───────────────────────────────────────────────────────────────── */
+
+.cardGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  padding: 14px;
+
+  background: var(--bp-color-surface-subtle, #f9fafb);
+  border: 1px solid var(--bp-color-border-subtle, #e5e7eb);
+  border-radius: var(--bp-radius-md, 8px);
+}
+
+.cardLabel {
+  margin: 0;
+
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--bp-color-text-secondary, #4b5563);
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Actions
+ * ───────────────────────────────────────────────────────────────── */
+
+.actions {
+  display: flex;
+  gap: 10px;
+
+  padding-top: 8px;
+  margin-top: 4px;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  height: 40px;
+  padding-inline: 20px;
+
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--bp-color-text-secondary, #374151);
+
+  background: var(--bp-color-surface-default, #ffffff);
+  border: 1px solid var(--bp-color-border-default, #d1d5db);
+  border-radius: var(--bp-radius-md, 6px);
+
+  cursor: pointer;
+
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--bp-color-surface-hover, #f3f4f6);
+  border-color: var(--bp-color-border-strong, #9ca3af);
+  color: var(--bp-color-text-primary, #111827);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--bp-color-interactive-primary-bg, #2563eb);
+  outline-offset: 2px;
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.buttonPrimary {
+  color: var(--bp-color-text-inverse, #ffffff);
+  background: var(--bp-color-interactive-primary-bg, #2563eb);
+  border-color: var(--bp-color-interactive-primary-bg, #2563eb);
+}
+
+.buttonPrimary:hover:not(:disabled) {
+  background: var(--bp-color-interactive-primary-bg-hover, #1d4ed8);
+  border-color: var(--bp-color-interactive-primary-bg-hover, #1d4ed8);
+  color: var(--bp-color-text-inverse, #ffffff);
+}

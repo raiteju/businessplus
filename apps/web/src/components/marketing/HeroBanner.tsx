@@ -15,10 +15,9 @@
  *   `getResolvedCity()` reads the `x-resolved-city-*` request headers
  *   set by `proxy.ts`.
  *
- *   `fetchCountries()` reads the geo country list — see "SKYLINE"
- *   below for why the hero needs it. Cached for an hour under the
- *   `'geo'` tag; the admin country write revalidates it, so a
- *   freshly uploaded skyline appears on the next request.
+ *   `fetchCountries()` reads the geo country list — used for the
+ *   skyline resolution (below). Cached for an hour under the `'geo'`
+ *   tag.
  *
  *   `getCartItemCount()` reads the authenticated cart via `GET /cart`.
  *   Role-gated: only `role === 'customer'` pays the fetch cost.
@@ -26,8 +25,51 @@
  *   Phase 1 (parallel):    city + user + countries
  *   Phase 2 (conditional): cart count — depends on `user.role`.
  *
- *   All reads run HERE because this is a Server Component and
- *   `HeroNav` is a Client Component.
+ * ═════════════════════════════════════════════════════════════════════
+ * CONFIG-DRIVEN STRINGS
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   Five strings come from the `HomepageConfig` singleton (fetched by
+ *   the parent page and passed as props):
+ *
+ *     heroHeadlineTemplate     — the <h1>, template-substituted
+ *     heroSearchPlaceholder    — the search input's placeholder
+ *     heroCtaLabel             — the search form's submit button
+ *     signupBandText           — the signup band's left-hand line
+ *     signupBandCtaLabel       — the signup band's button label
+ *
+ *   The component reads them as individual string props rather than a
+ *   sliced config object — the same discipline the parent page uses
+ *   for the other sections.
+ *
+ * ═════════════════════════════════════════════════════════════════════
+ * THE {city} PLACEHOLDER — SUBSTITUTION RULE
+ * ═════════════════════════════════════════════════════════════════════
+ *
+ *   `heroHeadlineTemplate` may contain the literal token `{city}`.
+ *   This component substitutes it at render time. The rules:
+ *
+ *     1. Replace every `{city}` with the visitor's resolved city
+ *        name (e.g. "Dubai", "New York") when the city is a
+ *        SUPPORTED launch market.
+ *
+ *     2. Replace every `{city}` with the EMPTY STRING when the city
+ *        is unsupported — the visitor is in Saskatoon, the platform
+ *        does not serve Saskatoon, and the headline should not make
+ *        a false local claim.
+ *
+ *     3. After substitution, collapse runs of whitespace to single
+ *        spaces and trim leading/trailing whitespace. Consequence:
+ *        "…providers in {city}" with an unsupported city becomes
+ *        "…providers in" (trailing space removed) rather than
+ *        "…providers in " with a stray space.
+ *
+ *     4. If the template contains no `{city}` token, the string
+ *        renders verbatim — no substitution, no whitespace
+ *        normalization.
+ *
+ *   See `packages/shared-types/src/homepage-config.ts`
+ *   "THE {city} PLACEHOLDER" for the operator-facing contract.
  *
  * ═════════════════════════════════════════════════════════════════════
  * SKYLINE — COUNTRY-SCOPED, WITH A HARDCODED FALLBACK
@@ -37,57 +79,14 @@
  *   bottom edge. Two possible sources:
  *
  *     1. COUNTRY-SPECIFIC. Each country can carry a `skylinePublicId`
- *        (a Cloudinary public ID for a country-branded silhouette —
- *        Burj Khalifa for AE, Everest ridge for NP, etc.). When the
- *        visitor's resolved city maps to a country that has one, that
- *        asset renders.
+ *        (a Cloudinary public ID for a country-branded silhouette).
+ *        When the visitor's resolved city maps to a country that has
+ *        one, that asset renders.
  *
  *     2. HARDCODED FALLBACK. When the visitor's city is unsupported,
  *        when no country match is found, or when the resolved country
  *        has no skyline art yet, the ORIGINAL inline `SkylineSVG`
- *        renders. This is the current state for every country today —
- *        the country art is being rolled out incrementally.
- *
- *   RESOLUTION CHAIN:
- *
- *     city.slug  -->  findCityBySlug  -->  LaunchCity.countryCode
- *                        |
- *                        v
- *                countries.find(c => c.code === countryCode)
- *                        |
- *                        v
- *                country.skylinePublicId (string | null)
- *
- *   WHY VIA `lib/cities.ts` AND NOT `ResolvedCity`:
- *
- *     `ResolvedCity` (from `lib/city.ts`) carries only `{ slug, name,
- *     supported }` — no country code. The launch-city list is where
- *     the slug-to-countryCode mapping lives, and it is already a
- *     synchronous, edge-safe read. Rather than widen `ResolvedCity`
- *     (which would touch the header contract and its other consumer,
- *     the marketing header), we do the lookup here.
- *
- *   WHY WE FETCH ALL COUNTRIES INSTEAD OF A SINGLE-COUNTRY ENDPOINT:
- *
- *     The public geo surface exposes `GET /geo/countries` (list) and
- *     `GET /geo/cities?countryCode=AE` (per-country cities). There is
- *     no `GET /geo/countries/:code`. The list read is cached for an
- *     hour under the `'geo'` tag, so on virtually every request this
- *     is a cache hit. A new single-country endpoint would save nothing
- *     measurable; the list is bounded by the number of countries on
- *     Earth, not by user activity.
- *
- *   WHY `?? null` ON THE FIELD READ:
- *
- *     The wire contract declares `skylinePublicId: string | null` —
- *     never `undefined`. If a future API change ever drops the field
- *     from the public payload (a projection tightened, a serializer
- *     oversight), the runtime value would be `undefined`. Without
- *     the `?? null`, `undefined !== null` is `true` and the empty
- *     value would flow into `<HeroSkyline>` as if it were a valid
- *     public ID, producing a broken URL. The coercion makes the
- *     "no skyline" case collapse to `null` regardless of which of
- *     the two the API actually sent.
+ *        renders.
  *
  * ═════════════════════════════════════════════════════════════════════
  * CART COUNT — DELEGATED TO `lib/cart.ts`
@@ -95,8 +94,7 @@
  *
  *   The `GET /cart` response shape from the API is nested one level
  *   deeper than the shared-types `Cart` contract. `lib/cart.ts`
- *   unwraps it defensively. This file has no knowledge of that
- *   wrapper — it just consumes the primitive.
+ *   unwraps it defensively.
  */
 
 import { getCurrentUser } from '../../lib/auth';
@@ -112,52 +110,104 @@ import { PopularSearches } from './PopularSearches';
 import styles from './HeroBanner.module.css';
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Placeholder substitution
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Substitute the `{city}` placeholder in a homepage-config template.
+ *
+ * `cityName` is the visitor's resolved city name when the resolved
+ * market is a SUPPORTED launch market, or `null` when it is not. The
+ * `null` case collapses the token to an empty string — the headline
+ * should not make a false local claim for a visitor in a market the
+ * platform does not serve.
+ *
+ * After substitution the string is whitespace-normalized: runs of
+ * whitespace collapse to single spaces, and leading/trailing
+ * whitespace is trimmed. That cleanup is what turns
+ * `"…providers in "` (from an unsupported-city substitution) into
+ * `"…providers in"` — no stray trailing space.
+ *
+ * If the template contains no `{city}` token, it is returned
+ * verbatim. The whitespace normalization is skipped in that case:
+ * the operator typed a string with no placeholder, so their
+ * spacing is preserved exactly.
+ *
+ * Pure function. Extracted so a future test can exercise the four
+ * cases (supported / unsupported / no-token / multiple tokens)
+ * without booting the whole hero band.
+ */
+function substituteCityPlaceholder(
+  template: string,
+  cityName: string | null,
+): string {
+  // Shape 4: no placeholder. Return verbatim.
+  if (!template.includes('{city}')) {
+    return template;
+  }
+
+  // Shapes 1–3: substitute every occurrence, then normalize.
+  // The regex uses the global flag so a template that somehow
+  // contains the token twice replaces both; `{}` are escaped
+  // because `{` is a regex quantifier opener.
+  const substituted = template.replace(/\{city\}/g, cityName ?? '');
+
+  // Collapse whitespace runs and trim. See rule 3 in the file
+  // header.
+  return substituted.replace(/\s+/g, ' ').trim();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Props
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface HeroBannerProps {
+  /**
+   * The hero `<h1>` template. May contain the `{city}` placeholder.
+   * See "THE {city} PLACEHOLDER" in the file header for the
+   * substitution rules this component applies.
+   */
+  readonly heroHeadlineTemplate: string;
+
+  /** Placeholder shown inside the search input. */
+  readonly heroSearchPlaceholder: string;
+
+  /** Label on the search form's submit button. */
+  readonly heroCtaLabel: string;
+
+  /** The signup band's left-hand line. */
+  readonly signupBandText: string;
+
+  /** Label on the signup band's CTA button. */
+  readonly signupBandCtaLabel: string;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Public component
 // ─────────────────────────────────────────────────────────────────────────────
 
-export async function HeroBanner() {
+export async function HeroBanner({
+  heroHeadlineTemplate,
+  heroSearchPlaceholder,
+  heroCtaLabel,
+  signupBandText,
+  signupBandCtaLabel,
+}: HeroBannerProps) {
   // Phase 1 — independent Server-side reads, run in parallel.
-  //
-  // `fetchCountries()` is the third read, added for the skyline.
-  // See "SKYLINE" in the file header for why the country list is
-  // needed here and not in a child component.
   const [city, user, countries] = await Promise.all([
     getResolvedCity(),
     getCurrentUser(),
     fetchCountries(),
   ]);
 
-  // Phase 2 — conditional read, gated on role. Providers and admins
-  // never own a customer cart; asking the API on their behalf would
-  // be a wasted round trip that always returns null (or 401).
+  // Phase 2 — conditional read, gated on role.
   const cartCount =
     user?.role === 'customer' ? await getCartItemCount() : 0;
 
-  // ── Skyline resolution ──────────────────────────────────────────────
+  // ── Skyline resolution ──
   //
-  // Two-step lookup, both in-memory:
-  //
-  //   1. slug -> countryCode (via the launch-city list)
-  //   2. countryCode -> Country (via the fetched list)
-  //
-  // Each step can miss, and each miss is handled by falling back to
-  // the hardcoded SVG below:
-  //
-  //   - `city.supported === false`     -> no slug to look up
-  //   - `findCityBySlug` returns null  -> slug is not in LAUNCH_CITIES
-  //                                       (e.g. a market added to the
-  //                                       API's `cities` collection
-  //                                       but not yet to the launch
-  //                                       list — a known transitional
-  //                                       state documented in
-  //                                       `lib/cities.ts`)
-  //   - `countries.find` returns null  -> the country is inactive, or
-  //                                       the geo fetch was degraded
-  //   - `skylinePublicId` is null      -> art not uploaded yet
-  //
-  // All four cases collapse to the same fallback, which is why the
-  // expression is a single chained null-coalesce rather than four
-  // separate branches.
+  // Two-step lookup, both in-memory. All four miss cases collapse to
+  // the same fallback.
   const launchCity = city.supported ? findCityBySlug(city.slug) : null;
 
   const country =
@@ -165,27 +215,25 @@ export async function HeroBanner() {
       ? countries.find((c) => c.code === launchCity.countryCode) ?? null
       : null;
 
-  // `?? null` guards against a defensive `undefined` from the API.
-  // See "WHY `?? null` ON THE FIELD READ" in the file header.
   const skylinePublicId = country?.skylinePublicId ?? null;
+
+  // ── Headline substitution ──
+  //
+  // The city NAME is passed only when the resolved city is a
+  // supported launch market. An unsupported market (Saskatoon, etc.)
+  // passes `null`, which collapses the placeholder to empty. See
+  // "THE {city} PLACEHOLDER" in the file header.
+  const headline = substituteCityPlaceholder(
+    heroHeadlineTemplate,
+    city.supported ? city.name : null,
+  );
 
   return (
     <section className={styles.root}>
       {/*
        * Skyline layer. Two sources, one slot:
-       *
-       *   - country-specific  -> <HeroSkyline> reads the Cloudinary
-       *                          public ID and renders the country's
-       *                          own silhouette.
-       *
-       *   - everything else   -> <SkylineSVG> renders the hardcoded
-       *                          generic skyline that has always
-       *                          been here.
-       *
-       * Both occupy the same visual layer at the bottom of the hero
-       * band. Only one is ever in the DOM at a time, so there is no
-       * stacking-context change and no `HeroBanner.module.css`
-       * adjustment. See "SKYLINE" in the file header.
+       *   - country-specific  -> <HeroSkyline>
+       *   - everything else   -> <SkylineSVG> (hardcoded fallback)
        */}
       {skylinePublicId !== null ? (
         <HeroSkyline skylinePublicId={skylinePublicId} />
@@ -203,11 +251,9 @@ export async function HeroBanner() {
           />
         </div>
 
-        {/* ── Section 2: headline ── */}
+        {/* ── Section 2: headline (config-driven) ── */}
         <div className={`container ${styles.headlineWrap}`}>
-          <h1 className={styles.headline}>
-            Get genuine quotations directly from verified service providers
-          </h1>
+          <h1 className={styles.headline}>{headline}</h1>
         </div>
 
         {/* ── Section 3: search cluster ── */}
@@ -225,7 +271,7 @@ export async function HeroBanner() {
               <input
                 type="search"
                 name="q"
-                placeholder="What are you looking for?"
+                placeholder={heroSearchPlaceholder}
                 className={styles.searchInput}
                 autoComplete="off"
               />
@@ -246,7 +292,7 @@ export async function HeroBanner() {
             </label>
 
             <button type="submit" className={styles.searchSubmit}>
-              Start Now
+              {heroCtaLabel}
             </button>
           </form>
         </div>
@@ -255,8 +301,11 @@ export async function HeroBanner() {
         <PopularSearches />
       </div>
 
-      {/* ── Section 5: signup band ── */}
-      <SignupBand />
+      {/* ── Section 5: signup band (config-driven) ── */}
+      <SignupBand
+        text={signupBandText}
+        ctaLabel={signupBandCtaLabel}
+      />
     </section>
   );
 }
@@ -265,15 +314,25 @@ export async function HeroBanner() {
 // Sub-section: signup band
 // ─────────────────────────────────────────────────────────────────────────────
 
-function SignupBand() {
+interface SignupBandProps {
+  readonly text: string;
+  readonly ctaLabel: string;
+}
+
+function SignupBand({ text, ctaLabel }: SignupBandProps) {
   return (
     <div className={styles.signupBand}>
       <div className={`container ${styles.signupInner}`}>
-        <p className={styles.signupText}>
-          Create an account to enjoy more exclusive features
-        </p>
+        <p className={styles.signupText}>{text}</p>
+        {/*
+         * CTA DESTINATION IS HARDCODED. `/register` is a routing
+         * decision, not a marketing decision — see the
+         * `homepage-config.ts` header "WHAT IS EDITABLE AND WHAT IS
+         * NOT". The operator edits the LABEL; engineers edit the
+         * DESTINATION.
+         */}
         <a href="/register" className={styles.signupCta}>
-          Sign up Now
+          {ctaLabel}
         </a>
       </div>
     </div>
@@ -282,12 +341,6 @@ function SignupBand() {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Decorative: skyline silhouette (hardcoded fallback)
-//
-// Retained as the FALLBACK branch of the skyline slot. Every country
-// without a `skylinePublicId` (all of them, at the time of this
-// writing) renders this generic silhouette. As country art is
-// uploaded through the admin console, individual markets switch to
-// their branded version; the fallback remains for the rest.
 // ─────────────────────────────────────────────────────────────────────────────
 
 function SkylineSVG({ className }: { readonly className?: string }) {

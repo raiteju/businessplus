@@ -74,6 +74,7 @@
  *   /api/v1/admin/cities/*  -> adminCityRouter         (Phase 13 admin city management)
  *   /api/v1/admin/city-catalog/* -> adminCityCatalogRouter (Phase 13 admin catalog search)
  *   /api/v1/admin/countries/* -> adminCountryRouter    (Phase 13 admin country management)
+ *   /api/v1/admin/homepage-config/* -> adminHomepageConfigRouter (Admin homepage content singleton)
  *   /api/v1/admin/matching/* -> matchingAdminRouter    (Phase 8.3 rerun)
  *   /api/v1/admin/media/*   -> adminMediaRouter        (Admin media console)
  *   /api/v1/admin/moderation/* -> adminModerationRouter (Admin moderation queue)
@@ -124,31 +125,29 @@
  *   shipped in the same catalog-taxonomy sequence. Admin BANNER
  *   management (`/admin/banners`) is the fourteenth -- the
  *   marketing-owned ad-slot editor that closes the last of the three
- *   write paths the public catalog reads from (categories, services,
- *   banners). Before this slice, banners were seed-only; campaign
- *   scheduling meant editing `seed-catalog.ts` and re-running.
+ *   write paths the public catalog reads from. Admin HOMEPAGE CONFIG
+ *   (`/admin/homepage-config`) is the fifteenth -- the SECOND
+ *   singleton on the platform (after `platform-config`), and the
+ *   first surface that makes marketing-authored copy editable WITHOUT
+ *   turning the homepage into a page-builder. See "TWO SINGLETONS,
+ *   ONE PATTERN" below.
  *
  *   TWO DISTINCT MILESTONES, BOTH NOW GROWING. The platform-config
  *   slice closed the SIDEBAR milestone: every "Soon" entry that was
  *   a placeholder for an admin slice pointed at a live route, and
  *   the `href: undefined` convention in `AdminSidebar.tsx` was
- *   retired for that repo state. The catalog-taxonomy sequence
- *   opened a DIFFERENT milestone: filling documented CAPABILITY
- *   GAPS that never had a sidebar entry at all. The taxonomy
+ *   retired for that repo state. The capability-gap sequence that
+ *   followed opened a DIFFERENT milestone: filling documented
+ *   gaps that never had a sidebar entry at all. The taxonomy
  *   (`categories` / `services` / `service_areas`) was seed-only up
  *   to those slices -- editable by editing `seed-catalog.ts` and
  *   re-running, not by an operator through the console. Categories
- *   was the first gap closed (its mount landed first); Services is
- *   the second. ServiceArea remains open -- the pause-toggle
- *   endpoints and the toggle grid are their own slice, and they
- *   will land on the same pattern.
- *
- *   Banner management is the FIRST admin mount that closes a gap NOT
- *   in the taxonomy. The `banners` collection has always been
- *   seed-only; the public `/catalog/banners/:slot` read works but
- *   the write path did not exist. Closing it means the three
- *   marketing-authored content surfaces (categories, services,
- *   banners) are all operator-editable end-to-end.
+ *   was the first gap closed; Services was the second; Banners was
+ *   the first NON-taxonomy gap; Homepage Config closes a fourth class
+ *   of gap: content that had NO seed-only precedent, that was
+ *   simply hardcoded in the JSX with no admin surface ever
+ *   contemplated. Each successive slice narrows the set of "things
+ *   that require a code change to alter".
  *
  *   Mounting each admin router at its OWN sub-prefix (not at
  *   `/admin`) means additions are strictly additive: new router
@@ -158,6 +157,34 @@
  *   future-mounts section below is a placeholder for a hypothetical
  *   umbrella router; individual admin concerns are mounted directly
  *   at their specific sub-prefixes today.
+ *
+ * TWO SINGLETONS, ONE PATTERN
+ *
+ *   `platform-config` and `homepage-config` are the codebase's two
+ *   singleton admin slices. They share a pattern file-for-file:
+ *
+ *     - The model declares `_id: 'singleton'` (string, not ObjectId).
+ *     - The repository has exactly two functions: `findSingleton` and
+ *       `updateSingleton` — no list, no filter, no pagination.
+ *     - The service owns the patch builder, the empty-patch filter,
+ *       and a `*_NOT_FOUND` (500) error for the missing-singleton
+ *       case.
+ *     - The controller exposes exactly two handlers, GET and PATCH,
+ *       with no `:id` in the URL.
+ *     - The router mounts at a bare resource path with two verbs.
+ *
+ *   The two slices differ ONLY in their payloads — platform-config
+ *   carries operational toggles with derivations; homepage-config
+ *   carries marketing copy with no cross-field rules. Neither needs
+ *   a list endpoint, a delete endpoint, or an `:id` route. If a
+ *   THIRD singleton ever lands, it should inherit this pattern
+ *   wholesale; that would be the point at which a shared
+ *   `createSingletonRouter` factory becomes worth extracting.
+ *
+ *   Until then, the two files coexist as siblings, each owning its
+ *   own route prefix, each admin-only, each exempt from maintenance
+ *   mode (otherwise there would be no way to leave maintenance
+ *   mode).
  *
  * CONTENT CMS (PUBLIC READ + ADMIN CRUD)
  *
@@ -415,39 +442,28 @@
  *   -- the taxonomy was simply seed-only, with no console entry at
  *   all. `seed-catalog.ts` was the only writer for `categories`,
  *   `services`, and `service_areas`, which meant any content change
- *   went through editing the seed file and re-running. Categories
- *   is the first slice to close one of those gaps.
+ *   went through editing the seed file and re-running.
  *
  *   HAS A DELETE ENDPOINT -- UNLIKE COUNTRIES, CITIES, AND PRICING.
- *   A city is a market boundary with downstream data (users,
- *   providers, orders) hanging off it, so deactivation is terminal.
  *   A category is pure taxonomy: it can be removed entirely IF
  *   nothing references it. The service layer enforces the
  *   precondition -- the delete is refused with 409
- *   `CATEGORY_IN_USE` when any service in the `services` collection
- *   still has this category as its parent. Soft-hide remains
- *   available as `PATCH { isActive: false }`; DELETE is the
- *   destructive path and is deliberately narrower.
+ *   `CATEGORY_IN_USE` when any service still references the
+ *   category. Soft-hide remains available as
+ *   `PATCH { isActive: false }`; DELETE is the destructive path and
+ *   is deliberately narrower.
  *
  *   NO PAGINATION, NO QUERY FILTERS. Categories are a taxonomy, not
  *   a queue. The list endpoint returns every row (active and
  *   inactive) sorted by editorial `order`, decorated with each
- *   category's service count. The count drives the admin list badge
- *   AND the delete-button guard in the UI -- a category with
- *   `serviceCount > 0` cannot be deleted, and the console shows the
- *   number before the operator clicks.
+ *   category's service count.
  *
- *   SLUG IS MUTABLE. Unlike Country `code` and City `countryId`,
- *   a category slug CAN change (rebrand, taxonomy cleanup). The
- *   service re-checks uniqueness against every OTHER category
- *   before applying, so the same slug echoed back on a PATCH is a
- *   no-op, not a conflict. Uniqueness is GLOBAL, matching the
- *   platform-wide taxonomy model.
+ *   SLUG IS MUTABLE. The service re-checks uniqueness against every
+ *   OTHER category before applying. Uniqueness is GLOBAL.
  *
  *   COMPANION FIX LANDED: `seed-catalog.ts` was changed from
  *   `$set` to `$setOnInsert` on every admin-owned field, matching
- *   `seed-config.ts`'s create-only pattern. Re-running the seed
- *   creates missing rows but never overwrites an admin edit.
+ *   `seed-config.ts`'s create-only pattern.
  *
  * ADMIN SERVICE MANAGEMENT
  *
@@ -456,61 +472,22 @@
  *   delete). Every route is behind
  *   `authenticate + authorize('admin')`.
  *
- *   THE SECOND CAPABILITY-GAP MOUNT. Like Categories, this surface
- *   was never a sidebar "Soon" entry -- the services collection was
- *   seed-only. This slice is the second gap closed in the
- *   catalog-taxonomy sequence (Categories was the first). ServiceArea
- *   remains open -- the pause-toggle endpoints and the toggle grid
- *   will land as their own slice.
+ *   THE SECOND CAPABILITY-GAP MOUNT.
  *
  *   THE SUMMARY / VIEW SPLIT. `GET /admin/services` returns
  *   `AdminServiceSummary[]` -- the row shape for the list, WITHOUT
  *   the heavy body fields (`description`, `formSchema`,
  *   `mediaPublicIds`, meta overrides). `GET /admin/services/:id`
  *   returns `AdminServiceView` -- the summary PLUS those fields.
- *   The split matters because `formSchema` is a potentially large
- *   JSON blob and `description` runs up to 20,000 characters;
- *   returning them on every list row is wasteful the moment an
- *   operator has more than ~20 services. Same discipline as
- *   `AdminProviderSummary` / `AdminProviderView`.
  *
  *   THE CREATE-TIME SERVICEAREA FAN-OUT. A new service automatically
- *   gets one ServiceArea row per ACTIVE city, unpaused -- matching
- *   exactly what `seed-catalog.ts` does. The operator does NOT pick
- *   cities on create; hiding a service in a specific city is an
- *   opt-out (a pause) taken later on the detail page. The fan-out is
- *   a SEPARATE repository call from the service insert -- not atomic,
- *   accepted and documented in `admin-service.service.ts` "THE
- *   CREATE FAN-OUT -- ORCHESTRATION". A failed fan-out leaves a
- *   visible stale state (`cityCount: 0`) that a subsequent update
- *   re-runs.
+ *   gets one ServiceArea row per ACTIVE city, unpaused.
  *
  *   THE DELETE-TIME SERVICEAREA CASCADE. `DELETE /admin/services/:id`
  *   cascades every ServiceArea row for the service BEFORE deleting
- *   the service itself. Order matters -- see
- *   `admin-service.service.ts` "THE DELETE CASCADE -- ORDER MATTERS".
- *   There is NO `SERVICE_IN_USE` counterpart to `CATEGORY_IN_USE`:
- *   nothing structural references a service. `CartItem` and
- *   `QuoteRequestItem` hold SNAPSHOTS that survive the deletion by
- *   design.
+ *   the service itself.
  *
- *   NO PAGINATION, NO QUERY FILTERS. Services are bounded by the
- *   taxonomy (dozens, not thousands). The list returns every row,
- *   decorated with its denormalized `categoryName` / `categorySlug`
- *   and its `cityCount` / `pausedCityCount`, via TWO batch queries
- *   total (one `$in` find across categories, one `$group`
- *   aggregation across service_areas) regardless of how many
- *   services are returned.
- *
- *   SLUG AND CATEGORYID ARE MUTABLE. A service can rebrand its slug
- *   or move between categories; the URL identity is
- *   `/services/<slug>`, not `/categories/<c>/services/<slug>`, so a
- *   category move does not break inbound links. Slug uniqueness is
- *   GLOBAL, matching the platform-wide service model. Category
- *   existence is re-validated on every `categoryId` change; category
- *   ACTIVE state is NOT (see `SERVICE_CATEGORY_INACTIVE` in the
- *   service file -- a service under a now-inactive category can be
- *   edited freely so the operator is not trapped).
+ *   SLUG AND CATEGORYID ARE MUTABLE. Slug uniqueness is GLOBAL.
  *
  * ADMIN BANNER MANAGEMENT
  *
@@ -527,32 +504,61 @@
  *
  *   HAS A DELETE ENDPOINT. Nothing downstream holds a hard reference
  *   to a banner -- the public read path re-queries the winning row
- *   on every request, so a deleted banner simply stops being a
- *   candidate. No `BANNER_IN_USE` guard is needed.
+ *   on every request.
  *
  *   NO PICKER, NO ENABLE, NO STATE-MACHINE VERBS. Banners express
  *   state through body fields, not dedicated endpoints:
  *
  *     - `isActive` is the kill switch -- a PATCH body field, not a
- *       `/deactivate` verb. Unlike pricing, banners have no version
- *       history and no state machine; a boolean PATCH is the honest
- *       shape.
+ *       `/deactivate` verb. Banners have no version history and no
+ *       state machine.
  *
- *     - `cityId: null` makes a banner global (renders in any city
- *       without a city-specific banner for the same slot). This is
- *       a PATCH field, not a separate "make global" endpoint.
+ *     - `cityId: null` makes a banner global.
  *
  *   PAGINATION, UNLIKE CATEGORIES AND SERVICES. Banners accumulate
- *   over time (seasonal campaigns across N cities), so the list
- *   endpoint accepts `page` and `pageSize` and returns the usual
- *   `{ items, total }` shape. Same pattern as `admin-country`'s
- *   list.
+ *   over time, so the list endpoint accepts `page` and `pageSize`
+ *   and returns the usual `{ items, total }` shape.
  *
  *   THE WINDOW VALIDATION IS SERVICE-LEVEL. `startsAt < endsAt` is
  *   enforced by a model validator AND by the service's combined-
- *   effective check on PATCH -- where only one side of the window
- *   may be in the body and the other must come from the existing
- *   row. See `admin-banner.service.ts` "WINDOW VALIDATION".
+ *   effective check on PATCH.
+ *
+ * ADMIN HOMEPAGE CONFIG
+ *
+ *   `adminHomepageConfigRouter` at `/admin/homepage-config` -- the
+ *   ADMIN singleton editor for the public homepage's marketing
+ *   copy. TWO endpoints (GET, PATCH). Every route is behind
+ *   `authenticate + authorize('admin')`.
+ *
+ *   THE SECOND SINGLETON. See "TWO SINGLETONS, ONE PATTERN" above.
+ *   The router's shape is byte-identical to the platform-config
+ *   router's: bare resource path, two verbs, no list, no `:id`, no
+ *   DELETE.
+ *
+ *   THE SCOPE IS DELIBERATELY CONTENT-ONLY. This surface edits
+ *   STRINGS, not structure. The homepage's section order and
+ *   section presence live in `page.tsx`. Everything an operator
+ *   would want to say differently in those sections -- the hero
+ *   headline, the "How BusinessPlus Works?" steps, the "Let's Get
+ *   Started" cards, the partner CTA band -- lives here.
+ *
+ *   NO PAGE-BUILDER. Adding, removing, or reordering sections is a
+ *   code change, not a CMS operation. This is the correct shape for
+ *   a marketplace homepage: it preserves design consistency, keeps
+ *   the page statically optimizable, and avoids the combinatorial
+ *   testing matrix a block editor would impose.
+ *
+ *   THE {city} PLACEHOLDER: `heroHeadlineTemplate` may contain the
+ *   literal token `{city}`, which the public hero component
+ *   substitutes with the visitor's resolved city name at render
+ *   time. This is the one field with interpretive behavior; every
+ *   other field renders verbatim.
+ *
+ *   THE AUDIT IS ABSENT, DELIBERATELY. The wire contract carries no
+ *   `lastUpdatedByUserId` / `lastUpdatedAt`. Bumping a "who changed
+ *   this copy" record is a product decision this slice does not
+ *   make. If it lands later, it lands as fields on the wire DTO, on
+ *   the model, and as a parameter on the service's update function.
  *
  * PROVIDER ROUTER SCOPE
  *
@@ -594,8 +600,7 @@
  *   and `DELETE /uploads/:id`. The delete destroys the bytes on
  *   Cloudinary and soft-deletes the row -- the same operation the
  *   admin media console exposes platform-wide; the two share the
- *   `destroyOnCloudinary` helper. See `media.service.ts` "WHY
- *   `destroyOnCloudinary` IS EXPORTED".
+ *   `destroyOnCloudinary` helper.
  *
  * NOTIFICATIONS - PHASE 12 EMAIL + V20 IN-APP INBOX
  *
@@ -616,6 +621,7 @@ import { adminCategoryRouter } from '../modules/admin/admin-category.routes';
 import { adminCityRouter } from '../modules/admin/admin-city.routes';
 import { adminCityCatalogRouter } from '../modules/admin/admin-city-catalog.routes';
 import { adminCountryRouter } from '../modules/admin/admin-country.routes';
+import { adminHomepageConfigRouter } from '../modules/admin/admin-homepage-config.routes';
 import { adminMediaRouter } from '../modules/admin/admin-media.routes';
 import { adminModerationRouter } from '../modules/admin/admin-moderation.routes';
 import { adminPageRouter } from '../modules/admin/admin-page.routes';
@@ -707,31 +713,24 @@ routes.use('/provider', providerRouter);
 //   -- HAS a delete; refused with 409 CATEGORY_IN_USE when any
 //      service still references the category.
 //   -- no pagination, no query filters; taxonomy, not a queue.
-//   -- first admin mount to close a capability gap that was never a
-//      sidebar placeholder (catalog taxonomy was seed-only).
 // Admin SERVICE catalog surface (list, detail, create, update,
 // delete).
 //   -- HAS a delete; cascades ServiceArea rows BEFORE the service
 //      delete. NO SERVICE_IN_USE equivalent -- downstream collections
-//      snapshot the service at submission time and survive the
-//      deletion by design.
-//   -- summary / view split: list rows omit the heavy body fields
-//      (description, formSchema, mediaPublicIds, meta overrides).
-//   -- create auto-fans-out ServiceArea rows for every active city;
-//      no city picker on create.
-//   -- second admin mount to close a capability gap that was never a
-//      sidebar placeholder.
+//      snapshot the service at submission time.
+//   -- summary / view split: list rows omit the heavy body fields.
+//   -- create auto-fans-out ServiceArea rows for every active city.
 // Admin BANNER CRUD surface (list, detail, create, update, delete).
-//   -- HAS a delete; nothing structural references a banner, so no
-//      BANNER_IN_USE equivalent is needed. The public read path
-//      re-queries the winning row on every request.
-//   -- paginated list (banners accumulate over time; unlike
-//      categories / services which are bounded taxonomies).
-//   -- isActive is a PATCH body field, not a verb: banners have no
-//      state machine and no version history.
-//   -- FIRST non-taxonomy capability-gap mount: banners were seed-
-//      only, and the public read path has been resolving from the
-//      collection since Phase 4.
+//   -- HAS a delete; nothing structural references a banner.
+//   -- paginated list (banners accumulate over time).
+//   -- isActive is a PATCH body field, not a verb.
+// Admin HOMEPAGE CONFIG singleton surface (GET, PATCH).
+//   -- singleton resource; no list, no :id, no DELETE.
+//   -- content-only: strings for the marketing homepage; no
+//      structure, no page-builder, no section reordering.
+//   -- `heroHeadlineTemplate` may contain the {city} placeholder,
+//      substituted at render time by the public hero component.
+//   -- no audit fields (deliberately deferred).
 // Admin PRICING management surface (list, detail, enable, update,
 // activate, deactivate).
 //   -- no delete; deactivation is the terminal operation.
@@ -753,16 +752,21 @@ routes.use('/provider', providerRouter);
 //      there would be no way to LEAVE maintenance mode.
 // The admin namespace has moved BEYOND the sidebar milestone:
 // every sidebar "Soon" placeholder points at a live route (closed
-// with platform-config), and the capability-gap sequence is closing
-// documented seed-only collections one at a time. Categories closed
-// the first; Services closed the second; Banners closes the first
-// NON-TAXONOMY gap. Each admin concern mounts at its own sub-prefix;
-// additions remain strictly additive.
+// with platform-config), and the capability-gap sequence has closed
+// four distinct classes of gap: catalog taxonomy (categories,
+// services), marketing-authored content with seed-only precedent
+// (banners), and hardcoded marketing copy with NO prior admin
+// surface at all (homepage-config). Each admin concern mounts at its
+// own sub-prefix; additions remain strictly additive. The two
+// singletons (platform-config, homepage-config) share a single
+// file-for-file pattern; a third singleton would be the point at
+// which a shared factory becomes worth extracting.
 routes.use('/admin/banners', adminBannerRouter);
 routes.use('/admin/categories', adminCategoryRouter);
 routes.use('/admin/cities', adminCityRouter);
 routes.use('/admin/city-catalog', adminCityCatalogRouter);
 routes.use('/admin/countries', adminCountryRouter);
+routes.use('/admin/homepage-config', adminHomepageConfigRouter);
 routes.use('/admin/matching', matchingAdminRouter);
 routes.use('/admin/media', adminMediaRouter);
 routes.use('/admin/moderation', adminModerationRouter);
