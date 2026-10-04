@@ -1,0 +1,358 @@
+/*
+ * @businessplus/web -- BlogCard styles
+ *
+ * Companion module for components/BlogCard.tsx. Every class referenced
+ * in the TSX is defined here; nothing else is exported.
+ *
+ * ---------------------------------------------------------------------
+ * MATCHES THE DESIGN REFERENCE
+ * ---------------------------------------------------------------------
+ *
+ *   The card is a single rounded rectangle with a subtle border and
+ *   an even subtler shadow. It contains, top-to-bottom:
+ *
+ *     - a full-bleed cover image (rounded top corners only)
+ *     - a body block with 24px interior padding holding the title,
+ *       the date row, the excerpt, and the Read More pill.
+ *
+ *   Values are chosen to match the reference image exactly:
+ *
+ *     16px         -- card border-radius
+ *     1px  #e5e7eb -- card border (a hairline gray)
+ *     0 1px 2px    -- card shadow (barely-there, at 4% black)
+ *     16 / 9       -- image aspect ratio
+ *     24px         -- body interior padding
+ *     22px         -- title font-size
+ *     14px         -- date font-size
+ *     15px         -- excerpt font-size
+ *
+ *   The palette reuses literals already present across the codebase
+ *   (BlogsRow.module.css, blog/page.module.css, the admin chrome):
+ *
+ *     #111827  -- near-black text (title, Read More label)
+ *     #4b5563  -- body text (excerpt)
+ *     #6b7280  -- muted text (date)
+ *     #9ca3af  -- icon stroke
+ *     #d1d5db  -- default border
+ *     #e5e7eb  -- subtle border (card outline, Read More pill)
+ *     #f3f4f6  -- placeholder surface (empty image slot)
+ *     #ffffff  -- card surface
+ *
+ *   No new hex values.
+ *
+ * ---------------------------------------------------------------------
+ * TEXT DECORATION IS EXPLICITLY NEUTRALIZED ON EVERY CHILD
+ * ---------------------------------------------------------------------
+ *
+ *   The whole card is a single `<a>`. Browsers draw the anchor's
+ *   DEFAULT `text-decoration: underline` through descendant boxes in
+ *   some rendering combinations, even when the anchor itself declares
+ *   `text-decoration: none` -- the child elements' own line boxes
+ *   participate in the ancestor's decoration paint pass.
+ *
+ *   The defense is to declare `text-decoration: none` explicitly on
+ *   every text-bearing child of the anchor: `.title`, `.metaDate`,
+ *   `.excerpt`, `.readMore`. Each one is redundant in isolation (the
+ *   anchor already declares it) and load-bearing as a set.
+ *
+ *   Without this, a title, date, and excerpt all render underlined
+ *   in the resting state. The reference design shows NO underlines
+ *   anywhere on the card.
+ *
+ * ---------------------------------------------------------------------
+ * THE CARD IS A FLEX COLUMN
+ * ---------------------------------------------------------------------
+ *
+ *   `.card` is a flex column, and `.cardLink` (the inner <a>) is
+ *   ALSO a flex column that stretches to fill it. This is what makes
+ *   the Read More pill sit at the bottom of the body regardless of
+ *   how long the title or excerpt runs.
+ *
+ *   THE SPACING FLOOR: `margin-top: auto` on `.readMore` distributes
+ *   any leftover vertical space to push the pill down. When there is
+ *   NO leftover space (card height equals content height), the auto
+ *   margin resolves to 0 -- the excerpt and pill would touch. The
+ *   `.excerpt` therefore carries a `margin-bottom: 24px` floor: the
+ *   gap is always at least 24px, and any extra free space adds on
+ *   top of that.
+ *
+ * ---------------------------------------------------------------------
+ * THE WHOLE CARD IS THE LINK
+ * ---------------------------------------------------------------------
+ *
+ *   `.cardLink` wraps EVERYTHING inside the card. There is no
+ *   separate "click zone". Clicking anywhere navigates.
+ *
+ *   The `:focus-visible` rule on `.cardLink` is what makes the
+ *   keyboard experience work: Tab lands on the anchor, and the
+ *   entire card outlines. The "Read More" pill is a <span>, not a
+ *   button -- there is no nested interactive element to steal focus.
+ *
+ * ---------------------------------------------------------------------
+ * TEXT OVERFLOW
+ * ---------------------------------------------------------------------
+ *
+ *   Title and excerpt both use the `-webkit-line-clamp` technique
+ *   (two lines for the title, three for the excerpt). Chrome,
+ *   Firefox, Safari, and Edge all support the `-webkit-` prefixed
+ *   form for line-clamp.
+ */
+
+/* --------------------------------------------------------------------- */
+/* Card frame                                                             */
+/* --------------------------------------------------------------------- */
+
+.card {
+  display: flex;
+  height: 100%;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  overflow: hidden;
+  /*
+   * The shadow is deliberately subtle. A stronger one reads as
+   * "float above the page" -- appropriate for a modal or a hover
+   * state, not for the resting state of a grid item. The reference
+   * shows a barely-there lift and this reproduces it.
+   */
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  transition:
+    box-shadow 150ms ease,
+    border-color 150ms ease,
+    transform 150ms ease;
+}
+
+.card:hover {
+  /*
+   * A small lift on hover. The card is fully clickable, so a hint
+   * of interactivity is appropriate. 150ms keeps it responsive to
+   * the pointer without feeling jumpy.
+   */
+  border-color: #d1d5db;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  transform: translateY(-2px);
+}
+
+.cardLink {
+  /*
+   * The anchor is the flex parent that fills the card. Every visible
+   * child of the card lives inside it.
+   */
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  /*
+   * `text-decoration: none` here is the primary suppression. See
+   * "TEXT DECORATION IS EXPLICITLY NEUTRALIZED ON EVERY CHILD" in
+   * the file header for why the child rules below are ALSO needed.
+   */
+  text-decoration: none;
+  color: inherit;
+  border-radius: inherit;
+}
+
+.cardLink:focus-visible {
+  /*
+   * `outline-offset: -3px` pulls the focus ring INSIDE the card so
+   * it is not clipped by the parent's `overflow: hidden`.
+   */
+  outline: 2px solid #2563eb;
+  outline-offset: -3px;
+}
+
+/* --------------------------------------------------------------------- */
+/* Image -- full-bleed at the top, rounded top corners only               */
+/* --------------------------------------------------------------------- */
+
+.imageWrap {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background-color: #f3f4f6;
+  overflow: hidden;
+  /*
+   * `flex-shrink: 0` prevents the flex parent from shrinking the
+   * image when the body's text is very short -- without it, a
+   * single-line title would compress the image and break the fixed
+   * aspect ratio.
+   */
+  flex-shrink: 0;
+}
+
+.imagePlaceholder {
+  width: 100%;
+  height: 100%;
+  background-color: #f3f4f6;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+/* --------------------------------------------------------------------- */
+/* Body -- interior padding, flex column, Read More at bottom             */
+/* --------------------------------------------------------------------- */
+
+.body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  padding: 24px;
+}
+
+/* --------------------------------------------------------------------- */
+/* Title                                                                  */
+/* --------------------------------------------------------------------- */
+
+.title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: #111827;
+  /*
+   * Explicitly neutralized. See "TEXT DECORATION IS EXPLICITLY
+   * NEUTRALIZED ON EVERY CHILD" in the file header.
+   */
+  text-decoration: none;
+  /*
+   * Two-line clamp. See "TEXT OVERFLOW" in the file header.
+   */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* --------------------------------------------------------------------- */
+/* Meta row -- calendar icon + publish date                               */
+/* --------------------------------------------------------------------- */
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.metaIcon {
+  /*
+   * Sized to match the surrounding text's x-height so the icon and
+   * the date read as one unit, not "icon + text". `flex-shrink: 0`
+   * prevents the icon from being squeezed when the date is long.
+   */
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: #9ca3af;
+}
+
+.metaDate {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: #6b7280;
+  /*
+   * Two resets, both defensive:
+   *   - font-style: normal neutralizes the browser's default
+   *     italicization of <time> elements in some user agents.
+   *   - text-decoration: none neutralizes any anchor-inherited
+   *     underline that survived the parent .cardLink rule.
+   */
+  font-style: normal;
+  text-decoration: none;
+}
+
+/* --------------------------------------------------------------------- */
+/* Excerpt                                                                */
+/* --------------------------------------------------------------------- */
+
+.excerpt {
+  /*
+   * `margin-bottom: 24px` is the SPACING FLOOR to the Read More pill.
+   * See "THE CARD IS A FLEX COLUMN" in the file header -- `margin-top:
+   * auto` on `.readMore` handles the bottom-anchor case, and this
+   * bottom margin handles the "no free space" case where the auto
+   * margin would otherwise resolve to 0.
+   */
+  margin: 16px 0 24px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: #4b5563;
+  /*
+   * Explicitly neutralized. See "TEXT DECORATION IS EXPLICITLY
+   * NEUTRALIZED ON EVERY CHILD" in the file header.
+   */
+  text-decoration: none;
+  /*
+   * Three-line clamp. See "TEXT OVERFLOW" in the file header.
+   */
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* --------------------------------------------------------------------- */
+/* Read More -- outlined pill, bottom-anchored                            */
+/* --------------------------------------------------------------------- */
+
+.readMore {
+  /*
+   * `margin-top: auto` pushes the pill to the bottom of the body,
+   * distributing any leftover vertical space. The minimum gap above
+   * the pill comes from `.excerpt`'s bottom margin, not from this
+   * rule -- when there is no free space, this auto margin resolves
+   * to 0 and the excerpt's 24px floor is what keeps them apart.
+   */
+  margin-top: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  padding: 10px 24px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #111827;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  /*
+   * 999px border-radius produces a pill on any width.
+   */
+  border-radius: 999px;
+  /*
+   * Explicitly neutralized (this is a <span>, but the rule is kept
+   * for symmetry with the other children and as a defensive guard
+   * if the element ever changes to a link).
+   */
+  text-decoration: none;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+/*
+ * The hover treatment for the pill. Applied via the parent
+ * `.cardLink:hover` selector because the pill itself is a <span>
+ * (not a hover target with its own :hover) inside the anchor. When
+ * the operator hovers anywhere on the card, the pill picks up the
+ * same visual response -- reinforcing that the whole card is the
+ * interaction target.
+ */
+.cardLink:hover .readMore {
+  background: #111827;
+  border-color: #111827;
+  color: #ffffff;
+}
+
+/* --------------------------------------------------------------------- */
+/* Accessibility -- reduced motion                                        */
+/* --------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .readMore {
+    transition: none;
+  }
+}

@@ -1,0 +1,499 @@
+/*
+ * @businessplus/web -- BlogImagePicker styles
+ *
+ * Companion module for components/admin/BlogImagePicker.tsx. Every
+ * class referenced in the TSX is defined here; nothing else is
+ * exported.
+ *
+ * ---------------------------------------------------------------------
+ * STRUCTURE
+ * ---------------------------------------------------------------------
+ *
+ *   Three kinds of rules in this file:
+ *
+ *     1. SHARED -- the container, error banner, actions row, library
+ *        panel, tile grid, and helper text. Same for both variants.
+ *
+ *     2. VARIANT-SPECIFIC PREVIEW FRAMES -- the picker renders a
+ *        DIFFERENT aspect-ratio frame depending on `variant`:
+ *
+ *          .previewCover / .emptyPreviewCover  -- 16:9 wide
+ *          .previewAvatar / .emptyPreviewAvatar -- 1:1 square, capped
+ *          at 128px so a tiny avatar does not dominate the form.
+ *
+ *        The variant prop in the TSX resolves to one of these via
+ *        `resolveVariantCopy`, so a typo in a class name is a
+ *        compile-time error (via the `typeof styles` parameter).
+ *
+ *     3. LIBRARY PANEL -- the expanding "pick from library" surface.
+ *        Lazy-loaded; opens on demand; caches after first fetch. Same
+ *        layout as every other admin picker.
+ *
+ * ---------------------------------------------------------------------
+ * PALETTE
+ * ---------------------------------------------------------------------
+ *
+ *   Matches the admin console's neutral TailAdmin-style chrome --
+ *   the same literals used in PageForm.module.css, BlogForm.module.css,
+ *   and the sibling pickers:
+ *
+ *      #111827  -- primary text
+ *      #4b5563  -- body text
+ *      #6b7280  -- muted text
+ *      #9ca3af  -- placeholder
+ *      #d1d5db  -- border default
+ *      #e5e7eb  -- border subtle
+ *      #f9fafb  -- surface subtle
+ *      #f3f4f6  -- surface medium
+ *      #ffffff  -- surface white
+ *      #2563eb  -- focus ring (matches PageForm's focus style)
+ *      #fef2f2  -- error background
+ *      #991b1b  -- error text
+ *      #fecaca  -- error border
+ *      #dcfce7  -- selected-tile background overlay
+ *      #16a34a  -- selected-tile check
+ *
+ *   No new hex values are introduced -- every literal already appears
+ *   elsewhere in the admin palette.
+ */
+
+/* ----------------------------------------------------------------------- */
+/* Root container                                                           */
+/* ----------------------------------------------------------------------- */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Error banner -- matches PageForm's error styling                         */
+/* ----------------------------------------------------------------------- */
+
+.errorBanner {
+  padding: 10px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #991b1b;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Preview frames -- SHARED base                                            */
+/* ----------------------------------------------------------------------- */
+
+/*
+ * The preview is a positioned box that hosts the image and the small
+ * remove button in its top-right corner. Position: relative is what
+ * lets the remove button anchor to the frame's top-right.
+ */
+.previewCover,
+.previewAvatar {
+  position: relative;
+  width: 100%;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #f9fafb;
+}
+
+/* Cover: 16:9 wide -- matches the article hero slot. */
+.previewCover {
+  aspect-ratio: 16 / 9;
+}
+
+/* Avatar: 1:1 square, capped so a small avatar does not dominate. */
+.previewAvatar {
+  aspect-ratio: 1 / 1;
+  max-width: 160px;
+  border-radius: 50%;
+}
+
+.previewImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/*
+ * The remove button floats in the top-right of the preview frame.
+ * On the avatar variant, its position is adjusted via
+ * `border-radius: 50%` on the parent -- the button still anchors at
+ * the frame's top-right, but inside the circle's clipped area.
+ */
+.previewRemove {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  font-size: 18px;
+  line-height: 1;
+  color: #ffffff;
+  background: rgba(17, 24, 39, 0.7);
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.previewRemove:hover:not(:disabled) {
+  background: rgba(17, 24, 39, 0.9);
+}
+
+.previewRemove:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.previewRemove:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/*
+ * The avatar's frame is a circle; the remove button needs to sit
+ * inside the circle, not float in the parent box's corner. Shifting
+ * it inward by 24px on the top-right (about the difference between
+ * the frame edge and the circle's edge at the top-right diagonal)
+ * keeps it inside the visible area.
+ */
+.previewAvatar .previewRemove {
+  top: 4px;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  font-size: 16px;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Empty-state buttons -- SHARED base                                       */
+/* ----------------------------------------------------------------------- */
+
+.previewCover + .actions,
+.previewAvatar + .actions {
+  /* The empty-state is rendered in place of `.previewCover` /
+     `.previewAvatar` when the field is null, so the same selector
+     adjacency does not apply. This rule is intentionally empty --
+     the layout is handled by .root's flex gap. */
+}
+
+.emptyPreviewCover,
+.emptyPreviewAvatar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 20px 24px;
+  font-family: inherit;
+  text-align: center;
+  color: #6b7280;
+  background: #f9fafb;
+  border: 1px dashed #d1d5db;
+  border-radius: 8px;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.emptyPreviewCover {
+  aspect-ratio: 16 / 9;
+}
+
+.emptyPreviewAvatar {
+  aspect-ratio: 1 / 1;
+  max-width: 160px;
+  border-radius: 50%;
+  padding: 12px;
+}
+
+.emptyPreviewCover:hover:not(:disabled),
+.emptyPreviewAvatar:hover:not(:disabled) {
+  background: #f3f4f6;
+  border-color: #9ca3af;
+}
+
+.emptyPreviewCover:focus-visible,
+.emptyPreviewAvatar:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.emptyPreviewCover:disabled,
+.emptyPreviewAvatar:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.emptyPreviewIcon {
+  font-size: 22px;
+  font-weight: 300;
+  line-height: 1;
+  color: #9ca3af;
+}
+
+.emptyPreviewLabel {
+  font-size: 13px;
+  font-weight: 500;
+  color: #111827;
+}
+
+.emptyPreviewHint {
+  font-size: 12px;
+  line-height: 1.4;
+  color: #6b7280;
+}
+
+/*
+ * On the avatar variant's circular empty-state, the hint text does
+ * not fit inside the circle without wrapping into an unreadable
+ * column. It is hidden on that variant -- the label ("Add author
+ * avatar") is sufficient affordance; the fuller hint appears in the
+ * helper paragraph below the actions row.
+ */
+.emptyPreviewAvatar .emptyPreviewHint {
+  display: none;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Actions row -- upload + library toggle buttons                           */
+/* ----------------------------------------------------------------------- */
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.actionButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 14px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: #111827;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.actionButton:hover:not(:disabled) {
+  background: #f9fafb;
+  border-color: #9ca3af;
+}
+
+.actionButton:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.actionButton:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.actionButtonActive {
+  color: #ffffff;
+  background: #111827;
+  border-color: #111827;
+}
+
+.actionButtonActive:hover:not(:disabled) {
+  background: #1f2937;
+  border-color: #1f2937;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Library panel                                                            */
+/* ----------------------------------------------------------------------- */
+
+.libraryPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+
+.libraryPanelHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.libraryPanelTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #111827;
+}
+
+.libraryPanelHint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+.libraryStatus {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+.libraryStatusError {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #991b1b;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Library grid -- tiles                                                    */
+/* ----------------------------------------------------------------------- */
+
+.libraryGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+.libraryTile {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  background: #f3f4f6;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  overflow: hidden;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    transform 120ms ease;
+}
+
+.libraryTile:hover:not(:disabled) {
+  border-color: #9ca3af;
+}
+
+.libraryTile:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.libraryTile:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.libraryTileSelected {
+  border-color: #16a34a;
+}
+
+.libraryTileSelected:hover:not(:disabled) {
+  border-color: #16a34a;
+}
+
+.libraryTileImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.libraryTileCheck {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffffff;
+  background: #16a34a;
+  border-radius: 50%;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Hidden file input                                                        */
+/* ----------------------------------------------------------------------- */
+
+/*
+ * The actual <input type="file"> is not rendered visually -- it is
+ * triggered programmatically by the "Upload" buttons. The `hidden`
+ * attribute would remove it from the tab order entirely; this class
+ * keeps it focusable (for accessibility edge cases) while making it
+ * invisible.
+ */
+.hiddenInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Helper text                                                              */
+/* ----------------------------------------------------------------------- */
+
+.helper {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+.helperLink {
+  color: #2563eb;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.helperLink:hover {
+  color: #1d4ed8;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Accessibility -- reduced motion                                          */
+/* ----------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .previewRemove,
+  .emptyPreviewCover,
+  .emptyPreviewAvatar,
+  .actionButton,
+  .libraryTile {
+    transition: none;
+  }
+}

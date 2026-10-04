@@ -11,7 +11,7 @@
  *
  *   The homepage's `<BlogsRow>` renders the THREE most-recent posts
  *   as a compact promotional strip. Its "Read All Blogs" link
- *   points here. This page is the DESTINATION of that link — the
+ *   points here. This page is the DESTINATION of that link -- the
  *   full editorial listing.
  *
  *   The two surfaces are DIFFERENT by design:
@@ -24,28 +24,27 @@
  *                              chrome (heading, subheading), SEO
  *                              metadata, prev/next navigation.
  *
- *   Both consume the same wire shape (`BlogSummary`) but render it
- *   with different card densities and different surrounding chrome.
+ *   Both render the SAME CARD COMPONENT (`components/BlogCard.tsx`).
+ *   The heading-level prop is the one thing that differs:
+ *   BlogsRow's cards are `<h3>` (under the section's `<h2>`); this
+ *   page's cards are `<h2>` (top-level content under the page's
+ *   `<h1>`). See `BlogCard.tsx` "HEADING LEVEL IS A PROP".
  *
  * ---------------------------------------------------------------------
- * CARD MARKUP -- INLINE, WILL EXTRACT LATER
+ * THE CARD MOVED OUT OF THIS FILE
  * ---------------------------------------------------------------------
  *
- *   The card rendered here is TEMPORARILY INLINE. It mirrors the
- *   markup in `BlogsRow.tsx` closely enough that the two surfaces
- *   look consistent, but it is duplicated.
+ *   Earlier revisions of this file owned an inline `BlogCard`
+ *   function. That function was byte-identical (modulo heading level
+ *   and hover styling) to the card the homepage's `<BlogsRow>` was
+ *   rendering -- the same cover resolution, the same markup, the
+ *   same date/excerpt/Read-More layout.
  *
- *   The correct long-term shape is a shared `BlogCard` component
- *   (mirroring how `catalog/page.tsx` extracted its own inline
- *   card to `components/ServiceCard.tsx`). That extraction is
- *   DELIBERATELY DEFERRED until the two visual treatments converge
- *   or diverge — extracting now would lock in whichever happens to
- *   be authored first, and the two surfaces might legitimately
- *   want different densities.
- *
- *   When the extraction lands, this file loses its inline `BlogCard`
- *   and gains `import { BlogCard } from '../../../../components/BlogCard';`
- *   — a one-file change here plus the new component file.
+ *   Two consumers of the same card IS the extraction threshold the
+ *   codebase uses elsewhere (see `ServiceCard.tsx`). The card now
+ *   lives at `components/BlogCard.tsx` as a shared component. This
+ *   file's remaining job is pagination, filter state, empty state,
+ *   and page chrome.
  *
  * ---------------------------------------------------------------------
  * PAGINATION -- URL-AS-STATE, SAME AS /catalog
@@ -56,18 +55,17 @@
  *   verbatim in the fetch.
  *
  *   The pagination footer is a pair of `<a href>` prev/next links
- *   built from the CURRENT URL state — no client-side state, no
+ *   built from the CURRENT URL state -- no client-side state, no
  *   JS for pagination, back-button correct, shareable.
  *
  *   Same "URL is the source of truth" discipline as
- *   `catalog/page.tsx`. See that file's header section "STATELESS
- *   FILTERS — GET FORM, NOT CLIENT STATE".
+ *   `catalog/page.tsx`.
  *
  * ---------------------------------------------------------------------
  * CITY IS NOT A FILTER
  * ---------------------------------------------------------------------
  *
- *   Unlike `/catalog`, blog posts are GLOBAL — the Blog contract
+ *   Unlike `/catalog`, blog posts are GLOBAL -- the Blog contract
  *   has no `cityId`. A post about plumbing pricing in Dubai is
  *   readable by anyone in any market. There is therefore no
  *   `?city=` param on this page and no city resolution step.
@@ -81,22 +79,19 @@
  *     src/app/(marketing)/(standard)/blog/page.tsx
  *
  *   Same depth as `catalog/page.tsx`, so the same four `../`
- *   reach `src/`:
- *
- *     ..          → (standard)/blog  → (standard)/
- *     ../..       → (standard)/      → (marketing)/
- *     ../../..    → (marketing)/     → app/
- *     ../../../.. → app/             → src/
+ *   reach `src/`. From there, `components/BlogCard` resolves to
+ *   `src/components/BlogCard.tsx`, and `lib/blogs` resolves to
+ *   `src/lib/blogs.ts`.
  *
  * ---------------------------------------------------------------------
  * OUTER ELEMENT IS <div>, NOT <main>
  * ---------------------------------------------------------------------
  *
- *   `(marketing)/(standard)/layout.tsx` (or the ancestor marketing
- *   layout) already renders the page shell with `<main id="main-content">`
- *   and `<SiteFooter />`. This page returns a plain `<div>` as its
- *   root — nesting a second `<main>` would produce invalid HTML and
- *   break the skip-link target. Same posture as `catalog/page.tsx`.
+ *   `(marketing)/(standard)/layout.tsx` already renders the page
+ *   shell with `<main id="main-content">` and `<SiteFooter />`. This
+ *   page returns a plain `<div>` as its root -- nesting a second
+ *   `<main>` would produce invalid HTML and break the skip-link
+ *   target. Same posture as `catalog/page.tsx`.
  *
  * ---------------------------------------------------------------------
  * ERROR POSTURE -- LOUD, SAME AS EVERY OTHER PUBLIC PAGE
@@ -104,8 +99,7 @@
  *
  *   `fetchPublishedBlogs` throws on any non-2xx response. This page
  *   does NOT catch. If the API is unreachable, Next.js's error
- *   overlay surfaces the underlying fetch error — the correct
- *   debugging signal.
+ *   overlay surfaces the underlying fetch error.
  *
  *   AN EMPTY LIST IS NOT AN ERROR. `{ blogs: [], total: 0, ... }`
  *   is the normal state on a fresh install (no posts published
@@ -114,9 +108,7 @@
 
 import type { Metadata } from 'next';
 
-import type { BlogSummary } from '@businessplus/shared-types';
-
-import { buildCloudinaryUrl } from '../../../../lib/cloudinary-url';
+import { BlogCard } from '../../../../components/BlogCard';
 import { fetchPublishedBlogs } from '../../../../lib/blogs';
 
 import styles from './page.module.css';
@@ -256,7 +248,7 @@ export default async function BlogListPage({
         <ul className={styles.grid}>
           {result.blogs.map((post) => (
             <li key={post.id} className={styles.gridItem}>
-              <BlogCard post={post} />
+              <BlogCard post={post} headingLevel={2} />
             </li>
           ))}
         </ul>
@@ -295,57 +287,5 @@ export default async function BlogListPage({
         </nav>
       )}
     </div>
-  );
-}
-
-// -----------------------------------------------------------------------------
-// Card -- TEMPORARILY INLINE
-//
-// Mirrors the card markup in `BlogsRow.tsx`. Will be extracted to
-// `components/BlogCard.tsx` in a follow-up. See "CARD MARKUP --
-// INLINE, WILL EXTRACT LATER" in the file header for the reasoning.
-// -----------------------------------------------------------------------------
-
-function BlogCard({ post }: { readonly post: BlogSummary }) {
-  // Same triple-guard chain as BlogsRow.tsx -- see that file's
-  // "THE TRIPLE-GUARD CHAIN" for the full reasoning. Collapses
-  // `buildCloudinaryUrl`'s three possible outputs (string | null |
-  // undefined) into a single `string | null` decision.
-  const resolvedCoverUrl =
-    post.coverImagePublicId !== null
-      ? buildCloudinaryUrl(post.coverImagePublicId)
-      : undefined;
-  const coverUrl: string | null =
-    resolvedCoverUrl !== undefined && resolvedCoverUrl !== ''
-      ? resolvedCoverUrl
-      : null;
-  const hasCover = coverUrl !== null;
-
-  return (
-    <article className={styles.card}>
-      <a href={`/blog/${post.slug}`} className={styles.cardLink}>
-        <div className={styles.imageWrap}>
-          <div
-            className={styles.imagePlaceholder}
-            aria-hidden="true"
-            style={
-              hasCover
-                ? {
-                    backgroundImage: `url(${coverUrl})`,
-                    backgroundSize: 'cover',
-                    backgroundPosition: 'center',
-                  }
-                : undefined
-            }
-          />
-        </div>
-
-        <h2 className={styles.cardTitle}>{post.title}</h2>
-        <p className={styles.cardExcerpt}>{post.excerpt}</p>
-
-        <span className={styles.cardAuthor}>{post.authorName}</span>
-        <span className={styles.readMore}>Read More</span>
-      </a>
-    </article>
   );
 }
