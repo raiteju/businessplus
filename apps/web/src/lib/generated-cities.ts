@@ -42,5 +42,4 @@ export const GENERATED_CITIES: readonly GeneratedCity[] = [
   { slug: 'kathmandu',       name: 'Kathmandu',      countryCode: 'NP' },
   { slug: 'los-angeles-ca',  name: 'Los Angeles',    countryCode: 'US' },
   { slug: 'nyc',             name: 'New York City',  countryCode: 'US' },
-  { slug: 'test-xyz',        name: 'test-xyz',       countryCode: 'US' },
 ];
