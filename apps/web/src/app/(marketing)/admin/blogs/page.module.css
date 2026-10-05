@@ -1,0 +1,499 @@
+/*
+ * @businessplus/web -- /admin/blogs list styles
+ *
+ * Companion stylesheet for `(marketing)/admin/blogs/page.tsx`. Every
+ * class referenced there is defined here. A missing class resolves
+ * to `undefined` and the browser silently falls back to UA defaults
+ * (handoff Lesson #188) -- the failure mode is a visual regression,
+ * not a build error.
+ *
+ * ---------------------------------------------------------------------
+ * WHY THIS FILE MIRRORS admin/pages/page.module.css
+ * ---------------------------------------------------------------------
+ *
+ *   Blog and Page share the same admin list shape: a filter tab
+ *   strip, a card-style `<ul>` of `<li>` rows (not a `<table>`), a
+ *   status badge, and a pagination footer. Every class the pages
+ *   module settled is COPIED verbatim -- same palette, same
+ *   spacing, same hover behaviors. See
+ *   `admin/pages/page.module.css` for the fuller reasoning behind
+ *   the token choices and the "why a card, not a table row"
+ *   decision.
+ *
+ *   THE ONLY ADDITION is the author byline in the row's main
+ *   column: `.rowAuthor` and `.rowAuthorDot`. Both are small,
+ *   muted, and inline -- they exist so a Blog row can carry one
+ *   extra piece of identity ("who wrote this?") without changing
+ *   the row's two-column rhythm. Nothing else diverges.
+ *
+ * ---------------------------------------------------------------------
+ * TOKENS -- WITH FALLBACKS
+ * ---------------------------------------------------------------------
+ *
+ *   Same palette as `admin/pages/page.module.css`:
+ *
+ *      #0058f9  -- primary blue
+ *      #0046c7  -- primary blue hover
+ *      #0f172a  -- near-black text
+ *      #4b5563  -- muted body text
+ *      #6b7280  -- lighter muted
+ *      #9ca3af  -- placeholder grey (disabled state)
+ *      #d1d5db  -- default border grey
+ *      #e5e7eb  -- lighter border grey
+ *      #f3f4f6  -- surface grey
+ *      #f9fafb  -- lighter surface
+ *      #ffffff  -- card white
+ *      #16a34a  -- published (green), text
+ *      #dcfce7  -- published (green), background
+ *
+ *   No new hex values are introduced by this file. The Blog
+ *   surface reuses the pages palette end to end.
+ */
+
+/* ---------------------------------------------------------------------
+ * Container
+ * --------------------------------------------------------------------- */
+
+.container {
+  max-width: 1080px;
+  margin: 32px auto 48px;
+  padding: 0 24px;
+}
+
+@media (max-width: 640px) {
+  .container {
+    margin-top: 20px;
+    padding: 0 16px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Page header
+ * --------------------------------------------------------------------- */
+
+.header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 0 0 24px;
+}
+
+.title {
+  margin: 0 0 4px;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #0f172a;
+}
+
+.subtitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #6b7280;
+}
+
+@media (max-width: 640px) {
+  .title {
+    font-size: 22px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * "New post" button
+ * --------------------------------------------------------------------- */
+
+.newButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 18px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #ffffff;
+  background-color: #0058f9;
+  border: 1px solid #0058f9;
+  border-radius: 6px;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.newButton:hover {
+  background-color: #0046c7;
+  border-color: #0046c7;
+}
+
+.newButton:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------------
+ * Filter tabs
+ * --------------------------------------------------------------------- */
+
+.filters {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 20px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.filterTab {
+  display: inline-flex;
+  align-items: center;
+  padding: 10px 14px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: #6b7280;
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition:
+    color 120ms ease,
+    border-color 120ms ease;
+}
+
+.filterTab:hover {
+  color: #0f172a;
+}
+
+.filterTab:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: -2px;
+  border-radius: 4px 4px 0 0;
+}
+
+.filterTabActive {
+  color: #0058f9;
+  font-weight: 600;
+  border-bottom-color: #0058f9;
+}
+
+.filterTabActive:hover {
+  color: #0058f9;
+}
+
+/* ---------------------------------------------------------------------
+ * List
+ * --------------------------------------------------------------------- */
+
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 20px;
+  padding: 16px 20px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.row:last-child {
+  border-bottom: none;
+}
+
+.row:hover {
+  background-color: #f9fafb;
+}
+
+@media (max-width: 640px) {
+  .row {
+    grid-template-columns: 1fr;
+    gap: 10px;
+    padding: 14px 16px;
+  }
+}
+
+.rowMain {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 640px) {
+  .rowMain {
+    gap: 8px;
+  }
+}
+
+.rowTitle {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #0f172a;
+  text-decoration: none;
+}
+
+.rowTitle:hover {
+  color: #0058f9;
+  text-decoration: underline;
+}
+
+.rowTitle:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.rowSlug {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #6b7280;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 640px) {
+  .rowSlug {
+    white-space: normal;
+    overflow: visible;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Author byline -- Blog-only addition
+ *
+ * Rendered inline on the same baseline as the slug. Muted so it does
+ * not compete with the title (which is the primary link) or the slug
+ * (which is the identity metadata). The middle-dot separator is a
+ * literal character in the TSX, not a CSS ::before -- this keeps the
+ * author text selectable and screen-reader-safe without pseudo-
+ * element trickery.
+ *
+ * Truncates with ellipsis if the author name is unusually long; the
+ * row must not wrap onto extra lines just to accommodate a byline.
+ * On narrow screens the truncation is relaxed so the full name is
+ * visible -- the mobile layout has vertical room and the author is
+ * more useful as a full string than as an ellipsis.
+ * --------------------------------------------------------------------- */
+
+.rowAuthor {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #6b7280;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .rowAuthor {
+    white-space: normal;
+    overflow: visible;
+  }
+}
+
+.rowAuthorDot {
+  color: #9ca3af;
+  user-select: none;
+}
+
+/* ---------------------------------------------------------------------
+ * Row meta (badge + timestamp)
+ * --------------------------------------------------------------------- */
+
+.rowMeta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .rowMeta {
+    gap: 10px;
+  }
+}
+
+.rowTime {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #6b7280;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------------
+ * Status badges
+ *
+ * Two variants sharing a base. Semantic color:
+ *   - Published  -> green pill  (success state)
+ *   - Draft      -> grey pill   (neutral / pending state)
+ * --------------------------------------------------------------------- */
+
+.statusBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.statusBadgePublished {
+  color: #16a34a;
+  background-color: #dcfce7;
+}
+
+.statusBadgeDraft {
+  color: #6b7280;
+  background-color: #f3f4f6;
+}
+
+/* ---------------------------------------------------------------------
+ * Pagination
+ * --------------------------------------------------------------------- */
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin: 24px 0 0;
+}
+
+.paginationButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #0058f9;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.paginationButton:hover:not(.paginationDisabled) {
+  background-color: #f9fafb;
+  border-color: #d1d5db;
+}
+
+.paginationButton:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+.paginationDisabled {
+  color: #9ca3af;
+  cursor: not-allowed;
+}
+
+.paginationDisabled:hover {
+  background-color: #ffffff;
+  border-color: #e5e7eb;
+}
+
+.paginationInfo {
+  font-size: 13px;
+  font-weight: 500;
+  color: #4b5563;
+}
+
+/* ---------------------------------------------------------------------
+ * Empty state
+ * --------------------------------------------------------------------- */
+
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 56px 24px;
+  text-align: center;
+  background-color: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+}
+
+.emptyText {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: #4b5563;
+}
+
+.emptyCta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 4px;
+  padding: 10px 22px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #ffffff;
+  background-color: #0058f9;
+  border: 1px solid #0058f9;
+  border-radius: 6px;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.emptyCta:hover {
+  background-color: #0046c7;
+  border-color: #0046c7;
+}
+
+.emptyCta:focus-visible {
+  outline: 2px solid #0058f9;
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------------
+ * Accessibility -- reduced motion
+ * --------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .newButton,
+  .filterTab,
+  .paginationButton,
+  .emptyCta {
+    transition: none;
+  }
+}

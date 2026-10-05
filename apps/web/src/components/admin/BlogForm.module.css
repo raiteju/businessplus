@@ -1,0 +1,513 @@
+/*
+ * @businessplus/web -- BlogForm styles
+ *
+ * Companion module for components/admin/BlogForm.tsx. Every class
+ * referenced in the TSX is defined here; nothing else is exported.
+ *
+ * ---------------------------------------------------------------------
+ * WHY THIS FILE MIRRORS PageForm.module.css
+ * ---------------------------------------------------------------------
+ *
+ *   Blog and Page share the same admin form geometry: banner, header,
+ *   form sections with uppercase labels, input/textarea controls, a
+ *   primary-button footer. Every class the pages module settled is
+ *   COPIED verbatim -- same palette, same border radii, same spacing
+ *   rhythm. See `PageForm.module.css` for the fuller reasoning
+ *   behind the palette choices and the "why a border on every
+ *   button" discipline.
+ *
+ *   THE ONLY ADDITIONS are the five tag-chip classes:
+ *     .tagList, .tagChip, .tagChipText, .tagChipRemove, .tagInputRow
+ *
+ *   Everything else is a byte-for-byte copy.
+ *
+ * ---------------------------------------------------------------------
+ * PALETTE NOTE
+ * ---------------------------------------------------------------------
+ *
+ *   Literal hex values are used because the ui-tokens package's
+ *   variable names are not assumed. Colors match the admin shell's
+ *   neutral TailAdmin-style chrome -- near-black text, gray-200
+ *   borders, gray-50 subtle surface. Swap for tokens when
+ *   convenient; the geometry will not change.
+ *
+ *   No new hex values are introduced by the tag-chip classes -- the
+ *   chip treatment reuses the same gray palette already present in
+ *   this file.
+ */
+
+/* ----------------------------------------------------------------------- */
+/* Container                                                                */
+/* ----------------------------------------------------------------------- */
+
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  /*
+   * No max-width. The form fills the admin main content pane. An
+   * earlier revision capped this at 880px, copied by reflex from the
+   * marketing/editorial pattern. Admin forms are not editorial --
+   * they are utilitarian, and a Markdown editor benefits from every
+   * pixel of horizontal space.
+   */
+  padding: 24px 0;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Banners (error / success)                                                */
+/* ----------------------------------------------------------------------- */
+
+.banner {
+  padding: 12px 16px;
+  border-radius: 6px;
+  font-size: 14px;
+  line-height: 1.5;
+  border: 1px solid transparent;
+}
+
+.bannerError {
+  background: #fef2f2;
+  color: #991b1b;
+  border-color: #fecaca;
+}
+
+.bannerSuccess {
+  background: #f0fdf4;
+  color: #166534;
+  border-color: #bbf7d0;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Header (status badge + actions)                                          */
+/* ----------------------------------------------------------------------- */
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 0 0 8px;
+}
+
+.statusRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.statusBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  border: 1px solid transparent;
+}
+
+.statusPublished {
+  background: #dcfce7;
+  color: #166534;
+  border-color: #bbf7d0;
+}
+
+.statusDraft {
+  background: #f3f4f6;
+  color: #4b5563;
+  border-color: #e5e7eb;
+}
+
+.headerSlug {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  color: #6b7280;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Buttons                                                                  */
+/* ----------------------------------------------------------------------- */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 14px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  background: #ffffff;
+  color: #111827;
+  border: 1px solid #d1d5db;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.button:hover:not(:disabled) {
+  background: #f9fafb;
+  border-color: #9ca3af;
+}
+
+.button:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.buttonPrimary {
+  background: #111827;
+  color: #ffffff;
+  border-color: #111827;
+}
+
+.buttonPrimary:hover:not(:disabled) {
+  background: #1f2937;
+  border-color: #1f2937;
+}
+
+.buttonDanger {
+  background: #ffffff;
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+.buttonDanger:hover:not(:disabled) {
+  background: #fef2f2;
+  border-color: #f87171;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Delete confirmation panel                                                */
+/* ----------------------------------------------------------------------- */
+
+.confirmPanel {
+  padding: 16px;
+  border-radius: 6px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.confirmText {
+  margin: 0;
+  font-size: 14px;
+  color: #7f1d1d;
+  line-height: 1.5;
+}
+
+.confirmActions {
+  display: flex;
+  gap: 8px;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Form sections                                                            */
+/* ----------------------------------------------------------------------- */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6b7280;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Fields                                                                   */
+/* ----------------------------------------------------------------------- */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.label {
+  font-size: 13px;
+  font-weight: 500;
+  color: #111827;
+}
+
+.input {
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: #111827;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  font-family: inherit;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.input:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+.input:disabled {
+  background: #f9fafb;
+  color: #6b7280;
+  cursor: not-allowed;
+}
+
+.textarea {
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #111827;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  font-family: inherit;
+  resize: vertical;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.textarea:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+.inputHint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Editor loading placeholder (next/dynamic ssr:false)                      */
+/* ----------------------------------------------------------------------- */
+
+/*
+ * Rendered by the `loading` option of the dynamic import in
+ * BlogForm.tsx while the @mdxeditor/editor module graph (including
+ * Lexical) is fetched and evaluated. Sized to roughly match the
+ * editor's min-height (320px) so the surrounding layout does not
+ * jump when the real component mounts. Visual treatment matches the
+ * .textarea class above -- same border, radius, and font stack -- so
+ * the transition from placeholder to editor is a content swap, not a
+ * shape change.
+ */
+.editorLoading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 320px;
+  padding: 16px 20px;
+  font-size: 14px;
+  color: #6b7280;
+  background: #f9fafb;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Rename URL flow                                                          */
+/* ----------------------------------------------------------------------- */
+
+.renameRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.slugCode {
+  display: inline-block;
+  padding: 6px 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  color: #111827;
+  background: #f3f4f6;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+}
+
+.renameWarning {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #92400e;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Tag chip editor                                                          */
+/*                                                                          */
+/* Five new classes for BlogForm. The treatment reuses the existing gray    */
+/* palette -- no new hex values. The chip geometry is deliberately small    */
+/* (24px tall content, 999px radius) so a 20-chip wall does not dominate    */
+/* the section.                                                             */
+/* ----------------------------------------------------------------------- */
+
+/*
+ * The list of committed tags. Wraps to multiple rows on narrow
+ * viewports so a long tag set flows rather than scrolls. Flex-gap
+ * handles spacing between chips; no margin bookkeeping needed.
+ */
+.tagList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/*
+ * A single tag pill. The chip is a flex row of two elements: the
+ * text and the remove button. The chip owns the border and
+ * background; the children are unstyled containers.
+ */
+.tagChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px 3px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: #374151;
+  background: #f3f4f6;
+  border: 1px solid #e5e7eb;
+  border-radius: 999px;
+}
+
+/*
+ * The tag's text label. `max-width` caps an unusually long tag so a
+ * single pathological entry cannot push the remove button off the
+ * chip; overflow ellipsis handles the visual. The 24ch cap is well
+ * above the 50-char service-side limit, so it only bites for tags
+ * in the last-third of their allowed length.
+ */
+.tagChipText {
+  max-width: 24ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*
+ * The chip's remove button. Rendered as a small circular × -- a
+ * plain <button> with no default browser styling, styled to match
+ * the chip. Disabled state drops the cursor to default and lightens
+ * the glyph.
+ */
+.tagChipRemove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  font-size: 14px;
+  line-height: 1;
+  color: #6b7280;
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.tagChipRemove:hover:not(:disabled) {
+  background: #e5e7eb;
+  color: #111827;
+}
+
+.tagChipRemove:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 1px;
+}
+
+.tagChipRemove:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/*
+ * The input row -- the free-text tag input plus the "Add" button
+ * beside it. The input flexes; the button keeps its natural width.
+ * Same inner gap and vertical alignment as the rest of the form.
+ */
+.tagInputRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tagInputRow .input {
+  /*
+   * The input inside the row should flex to fill the space that is
+   * not occupied by the button. The base .input already sets width:
+   * 100%; overriding it to a flex-basis lets it shrink below that
+   * when the button demands room. This is the ONE override of the
+   * shared .input class in this file; scoping it under
+   * .tagInputRow keeps it from leaking to other inputs.
+   */
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Footer (form actions)                                                    */
+/* ----------------------------------------------------------------------- */
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding-top: 8px;
+}

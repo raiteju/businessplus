@@ -24,6 +24,7 @@
  *     Services        -> /admin/services
  *     Banners         -> /admin/banners
  *     Media           -> /admin/media
+ *     Blogs           -> /admin/blogs
  *     Users           -> /admin/users
  *     Providers       -> /admin/providers
  *     Countries       -> /admin/countries
@@ -48,10 +49,11 @@
  *       -- the last remaining "Soon" entry, which retired the
  *       placeholder CONVENTION for the current repo state.
  *
- *   SIX ITEMS WERE NEVER PLACEHOLDERS -- THEY CLOSED CAPABILITY
- *   GAPS. Categories, Services, Banners, and Homepage config were
- *   never on the sidebar at all before their respective slices;
- *   ServiceArea remains pending. The gap CLASS differs per slice:
+ *   SEVEN ITEMS WERE NEVER PLACEHOLDERS -- THEY CLOSED CAPABILITY
+ *   GAPS. Categories, Services, Banners, Homepage config, and Blogs
+ *   were never on the sidebar at all before their respective
+ *   slices; ServiceArea remains pending. The gap CLASS differs per
+ *   slice:
  *
  *     - Categories shipped in the catalog-taxonomy slice -- the
  *       `categories` collection was seed-only.
@@ -64,6 +66,11 @@
  *       IN JSX with no admin surface ever contemplated (the first
  *       gap whose collection did not exist before this slice;
  *       the singleton was created to close it).
+ *     - Blogs shipped in the Blog CMS slice -- the `<BlogsRow>`
+ *       section on the public homepage was MOCK DATA (three
+ *       hardcoded posts) with a full editorial CMS behind it (the
+ *       first gap whose content was fabricated on the read path;
+ *       the `blogs` collection was created to close it).
  *     - ServiceArea remains open -- the pause-toggle endpoints and
  *       the toggle grid will land as their own slice.
  *
@@ -81,6 +88,30 @@
  *   churn we paid to build it the first time.
  *
  * ---------------------------------------------------------------------
+ * WHY BLOGS SITS IN CONTENT, AFTER MEDIA
+ * ---------------------------------------------------------------------
+ *
+ *   Blog posts are EDITORIAL CONTENT -- the same category as Pages.
+ *   Both are slug-addressed CMS documents with a draft/publish
+ *   lifecycle, both served by a public read surface and an admin
+ *   CRUD surface, both edited through a Markdown body. Placing
+ *   Blogs in Content is the natural extension of the section's
+ *   existing membership.
+ *
+ *   Position within the section: APPENDED AT THE END, after Media.
+ *   Every existing entry stays in place; the new one is appended.
+ *   Same discipline the Homepage entry followed when it landed in
+ *   System (see "WHY HOMEPAGE SITS IN SYSTEM" below). An
+ *   operator's muscle memory for Pages / Categories / Services /
+ *   Banners / Media is preserved.
+ *
+ *   A future re-grouping might distinguish "CMS content" (Pages,
+ *   Blogs) from "Catalog content" (Categories, Services, Banners)
+ *   from "Assets" (Media). That is a legitimate re-organization
+ *   once the section reaches critical mass -- not a slice for the
+ *   day Blogs ships.
+ *
+ * ---------------------------------------------------------------------
  * WHY HOMEPAGE SITS IN SYSTEM, ADJACENT TO PLATFORM CONFIG
  * ---------------------------------------------------------------------
  *
@@ -89,17 +120,16 @@
  *   a bare resource path with GET + PATCH.
  *
  *   The Content section, by contrast, holds COLLECTIONS: Pages,
- *   Categories, Services, Banners, and Media all render lists of
- *   many rows. Putting a singleton in a list-section would break
- *   the mental model an operator uses to scan the sidebar.
+ *   Categories, Services, Banners, Media, and Blogs all render
+ *   lists of many rows. Putting a singleton in a list-section
+ *   would break the mental model an operator uses to scan the
+ *   sidebar.
  *
  *   Within System, Homepage is placed AFTER Platform config. The
  *   System section is ordered by SHIP DATE, matching the codebase's
- *   editorial discipline (Content: Pages → Categories → Services →
- *   Banners → Media; Market: Users → Providers → Countries →
- *   Cities). Every existing entry stays in place; the new one is
- *   appended. An operator's muscle memory for Pricing / Moderation
- *   / Platform config is preserved.
+ *   editorial discipline. Every existing entry stays in place; the
+ *   new one is appended. An operator's muscle memory for Pricing /
+ *   Moderation / Platform config is preserved.
  *
  * ---------------------------------------------------------------------
  * WHY A CLIENT COMPONENT
@@ -166,7 +196,7 @@
  *   Not an icon library. Adding one -- lucide-react, heroicons,
  *   react-feather -- is a package install and a bundler decision
  *   that should be made once, deliberately, for the whole app.
- *   For fourteen icons in one file, inline is the right trade.
+ *   For fifteen icons in one file, inline is the right trade.
  */
 
 import Link from 'next/link';
@@ -240,6 +270,11 @@ const NAV_SECTIONS: readonly NavSection[] = [
         label: 'Media',
         href: '/admin/media',
         icon: <MediaIcon />,
+      },
+      {
+        label: 'Blogs',
+        href: '/admin/blogs',
+        icon: <BlogIcon />,
       },
     ],
   },
@@ -412,11 +447,11 @@ function NavRow({
  *   - Every other href matches on exact equality OR prefix, so
  *     `/admin/moderation/[id]` keeps the Moderation item active,
  *     `/admin/banners/[id]` keeps the Banners item active, and
- *     `/admin/homepage-config` matches itself exactly (no
- *     sub-routes exist for the singleton). The prefix behavior is
- *     what makes a future `/admin/homepage-config/preview` — if a
- *     preview pane ever lands — automatically keep the parent
- *     nav row highlighted without a code change here.
+ *     `/admin/blogs/[id]` keeps the Blogs item active. The prefix
+ *     behavior is what makes a future
+ *     `/admin/homepage-config/preview` — if a preview pane ever
+ *     lands — automatically keep the parent nav row highlighted
+ *     without a code change here.
  */
 function isActive(pathname: string, href: string): boolean {
   if (href === '/admin') {
@@ -497,6 +532,40 @@ function MediaIcon() {
       <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
       <circle cx="8.5" cy="8.5" r="1.5" />
       <polyline points="21 15 16 10 5 21" />
+    </svg>
+  );
+}
+
+/**
+ * The Blogs icon -- a pen resting on a horizontal line, suggesting
+ * "writing / authoring". Distinct from every other icon in this
+ * file:
+ *
+ *   - PageIcon is a document with a folded corner and two content
+ *     lines. It reads as "read a static page".
+ *   - BannerIcon is a rectangle with two lines. It reads as "an ad".
+ *   - MediaIcon is an image-frame with a mountain. It reads as
+ *     "assets".
+ *
+ * The pen-and-line glyph is the universal signifier for "editorial
+ * content" in dashboard and CMS tools (Ghost, Substack, Medium,
+ * WordPress). An operator who has never opened this console will
+ * read it correctly the first time.
+ *
+ * Alternatives considered and rejected:
+ *
+ *   - A newspaper glyph (rectangle with many small lines) reads
+ *     close to BannerIcon at 20x20 and loses the "who wrote this"
+ *     editorial connotation.
+ *   - A "quote" glyph (two speech marks) reads as "testimonials",
+ *     not "articles".
+ *   - A book glyph reads as "docs" or "help center", not a blog.
+ */
+function BlogIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
     </svg>
   );
 }
@@ -586,6 +655,7 @@ function CogIcon() {
  *   - Dashboard uses four rectangles (a grid).
  *   - Banner uses a rectangle with two lines.
  *   - Page uses a document sheet with a folded corner.
+ *   - Blog uses a pen on a line.
  *
  * No visual collision with any of them.
  *
