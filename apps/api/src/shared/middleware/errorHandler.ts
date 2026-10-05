@@ -30,81 +30,121 @@
  *   No extra fields. No `code` on the wire (that's server-side only).
  *
  * ---------------------------------------------------------------------
+ * MIGRATION IN PROGRESS -- CITIES ARE DONE
+ * ---------------------------------------------------------------------
+ *
+ *   The `DOMAIN_ERROR_STATUS` map below is being retired, one service
+ *   at a time, in favor of each service's `Admin*Error` class
+ *   extending `ApiError` directly. See "TRACKED FOLLOW-UP" at the
+ *   bottom of this header for the full history.
+ *
+ *   COMPLETED: `admin-city.service.ts`. Its `AdminCityError` now
+ *   extends `ApiError` and carries its own status via a local
+ *   `CITY_ERROR_STATUS: Record<AdminCityErrorCode, number>` map
+ *   (typed exhaustively -- adding a code without a status is a
+ *   COMPILE error, not a runtime fallback). The five city codes
+ *   that used to appear in the map below have been removed:
+ *
+ *     CITY_NOT_FOUND             (was 404)
+ *     CITY_COUNTRY_IMMUTABLE     (was 400)
+ *     CITY_SLUG_CONFLICT         (was 409)
+ *     PARENT_COUNTRY_NOT_FOUND   (was 404)
+ *     PARENT_COUNTRY_NOT_ACTIVE  (was 400)
+ *
+ *   These codes still appear on the wire, at the same statuses, with
+ *   the same messages. What changed is the PATH: instead of the
+ *   service throwing a bare-Error domain class, this middleware
+ *   mapping the code through the table, and re-wrapping as an
+ *   ApiError -- the service now throws an ApiError (subclass)
+ *   directly, and this middleware's FIRST branch
+ *   (`err instanceof ApiError`) passes it through unchanged.
+ *
+ *   REMAINING: eleven services still throw bare-Error domain classes
+ *   whose codes appear in the map below. The migration pattern for
+ *   each is identical to the city slice:
+ *
+ *     1. Add a local `Record<CodeUnion, number>` map in the service.
+ *     2. Change `class Admin*Error extends Error` to
+ *        `class Admin*Error extends ApiError`.
+ *     3. Pass `{ statusCode, code, isOperational: true }` to `super`.
+ *     4. Delete the service's codes from this file's map.
+ *
+ *   The throw sites do NOT change. The controller does NOT change.
+ *   The wire behavior does NOT change.
+ *
+ * ---------------------------------------------------------------------
  * WHY DOMAIN ERRORS NEED A MAPPING TABLE HERE
  * ---------------------------------------------------------------------
  *
- *   The admin services (`admin-city.service.ts`,
- *   `admin-country.service.ts`, `admin-category.service.ts`,
- *   `admin-service.service.ts`, `admin-service-area.service.ts`,
- *   `admin-user.service.ts`, `admin-provider.service.ts`,
- *   `admin-pricing.service.ts`, `admin-media.service.ts`,
- *   `admin-moderation.service.ts`,
- *   `admin-platform-config.service.ts`,
- *   `admin-homepage-config.service.ts`) throw DOMAIN ERRORS —
- *   custom classes that extend `Error` and carry a machine-readable
- *   `code` union alongside the human-readable `message`:
+ *   The remaining admin services (`admin-country.service.ts`,
+ *   `admin-category.service.ts`, `admin-service.service.ts`,
+ *   `admin-service-area.service.ts`, `admin-user.service.ts`,
+ *   `admin-provider.service.ts`, `admin-pricing.service.ts`,
+ *   `admin-media.service.ts`, `admin-moderation.service.ts`,
+ *   `admin-platform-config.service.ts`, `admin-homepage-config.service.ts`)
+ *   throw DOMAIN ERRORS -- custom classes that extend `Error` and
+ *   carry a machine-readable `code` union alongside the human-
+ *   readable `message`:
  *
- *     export class AdminCityError extends Error {
- *       public readonly code: AdminCityErrorCode;
+ *     export class AdminCountryError extends Error {
+ *       public readonly code: AdminCountryErrorCode;
  *       constructor(code, message) {
  *         super(message);
- *         this.name = 'AdminCityError';
+ *         this.name = 'AdminCountryError';
  *         this.code = code;
  *       }
  *     }
  *
- *   These are deliberately NOT `ApiError` subclasses: `ApiError` is
- *   a TRANSPORT-layer type (it knows about HTTP status codes,
- *   production masking, and the wire response shape), and the
- *   services are supposed to be transport-agnostic. The mapping
- *   from a service's semantic code to an HTTP status is a
- *   CONTROLLER-layer concern.
+ *   These are deliberately NOT `ApiError` subclasses YET -- the
+ *   migration in "MIGRATION IN PROGRESS" above is converting them
+ *   one service at a time. Until a service is migrated, its domain
+ *   errors fall through the `ApiError` branch and land in the
+ *   domain-error branch below, which maps the code via
+ *   `DOMAIN_ERROR_STATUS`.
  *
  *   Every controller in the admin console relies on this file to
- *   perform that mapping. Without the domain-error branch below,
- *   an `AdminCityError` falls through to
- *   `ApiError.fromUnknown(err)` — a generic 500 with a masked
- *   message. The operator sees "An unexpected error occurred"
- *   instead of "A city with slug 'x' already exists in this
- *   country."
+ *   perform that mapping FOR THE UN-MIGRATED SERVICES. Without the
+ *   domain-error branch, an `AdminCountryError` (for example) falls
+ *   through to `ApiError.fromUnknown(err)` -- a generic 500 with a
+ *   masked message. The operator sees "An unexpected error occurred"
+ *   instead of "A country with code 'XY' already exists."
  *
  *   This branch was added after a real bug: a `CITY_SLUG_CONFLICT`
  *   guard fired correctly in the service, but the browser received
  *   a generic 500 with no actionable detail. Every domain error
  *   from every admin service had been silently 500'ing since the
- *   slices shipped.
+ *   slices shipped. Cities have since been migrated OUT of this
+ *   file (see the progress note above); the same bug class is
+ *   still fixed here for the eleven remaining services.
  *
  *   The map below is the SINGLE SOURCE OF TRUTH for domain error
- *   code -> HTTP status in this API. Every service-layer error
- *   code must appear here. Codes from the handoff's wire contract
- *   tables for admin countries, cities, categories, services,
- *   service areas, users, providers, pricing, media, moderation,
- *   platform config, and homepage config are included.
+ *   code -> HTTP status for every UN-MIGRATED service in this API.
+ *   Codes from the handoff's wire contract tables for the eleven
+ *   un-migrated admin surfaces are included. When a service
+ *   migrates, its codes move from this map to a local map in the
+ *   service file.
  *
  * ---------------------------------------------------------------------
  * MEDIA CODES -- WHY THEY ARE HERE (EVEN THOUGH media.ts ALSO HAS THEM)
  * ---------------------------------------------------------------------
  *
  *   The user-scoped media slice (`media.service.ts`) throws
- *   `INVALID_PAGE` and `INVALID_PAGE_SIZE` via `ApiError` — those
+ *   `INVALID_PAGE` and `INVALID_PAGE_SIZE` via `ApiError` -- those
  *   instances carry `statusCode: 422` directly and never reach the
  *   domain-error branch (see `normalizeToApiError` order: ApiError
  *   passthrough runs first).
  *
  *   The admin media slice (`admin-media.service.ts`) throws the SAME
- *   two code STRINGS via `AdminMediaError` — a domain error with no
+ *   two code STRINGS via `AdminMediaError` -- a domain error with no
  *   `statusCode` field. Without the entries below, those throws
  *   would fall through to the "unmapped domain error" fallback: 500
- *   with a loud warn.
- *
- *   The two paths agree by construction on the WIRE (both produce a
- *   422 for a bad page), but they arrive via different routes. The
- *   map entries below are what makes the admin path agree with the
- *   user path.
+ *   with a loud warn. (media.service.ts is not yet migrated; when
+ *   it is, this paragraph becomes historical and the entries move
+ *   into the service's local map.)
  *
  *   MEDIA_NOT_FOUND is admin-only today. The user-scoped delete
  *   throws `ApiError.notFound('Media asset not found', { code:
- *   'MEDIA_NOT_FOUND' })` — an `ApiError` instance, which also
+ *   'MEDIA_NOT_FOUND' })` -- an `ApiError` instance, which also
  *   bypasses this map. The admin delete throws `AdminMediaError`
  *   with the same code, so it needs the mapping entry.
  *
@@ -133,9 +173,9 @@
  * ---------------------------------------------------------------------
  *
  *   These three slices form the catalog-taxonomy sequence and their
- *   codes are grouped together, next to the Countries and Cities
- *   groups. All are admin taxonomy surfaces: all small, all using
- *   `isActive` as the soft-hide toggle.
+ *   codes are grouped together, next to the Countries group. All are
+ *   admin taxonomy surfaces: all small, all using `isActive` as the
+ *   soft-hide toggle.
  *
  *   CATEGORY forbids hard-delete when a dependent collection still
  *   references it (`CATEGORY_IN_USE`).
@@ -157,9 +197,10 @@
  *   ownership-via-404 rule).
  *
  *   Reading the map top-to-bottom, the eye treats
- *   "Countries / Cities / Categories / Services" as one editorial
- *   cluster -- the taxonomy admin surface -- before it reaches the
- *   user-facing admin group below.
+ *   "Countries / Categories / Services" as one editorial cluster --
+ *   the taxonomy admin surface -- before it reaches the user-facing
+ *   admin group below. (Cities used to sit between Countries and
+ *   Categories; it has been migrated out.)
  *
  * ---------------------------------------------------------------------
  * THE SINGLETON CODES -- WHY BOTH ARE 500, NOT 404
@@ -196,10 +237,10 @@
  * UNKNOWN-CODES FALLBACK -- 500 + A LOUD WARN
  * ---------------------------------------------------------------------
  *
- *   If a domain error arrives with a code NOT in the map (a new
- *   service shipped a guard and forgot to add its status here), the
- *   handler falls back to 500 AND logs a warning that names the
- *   unmapped code:
+ *   If a domain error arrives with a code NOT in the map (a service
+ *   shipped a new guard and forgot to add its status here, for a
+ *   still-un-migrated service), the handler falls back to 500 AND
+ *   logs a warning that names the unmapped code:
  *
  *     "Unmapped domain error code 'FOO_BAR' -- falling back to 500.
  *      Add it to DOMAIN_ERROR_STATUS in errorHandler.ts."
@@ -209,41 +250,61 @@
  *   the very first request that triggers it, instead of after a
  *   report from an operator.
  *
+ *   NOTE: for MIGRATED services, this fallback no longer fires --
+ *   their status is baked into the instance at throw time, and the
+ *   `Record<CodeUnion, number>` in the service file makes an
+ *   incomplete status map a compile error. The fallback remains
+ *   relevant only for the un-migrated set.
+ *
  * ---------------------------------------------------------------------
- * TRACKED FOLLOW-UP -- MIGRATE DOMAIN ERRORS TO EXTEND ApiError
+ * TRACKED FOLLOW-UP -- MIGRATE REMAINING DOMAIN ERRORS TO EXTEND ApiError
  * ---------------------------------------------------------------------
  *
- *   The cleaner long-term shape is for `AdminCityError`,
- *   `AdminCountryError`, `AdminCategoryError`, `AdminServiceError`,
- *   `AdminServiceAreaError`, `AdminUserError`, `AdminProviderError`,
- *   `AdminPricingError`, `AdminMediaError`, `AdminModerationError`,
- *   `AdminPlatformConfigError`, and `AdminHomepageConfigError` to
- *   extend `ApiError` directly — each instance carrying its own
- *   `statusCode` at throw time, no map needed.
+ *   The cleaner long-term shape is for every `Admin*Error` class to
+ *   extend `ApiError` directly -- each instance carrying its own
+ *   `statusCode` at throw time, no central map needed.
  *
- *   That migration is NOT done here because:
+ *   PROGRESS:
  *
- *     1. It touches twelve service files, each with many throw
- *        sites.
+ *     [x] admin-city.service.ts        -- migrated (this slice)
+ *     [ ] admin-country.service.ts
+ *     [ ] admin-category.service.ts
+ *     [ ] admin-service.service.ts
+ *     [ ] admin-service-area.service.ts
+ *     [ ] admin-user.service.ts
+ *     [ ] admin-provider.service.ts
+ *     [ ] admin-pricing.service.ts
+ *     [ ] admin-media.service.ts
+ *     [ ] admin-moderation.service.ts
+ *     [ ] admin-platform-config.service.ts
+ *     [ ] admin-homepage-config.service.ts
  *
- *     2. It entangles the service layer with the transport layer,
- *        which the current architecture deliberately separates.
- *
- *     3. The map is audit-friendly: one file to read to know every
- *        admin error status.
- *
- *   The migration threshold was "when the count of admin services
+ *   The migration trigger was "when the count of admin services
  *   grows past eight" (documented when the count was six). The
- *   count is now TWELVE — the migration trigger has been exceeded
- *   twice over. The work is not done in this slice because it is a
- *   cross-cutting refactor with no functional benefit, and it
- *   deserves its own dedicated slice rather than riding along on
- *   a feature commit. Recording the trigger here so the next
- *   maintainer does not re-derive it.
+ *   count is TWELVE -- the trigger has been exceeded twice over.
+ *   Migration is now IN PROGRESS. Each un-migrated service is its
+ *   own small slice: it touches one service file plus a small edit
+ *   to this file's map. Do not batch.
  *
- *   It would also be worth revisiting when a service needs to emit a
- *   status that does not fit the semantic-code model (e.g. 429 with
- *   a `Retry-After` header — an ApiError feature, not a code).
+ *   WHAT THE MIGRATION DOES NOT DO. It does not touch the service's
+ *   throw sites (all keep the `new Admin*Error(code, message)`
+ *   shape), the controller (which already `next(err)`s), the wire
+ *   response, the status codes, or the messages. It changes ONLY
+ *   the class hierarchy and the location of the code->status map.
+ *
+ *   WHY NOW: adding a code to a migrated service without a status
+ *   is a compile error (the local `Record<CodeUnion, number>` won't
+ *   accept an incomplete map), instead of a runtime "unmapped
+ *   domain code" warn that only fires when a request happens to hit
+ *   the new code path. For a surface with twelve services and
+ *   dozens of codes, the compile-time guarantee is worth the loss
+ *   of a single audit file.
+ *
+ *   It would also be worth revisiting when a service needs to emit
+ *   a status that does not fit the semantic-code model (e.g. 429
+ *   with a `Retry-After` header -- an ApiError feature, not a code).
+ *   `ApiError` already supports `tooManyRequests`; a service that
+ *   needs it can construct one directly.
  */
 
 import type { ErrorRequestHandler } from 'express';
@@ -302,17 +363,19 @@ function bodyParserToApiError(err: BodyParserErrorLike): ApiError {
 // ─────────────────────────────────────────────────────────────────────────────
 // Domain-error detection + code -> status mapping
 //
-// See "WHY DOMAIN ERRORS NEED A MAPPING TABLE HERE" in the file header
-// for the full reasoning.
+// This branch serves ONLY the un-migrated services. Migrated services
+// (see "MIGRATION IN PROGRESS" in the file header) throw ApiError
+// subclasses, which the passthrough branch above handles first.
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
  * The mapping from a service-layer error code to the HTTP status the
- * client receives.
+ * client receives, for every UN-MIGRATED admin service.
  *
- * Every service-layer error code shipped by the admin console MUST
- * appear here. A code that is not in the map falls back to 500 with a
- * loud warning — see "UNKNOWN-CODES FALLBACK" in the file header.
+ * When a service migrates to `Admin*Error extends ApiError`, its
+ * codes are removed from this map and moved into a local
+ * `Record<CodeUnion, number>` in the service file. See "MIGRATION
+ * IN PROGRESS" in the file header for the pattern.
  *
  * Ordering within the map is grouped by feature so a reader can
  * confirm coverage by scanning a section. The map is `Record<string,
@@ -335,11 +398,13 @@ const DOMAIN_ERROR_STATUS: Readonly<Record<string, number>> = {
   COUNTRY_ALREADY_ACTIVE: 400,
 
   // ── Admin: Cities (admin-city.service.ts) ───────────────────────
-  CITY_NOT_FOUND: 404,
-  CITY_COUNTRY_IMMUTABLE: 400,
-  CITY_SLUG_CONFLICT: 409,
-  PARENT_COUNTRY_NOT_FOUND: 404,
-  PARENT_COUNTRY_NOT_ACTIVE: 400,
+  //
+  // MIGRATED -- see "MIGRATION IN PROGRESS" in the file header.
+  // AdminCityError now extends ApiError; its five codes carry their
+  // own status via CITY_ERROR_STATUS in the service file. The
+  // previous entries (CITY_NOT_FOUND 404, CITY_COUNTRY_IMMUTABLE
+  // 400, CITY_SLUG_CONFLICT 409, PARENT_COUNTRY_NOT_FOUND 404,
+  // PARENT_COUNTRY_NOT_ACTIVE 400) have been removed.
 
   // ── Admin: Categories (admin-category.service.ts) ───────────────
   //
@@ -347,7 +412,7 @@ const DOMAIN_ERROR_STATUS: Readonly<Record<string, number>> = {
   // header. All three are fresh; nothing is reused.
   //
   // `CATEGORY_IN_USE` is 409 (Conflict), not 400. The request is
-  // well-formed and semantically valid — the category exists and
+  // well-formed and semantically valid -- the category exists and
   // the caller has permission to delete it. What blocks the
   // operation is the CURRENT STATE of the `services` collection,
   // which the caller did not and could not control from the delete
@@ -367,14 +432,14 @@ const DOMAIN_ERROR_STATUS: Readonly<Record<string, number>> = {
   // created under an inactive category (it would be invisible to
   // the public catalog regardless of its own `isActive` flag). But
   // an UPDATE is allowed to leave a service under a category that
-  // LATER became inactive — the operator needs to be able to fix
+  // LATER became inactive -- the operator needs to be able to fix
   // typos, adjust descriptions, or deactivate the service without
   // first reactivating the category. Blocking UPDATE here would
   // trap the operator. Same posture as `PARENT_COUNTRY_NOT_ACTIVE`
   // on the city slice.
   //
   // There is NO `SERVICE_IN_USE` counterpart to `CATEGORY_IN_USE`.
-  // A Service has no structural dependents — CartItem and
+  // A Service has no structural dependents -- CartItem and
   // QuoteRequestItem hold SNAPSHOTS that survive the deletion by
   // design. Hard-delete is therefore allowed (with a cascade of the
   // service's own subordinate ServiceArea rows).
@@ -390,14 +455,14 @@ const DOMAIN_ERROR_STATUS: Readonly<Record<string, number>> = {
   //
   // ONLY ONE FRESH CODE. `SERVICE_NOT_FOUND` (mapped above, in the
   // Services group) is reused by `AdminServiceAreaError` when the
-  // parent service is missing — same code string, same 404, same
+  // parent service is missing -- same code string, same 404, same
   // semantic. The error CLASS differs (AdminServiceAreaError vs
   // AdminServiceError); the map keys on the STRING, so one entry
   // covers both (Lesson #435).
   //
   // `SERVICE_AREA_NOT_FOUND` covers three indistinguishable cases:
   // no such area id, the area belongs to a different service, or
-  // the area id is malformed. All three are 404 by design — the
+  // the area id is malformed. All three are 404 by design -- the
   // ownership-via-404 discipline every scoped admin resource
   // follows.
   SERVICE_AREA_NOT_FOUND: 404,
@@ -465,7 +530,7 @@ const DOMAIN_ERROR_STATUS: Readonly<Record<string, number>> = {
   // See "THE SINGLETON CODES -- WHY BOTH ARE 500, NOT 404" in the
   // file header for the reasoning shared by the two singleton codes.
   //
-  // The homepage-config slice has ONLY this one error code — every
+  // The homepage-config slice has ONLY this one error code -- every
   // input-shape violation is caught by the controller's Zod schema
   // (422) before reaching the service, and every semantic violation
   // (empty required field, wrong step count) is caught by the
@@ -479,10 +544,18 @@ const DOMAIN_ERROR_STATUS: Readonly<Record<string, number>> = {
  * Narrow type guard: does this error look like a domain error?
  *
  * The check is deliberately structural rather than `instanceof`. The
- * services' error classes (`AdminCityError`, `AdminCountryError`,
- * etc.) do not share a base class today, and importing each one here
- * would couple this middleware to every service. A class instance
- * with a string `code` property is the contract.
+ * un-migrated services' error classes (`AdminCountryError`,
+ * `AdminCategoryError`, etc.) do not share a base class today --
+ * they extend `Error` directly. Importing each one here would
+ * couple this middleware to every service. A class instance with a
+ * string `code` property that is NOT an ApiError is the contract.
+ *
+ * NOTE: migrated services' error classes extend `ApiError`, which
+ * ALSO has a string `code` property. Those instances are caught by
+ * the earlier `err instanceof ApiError` branch and never reach this
+ * guard. If a future service is migrated but somehow reaches here,
+ * `domainErrorToApiError` would look up its code in the map, miss,
+ * and fall back to 500 -- the correct defensive outcome.
  */
 function isDomainError(
   err: unknown,
@@ -503,7 +576,7 @@ function isDomainError(
  * preserved as `cause` so `logError` below surfaces its stack rather
  * than this wrapper's.
  *
- * An unmapped code produces a 500 with a warn log naming the code —
+ * An unmapped code produces a 500 with a warn log naming the code --
  * see "UNKNOWN-CODES FALLBACK" in the file header.
  */
 function domainErrorToApiError(
@@ -516,7 +589,8 @@ function domainErrorToApiError(
     req.log.warn(
       { code: err.code, name: err.name },
       `Unmapped domain error code '${err.code}' -- falling back to 500. ` +
-        `Add it to DOMAIN_ERROR_STATUS in errorHandler.ts.`,
+        `Add it to DOMAIN_ERROR_STATUS in errorHandler.ts, or migrate ` +
+        `the emitting service to extend ApiError.`,
     );
     return new ApiError(err.message, {
       statusCode: 500,
@@ -552,9 +626,11 @@ function domainErrorToApiError(
  * in the API where `unknown` throws are classified.
  *
  * Order matters:
- *   1. `ApiError` passthrough -- already transport-shaped.
+ *   1. `ApiError` passthrough -- already transport-shaped. Migrated
+ *      services (e.g. admin-city) hit this branch.
  *   2. Body-parser detection -- needs its own status/message shaping.
- *   3. Domain-error mapping -- services with a `code` property.
+ *   3. Domain-error mapping -- un-migrated services with a `code`
+ *      property but no `statusCode`.
  *   4. Generic unknown -- everything else, wrapped as a 500.
  */
 function normalizeToApiError(
@@ -616,9 +692,10 @@ function buildClientResponse(apiError: ApiError): ApiErrorResponse {
   // one and drop the errors[] array entirely. The full detail is available
   // in the server logs via the log line above.
   //
-  // Domain-error conversions (see domainErrorToApiError) explicitly set
-  // `isOperational: true`, so their messages reach the client unmasked —
-  // which is exactly the point of the mapping branch.
+  // Domain-error conversions (see domainErrorToApiError) and the
+  // migrated services' error classes explicitly set `isOperational:
+  // true`, so their messages reach the client unmasked — which is
+  // exactly the point of the mapping branch and the migration.
   if (isProduction && !apiError.isOperational) {
     return {
       success: false,

@@ -175,14 +175,35 @@
  *     verified.
  *
  * ---------------------------------------------------------------------
- * THE ERROR CLASS
+ * THE ERROR CLASS -- NOW AN ApiError SUBCLASS
  * ---------------------------------------------------------------------
  *
- *   `AdminCityError extends Error` carrying a machine-readable
- *   `code` union. The controller inspects `code` (not the message)
- *   to choose the HTTP status. Mirrors `AdminCountryError` exactly.
+ *   This file is the FIRST migrated service in the errorHandler
+ *   migration tracked in `errorHandler.ts` "TRACKED FOLLOW-UP" and
+ *   in the master handoff Section 12 Recommendation 4.
  *
- *   Codes this slice introduces and their intended HTTP mapping:
+ *   BEFORE: `AdminCityError extends Error`, carrying a machine-
+ *   readable `code` field but NO `statusCode`. The service threw
+ *   these; the controller's errorHandler mapped the code to a
+ *   status via the shared `DOMAIN_ERROR_STATUS` table. Adding a
+ *   code without adding a status produced a runtime warn and a
+ *   500 fallback.
+ *
+ *   AFTER: `AdminCityError extends ApiError`. The status is baked
+ *   into the instance at construction via the local
+ *   `CITY_ERROR_STATUS` map, typed `Record<AdminCityErrorCode,
+ *   number>` so an incomplete map is a COMPILE error rather than a
+ *   runtime fallback. The errorHandler's first branch
+ *   (`err instanceof ApiError`) catches these instances, so the
+ *   central `DOMAIN_ERROR_STATUS` table no longer needs entries for
+ *   any of the five city codes.
+ *
+ *   THE CODE UNION IS UNCHANGED. Every throw site still says
+ *   `new AdminCityError('CITY_NOT_FOUND', msg)` -- the constructor
+ *   signature `(code, message)` is preserved. Only the class's
+ *   parent and internals changed.
+ *
+ *   Codes this slice emits (statuses now local to this file):
  *
  *     CITY_NOT_FOUND                 -> 404
  *     CITY_COUNTRY_IMMUTABLE         -> 400
@@ -201,6 +222,28 @@
  *     makes the code self-documenting ("the parent country of the
  *     city being created") and keeps the two services' code unions
  *     disjoint.
+ *
+ *   ---------------------------------------------------------------------
+ *   WHY A SUBCLASS AND NOT A FACTORY FUNCTION
+ *   ---------------------------------------------------------------------
+ *
+ *     `ApiError.ts`'s design note says "no subclasses". That note
+ *     predates this migration; its stated reason ("one instanceof
+ *     check in errorHandler is simpler than a hierarchy") does not
+ *     actually apply, because `err instanceof ApiError` is TRUE for
+ *     every subclass. The base class even calls
+ *     `Object.setPrototypeOf(this, new.target.prototype)` -- a line
+ *     that exists SPECIFICALLY to make subclassing work correctly
+ *     under down-leveling. The subclass name also carries into log
+ *     lines (`err.name === 'AdminCityError'`), which is useful for
+ *     filtering.
+ *
+ *     If a future maintainer prefers a factory function
+ *     (`function cityError(code, message): ApiError`) instead, the
+ *     wire behavior is identical -- the ONLY change is whether the
+ *     throw sites read `new AdminCityError(...)` or
+ *     `cityError(...)`. Both honor the compile-time exhaustiveness
+ *     guarantee of `CITY_ERROR_STATUS`.
  *
  * ---------------------------------------------------------------------
  * WIRE SHAPE MAPPING
@@ -270,6 +313,7 @@ import type {
   UpdateCityInput,
 } from '@businessplus/shared-types';
 
+import { ApiError } from '../../shared/core/ApiError';
 import { City } from '../../shared/models/City.model';
 
 import {
@@ -287,9 +331,10 @@ import {
 // -----------------------------------------------------------------------
 
 /**
- * The complete set of error codes this service can emit. Mapped to
- * HTTP status codes by the controller's `errorHandler`. See "THE
- * ERROR CLASS" in the file header.
+ * The complete set of error codes this service can emit. Every code
+ * must have an entry in `CITY_ERROR_STATUS` below -- the map is a
+ * total `Record<AdminCityErrorCode, number>`, so an incomplete map
+ * is a compile error.
  */
 export type AdminCityErrorCode =
   | 'CITY_NOT_FOUND'
@@ -299,17 +344,44 @@ export type AdminCityErrorCode =
   | 'PARENT_COUNTRY_NOT_ACTIVE';
 
 /**
- * Service-layer error. Carries a machine-readable `code` alongside
- * a human-readable `message`. The controller inspects `code` (not
- * the message) to choose the HTTP status.
+ * Code -> HTTP status. Exhaustive by type: adding a code to the
+ * union without adding a status here fails to compile. This is the
+ * local replacement for the central `DOMAIN_ERROR_STATUS` table
+ * previously consulted by `errorHandler.ts` for these five codes.
  */
-export class AdminCityError extends Error {
-  public readonly code: AdminCityErrorCode;
+const CITY_ERROR_STATUS: Readonly<Record<AdminCityErrorCode, number>> = {
+  CITY_NOT_FOUND: 404,
+  CITY_COUNTRY_IMMUTABLE: 400,
+  CITY_SLUG_CONFLICT: 409,
+  PARENT_COUNTRY_NOT_FOUND: 404,
+  PARENT_COUNTRY_NOT_ACTIVE: 400,
+};
 
+/**
+ * Service-layer error. Extends `ApiError` so it carries its own
+ * `statusCode` at construction -- `errorHandler`'s
+ * `err instanceof ApiError` branch catches it, and the central
+ * `DOMAIN_ERROR_STATUS` table no longer needs entries for these
+ * codes.
+ *
+ * The constructor signature is deliberately preserved from the
+ * pre-migration shape: `(code, message)`. Every throw site in this
+ * file is byte-identical to before the migration. Only the class's
+ * parent and internals changed -- see "THE ERROR CLASS" in the
+ * file header.
+ */
+export class AdminCityError extends ApiError {
   constructor(code: AdminCityErrorCode, message: string) {
-    super(message);
+    super(message, {
+      statusCode: CITY_ERROR_STATUS[code],
+      code,
+      // Domain errors are business-rule violations, always raised
+      // deliberately. Same posture as the `DOMAIN_ERROR_STATUS`
+      // branch's `isOperational: true` in the pre-migration
+      // errorHandler.
+      isOperational: true,
+    });
     this.name = 'AdminCityError';
-    this.code = code;
   }
 }
 
