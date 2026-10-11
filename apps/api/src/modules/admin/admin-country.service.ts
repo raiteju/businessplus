@@ -133,14 +133,37 @@
  *   surfaced by the controller's error path as a 422.
  *
  * ---------------------------------------------------------------------
- * THE ERROR CLASS
+ * THE ERROR CLASS -- NOW AN ApiError SUBCLASS
  * ---------------------------------------------------------------------
  *
- *   `AdminCountryError extends Error` carrying a machine-readable
- *   `code` union. The controller inspects `code` (not the message)
- *   to choose the HTTP status.
+ *   This file is the SECOND migrated service in the errorHandler
+ *   migration tracked in `errorHandler.ts` "TRACKED FOLLOW-UP" and
+ *   in the master handoff Section 12 Recommendation 4. The FIRST
+ *   was `admin-city.service.ts` (commit `00e8dc3`); this slice
+ *   follows the identical pattern.
  *
- *   Codes this slice introduces and their intended HTTP mapping:
+ *   BEFORE: `AdminCountryError extends Error`, carrying a machine-
+ *   readable `code` field but NO `statusCode`. The service threw
+ *   these; the controller's errorHandler mapped the code to a
+ *   status via the shared `DOMAIN_ERROR_STATUS` table. Adding a
+ *   code without adding a status produced a runtime warn and a
+ *   500 fallback.
+ *
+ *   AFTER: `AdminCountryError extends ApiError`. The status is
+ *   baked into the instance at construction via the local
+ *   `COUNTRY_ERROR_STATUS` map, typed `Record<AdminCountryErrorCode,
+ *   number>` so an incomplete map is a COMPILE error rather than a
+ *   runtime fallback. The errorHandler's first branch
+ *   (`err instanceof ApiError`) catches these instances, so the
+ *   central `DOMAIN_ERROR_STATUS` table no longer needs entries for
+ *   any of the eight country codes.
+ *
+ *   THE CODE UNION IS UNCHANGED. Every throw site still says
+ *   `new AdminCountryError('COUNTRY_NOT_FOUND', msg)` -- the
+ *   constructor signature `(code, message)` is preserved. Only the
+ *   class's parent and internals changed.
+ *
+ *   Codes this slice emits (statuses now local to this file):
  *
  *     COUNTRY_NOT_FOUND              -> 404
  *     COUNTRY_CODE_IMMUTABLE         -> 400
@@ -151,9 +174,18 @@
  *     COUNTRY_CURRENCY_UNSUPPORTED   -> 400   (enable only)
  *     COUNTRY_ALREADY_ACTIVE         -> 400   (enable only)
  *
- *   TRACKED DEPENDENCY: `errorHandler` must map these codes to HTTP
- *   statuses. If it does not know a code, its default behavior
- *   applies. The mapping above is the intent.
+ *   ---------------------------------------------------------------------
+ *   WHY A SUBCLASS AND NOT A FACTORY FUNCTION
+ *   ---------------------------------------------------------------------
+ *
+ *     Same rationale as `admin-city.service.ts`. `ApiError.ts`'s
+ *     "no subclasses" note predates the migration and its stated
+ *     reason ("one instanceof check in errorHandler is simpler
+ *     than a hierarchy") does not actually apply -- the base
+ *     class's own `Object.setPrototypeOf(this, new.target.prototype)`
+ *     call exists specifically to make subclassing work under
+ *     down-leveling. Keeping the subclass name also carries into
+ *     log lines (`err.name === 'AdminCountryError'`).
  *
  * ---------------------------------------------------------------------
  * WIRE SHAPE MAPPING
@@ -213,6 +245,8 @@ import type {
   UpdateCountryInput,
 } from '@businessplus/shared-types';
 
+import { ApiError } from '../../shared/core/ApiError';
+
 import {
   countAdminCountries,
   findAdminCountryById,
@@ -256,9 +290,10 @@ const ISO_COUNTRIES_BY_CODE: ReadonlyMap<
 // -----------------------------------------------------------------------
 
 /**
- * The complete set of error codes this service can emit. Mapped to
- * HTTP status codes by the controller's `errorHandler`. See "THE
- * ERROR CLASS" in the file header.
+ * The complete set of error codes this service can emit. Every code
+ * must have an entry in `COUNTRY_ERROR_STATUS` below -- the map is a
+ * total `Record<AdminCountryErrorCode, number>`, so an incomplete
+ * map is a compile error.
  */
 export type AdminCountryErrorCode =
   | 'COUNTRY_NOT_FOUND'
@@ -271,17 +306,49 @@ export type AdminCountryErrorCode =
   | 'COUNTRY_ALREADY_ACTIVE';
 
 /**
- * Service-layer error. Carries a machine-readable `code` alongside a
- * human-readable `message`. The controller inspects `code` (not the
- * message) to choose the HTTP status.
+ * Code -> HTTP status. Exhaustive by type: adding a code to the
+ * union without adding a status here fails to compile. This is the
+ * local replacement for the central `DOMAIN_ERROR_STATUS` table
+ * previously consulted by `errorHandler.ts` for these eight codes.
  */
-export class AdminCountryError extends Error {
-  public readonly code: AdminCountryErrorCode;
+const COUNTRY_ERROR_STATUS: Readonly<
+  Record<AdminCountryErrorCode, number>
+> = {
+  COUNTRY_NOT_FOUND: 404,
+  COUNTRY_CODE_IMMUTABLE: 400,
+  COUNTRY_CURRENCY_IMMUTABLE: 400,
+  COUNTRY_CODE_CONFLICT: 409,
+  COUNTRY_SLUG_CONFLICT: 409,
+  COUNTRY_NOT_IN_ISO_LIST: 400,
+  COUNTRY_CURRENCY_UNSUPPORTED: 400,
+  COUNTRY_ALREADY_ACTIVE: 400,
+};
 
+/**
+ * Service-layer error. Extends `ApiError` so it carries its own
+ * `statusCode` at construction -- `errorHandler`'s
+ * `err instanceof ApiError` branch catches it, and the central
+ * `DOMAIN_ERROR_STATUS` table no longer needs entries for these
+ * codes.
+ *
+ * The constructor signature is deliberately preserved from the
+ * pre-migration shape: `(code, message)`. Every throw site in this
+ * file is byte-identical to before the migration. Only the class's
+ * parent and internals changed -- see "THE ERROR CLASS" in the
+ * file header.
+ */
+export class AdminCountryError extends ApiError {
   constructor(code: AdminCountryErrorCode, message: string) {
-    super(message);
+    super(message, {
+      statusCode: COUNTRY_ERROR_STATUS[code],
+      code,
+      // Domain errors are business-rule violations, always raised
+      // deliberately. Same posture as the `DOMAIN_ERROR_STATUS`
+      // branch's `isOperational: true` in the pre-migration
+      // errorHandler.
+      isOperational: true,
+    });
     this.name = 'AdminCountryError';
-    this.code = code;
   }
 }
 
