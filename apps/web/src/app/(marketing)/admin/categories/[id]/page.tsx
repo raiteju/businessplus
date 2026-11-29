@@ -31,6 +31,27 @@
  *   answer and the app's boundary already handles the presentation.
  *
  * ---------------------------------------------------------------------
+ * THE HEADER AND WRAPPER ARE NOW SHARED
+ * ---------------------------------------------------------------------
+ *
+ *   Before this revision, this file carried an inline
+ *   `<header className={styles.header}>` block with a breadcrumb, an
+ *   `<h1>`, and a subtitle paragraph. So did the three sibling admin
+ *   create/edit routes. All four were byte-identical modulo the copy,
+ *   and their `page.module.css` files all declared the same header
+ *   classes.
+ *
+ *   The header markup and its styles now live in
+ *   `components/admin/AdminPageHeader.tsx` and
+ *   `components/admin/AdminPageHeader.module.css`. This file passes
+ *   a `subtitle` prop (a ReactNode) to render the specific slug and
+ *   service count data for this category.
+ *
+ *   The route-level wrapper (`.wrapper`) has also been extracted to
+ *   `components/admin/AdminRouteWrapper.tsx` so the four create/edit
+ *   routes no longer need a companion `page.module.css` file.
+ *
+ * ---------------------------------------------------------------------
  * ASYNC params -- NEXT.JS 15+ SIGNATURE
  * ---------------------------------------------------------------------
  *
@@ -75,9 +96,10 @@
  *   worth a `generateMetadata` async fetch.
  */
 
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
+import { AdminPageHeader } from '../../../../../components/admin/AdminPageHeader';
+import { AdminRouteWrapper } from '../../../../../components/admin/AdminRouteWrapper';
 import { CategoryForm } from '../../../../../components/admin/CategoryForm';
 import { fetchAdminCategoryById } from '../../../../../lib/admin-categories';
 
@@ -108,35 +130,29 @@ export default async function AdminCategoryDetailPage({ params }: PageProps) {
   }
 
   return (
-    <div className={styles.page}>
-      <nav className={styles.breadcrumb}>
-        <Link href="/admin/categories" className={styles.breadcrumbLink}>
-          Categories
-        </Link>
-        <span className={styles.breadcrumbSep} aria-hidden="true">
-          /
-        </span>
-        <span className={styles.breadcrumbCurrent}>{category.name}</span>
-      </nav>
-
-      <header className={styles.header}>
-        <h1 className={styles.title}>{category.name}</h1>
-        <p className={styles.subtitle}>
-          <code className={styles.slug}>{category.slug}</code>
-          {' · '}
-          {category.serviceCount === 1
-            ? '1 service'
-            : `${category.serviceCount} services`}
-          {!category.isActive && (
-            <>
-              {' · '}
-              <span className={styles.inactiveTag}>Inactive</span>
-            </>
-          )}
-        </p>
-      </header>
+    <AdminRouteWrapper>
+      <AdminPageHeader
+        backHref="/admin/categories"
+        backLabel="Categories"
+        title={category.name}
+        subtitle={
+          <>
+            <code className={styles.slug}>{category.slug}</code>
+            {' · '}
+            {category.serviceCount === 1
+              ? '1 service'
+              : `${category.serviceCount} services`}
+            {!category.isActive && (
+              <>
+                {' · '}
+                <span className={styles.inactiveTag}>Inactive</span>
+              </>
+            )}
+          </>
+        }
+      />
 
       <CategoryForm mode="edit" category={category} />
-    </div>
+    </AdminRouteWrapper>
   );
 }

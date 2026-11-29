@@ -50,11 +50,9 @@
  *   no `og:` / `twitter:` fields.
  */
 
-import Link from 'next/link';
-
+import { AdminPageHeader } from '../../../../../components/admin/AdminPageHeader';
+import { AdminRouteWrapper } from '../../../../../components/admin/AdminRouteWrapper';
 import { CategoryForm } from '../../../../../components/admin/CategoryForm';
-
-import styles from './page.module.css';
 
 // -----------------------------------------------------------------------------
 // Metadata
@@ -70,27 +68,21 @@ export const metadata = {
 
 export default function AdminNewCategoryPage() {
   return (
-    <div className={styles.page}>
-      <nav className={styles.breadcrumb}>
-        <Link href="/admin/categories" className={styles.breadcrumbLink}>
-          Categories
-        </Link>
-        <span className={styles.breadcrumbSep} aria-hidden="true">
-          /
-        </span>
-        <span className={styles.breadcrumbCurrent}>New</span>
-      </nav>
-
-      <header className={styles.header}>
-        <h1 className={styles.title}>New category</h1>
-        <p className={styles.subtitle}>
-          Define a top-level taxonomy entry. Categories are global, not
-          per-city -- a service is made available in a specific city one
-          level down, on ServiceArea.
-        </p>
-      </header>
+    <AdminRouteWrapper>
+      <AdminPageHeader
+        backHref="/admin/categories"
+        backLabel="Categories"
+        title="New category"
+        subtitle={
+          <>
+            Define a top-level taxonomy entry. Categories are global, not
+            per-city -- a service is made available in a specific city one
+            level down, on ServiceArea.
+          </>
+        }
+      />
 
       <CategoryForm mode="create" />
-    </div>
+    </AdminRouteWrapper>
   );
 }

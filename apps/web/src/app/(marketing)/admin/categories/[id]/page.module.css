@@ -3,104 +3,32 @@
  *
  * Palette (LOCAL -- see the note in
  * admin/categories/page.module.css for the full explanation):
- *   --text-primary    #171717
  *   --text-secondary  #525252
- *   --text-muted      #737373
- *   --border          #e5e5e5
- *   --accent          #2563eb
- *   --bg-subtle       #f5f5f5
  *   --gray-bg         #f4f4f5
  *   --gray-text       #52525b
  *   --gray-border     #e4e4e7
  *
  * PALETTE NOTE: only a handful of tokens are used on this page --
- * it is chrome around the shared form, plus a small inline slug and
- * an inactive tag in the subtitle line. Kept as a local block for
- * consistency with the sibling category modules.
+ * the header is now handled by the shared AdminPageHeader
+ * component, so this file only styles the inline elements passed
+ * into the subtitle.
+ *
+ * -------------------------------------------------------------------------
+ * WHY THE HEADER CLASSES ARE GONE
+ * -------------------------------------------------------------------------
+ *
+ *   Before the AdminPageHeader migration slice, this file carried the
+ *   page shell (.page), breadcrumb (.breadcrumb*), and header
+ *   (.header, .title, .subtitle) classes.
+ *
+ *   Those classes styled the inline markup in page.tsx that has since
+ *   been replaced by the shared <AdminPageHeader> and
+ *   <AdminRouteWrapper> components.
+ *
+ *   This file's remaining job is to style the specific inline
+ *   elements -- the slug chip and the inactive tag -- that are still
+ *   passed into the subtitle prop.
  */
-
-/* -------------------------------------------------------------------------
- * Page shell
- * ------------------------------------------------------------------------- */
-
-.page {
-  padding: 32px;
-  max-width: 1100px;
-  margin: 0 auto;
-  color: #171717;
-}
-
-/* -------------------------------------------------------------------------
- * Breadcrumb
- * ------------------------------------------------------------------------- */
-
-.breadcrumb {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 12px;
-  font-size: 13px;
-  color: #737373;
-}
-
-.breadcrumbLink {
-  color: #525252;
-  text-decoration: none;
-  border-radius: 3px;
-  transition: color 120ms ease;
-}
-
-.breadcrumbLink:hover {
-  color: #2563eb;
-  text-decoration: underline;
-}
-
-.breadcrumbLink:focus-visible {
-  outline: 2px solid #2563eb;
-  outline-offset: 2px;
-}
-
-.breadcrumbSep {
-  color: #d4d4d4;
-  user-select: none;
-}
-
-.breadcrumbCurrent {
-  color: #737373;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 480px;
-}
-
-/* -------------------------------------------------------------------------
- * Header
- * ------------------------------------------------------------------------- */
-
-.header {
-  margin-bottom: 32px;
-  padding-bottom: 24px;
-  border-bottom: 1px solid #e5e5e5;
-}
-
-.title {
-  margin: 0 0 6px;
-  font-size: 24px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: #171717;
-}
-
-.subtitle {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.5;
-  color: #525252;
-}
 
 /* -------------------------------------------------------------------------
  * Subtitle inline elements

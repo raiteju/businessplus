@@ -4,10 +4,31 @@
  * Server Component. Fetches one banner, calls `notFound()` when the
  * id does not resolve, and renders three sections:
  *
- *   1. A breadcrumb back to the list.
- *   2. The header (title = the slot's label, subtitle = the window).
- *   3. The edit form, delegating to `<BannerForm mode="edit">`.
- *   4. A danger zone at the bottom with `<DeleteBannerButton>`.
+ *   1. The shared header.
+ *   2. The edit form, delegating to `<BannerForm mode="edit">`.
+ *   3. A danger zone at the bottom with `<DeleteBannerButton>`.
+ *
+ * ---------------------------------------------------------------------
+ * THE HEADER AND WRAPPER ARE NOW SHARED
+ * ---------------------------------------------------------------------
+ *
+ *   Before this revision, this file carried an inline `<nav>` for the
+ *   breadcrumb and an `<header>` block with an `<h1>` and a subtitle
+ *   paragraph. So did the sibling create/edit routes.
+ *
+ *   The header markup and its styles now live in
+ *   `components/admin/AdminPageHeader.tsx`. This file passes four
+ *   props and delegates:
+ *
+ *     backHref   --  '/admin/banners'
+ *     backLabel  --  'Banners'
+ *     title      --  SLOT_LABELS[banner.slot]
+ *     subtitle   --  the prose paragraph describing banner editing
+ *
+ *   The route-level wrapper (`.wrapper`) has also been extracted to
+ *   `components/admin/AdminRouteWrapper.tsx` so the four create/edit
+ *   routes no longer need a companion `page.module.css` file for the
+ *   shell.
  *
  * ---------------------------------------------------------------------
  * WHY A SERVER COMPONENT PAGE + CLIENT FORM
@@ -44,9 +65,6 @@
  *   the key (not just `id`) means the remount fires on EVERY save,
  *   not only when the operator navigates between banners.
  *
- *   Same pattern as `ServiceForm`, `CategoryForm`, and `CountryForm`
- *   in the admin console.
- *
  * ---------------------------------------------------------------------
  * WHY THE DANGER ZONE IS BELOW THE FORM, NOT INSIDE IT
  * ---------------------------------------------------------------------
@@ -59,22 +77,9 @@
  *   confirm step exists to prevent.
  *
  *   A visually separated danger zone at the bottom is the standard
- *   admin-console idiom -- GitHub's repo settings, Stripe's
- *   account-deletion flow, and Vercel's project settings all use the
- *   same shape. The operator has to scroll past the entire form to
- *   reach it, which is the correct physical distance for a
+ *   admin-console idiom. The operator has to scroll past the entire
+ *   form to reach it, which is the correct physical distance for a
  *   destructive action.
- *
- * ---------------------------------------------------------------------
- * WHY NO PENDING-STATE FOR THE FETCH
- * ---------------------------------------------------------------------
- *
- *   Server Components do not render a loading state -- the page
- *   either renders or it does not. If the fetch is slow, Next.js
- *   renders the nearest `<Suspense>` boundary (the admin layout
- *   provides one). There is no "spinner" for the operator to see
- *   because the page component is not a client component that could
- *   render one.
  *
  * ---------------------------------------------------------------------
  * WHAT THIS PAGE DOES NOT DO
@@ -84,17 +89,15 @@
  *   - No client state. Everything interactive lives in the form or
  *     the delete button.
  *   - No inline preview of the banner. The operator already sees the
- *     image inside the form's picker, and a second render of the
- *     same image above the fold would be redundant.
+ *     image inside the form's picker.
  *   - No history / revisions. Banners do not carry a version
- *     history -- see `Banner.model.ts` "WHY THERE IS NO UNIQUE
- *     INDEX" for the schema rationale (banners are ephemeral
- *     marketing placements, not versioned records).
+ *     history.
  */
 
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
+import { AdminPageHeader } from '../../../../../components/admin/AdminPageHeader';
+import { AdminRouteWrapper } from '../../../../../components/admin/AdminRouteWrapper';
 import { BannerForm } from '../../../../../components/admin/BannerForm';
 import { DeleteBannerButton } from '../../../../../components/admin/DeleteBannerButton';
 import { fetchAdminBannerById } from '../../../../../lib/admin-banners';
@@ -164,25 +167,22 @@ export default async function BannerDetailRoute({
   }
 
   return (
-    <div className={styles.wrapper}>
-      <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-        <Link href="/admin/banners" className={styles.breadcrumbLink}>
-          ← Back to banners
-        </Link>
-      </nav>
-
-      <header className={styles.header}>
-        <h1 className={styles.title}>{SLOT_LABELS[banner.slot]}</h1>
-        <p className={styles.subtitle}>
-          Edit this banner&rsquo;s image, window, priority, and target
-          city. Changes are live on the next request after save.
-        </p>
-      </header>
+    <AdminRouteWrapper>
+      <AdminPageHeader
+        backHref="/admin/banners"
+        backLabel="Banners"
+        title={SLOT_LABELS[banner.slot]}
+        subtitle={
+          <>
+            Edit this banner&rsquo;s image, window, priority, and target
+            city. Changes are live on the next request after save.
+          </>
+        }
+      />
 
       {/*
        * The form is keyed on `${id}:${updatedAt}` so a successful
-       * save triggers a remount with fresh seeds. See "WHY THE FORM
-       * IS KEYED ON ${id}:${updatedAt}" in the file header.
+       * save triggers a remount with fresh seeds.
        */}
       <BannerForm
         key={`${banner.id}:${banner.updatedAt}`}
@@ -208,6 +208,6 @@ export default async function BannerDetailRoute({
           bannerLabel={SLOT_LABELS[banner.slot]}
         />
       </section>
-    </div>
+    </AdminRouteWrapper>
   );
 }

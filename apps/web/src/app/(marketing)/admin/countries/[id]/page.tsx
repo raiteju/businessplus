@@ -5,6 +5,29 @@
  * wrapper around `CountryForm` (a Client Component).
  *
  * ---------------------------------------------------------------------
+ * THE HEADER AND WRAPPER ARE NOW SHARED
+ * ---------------------------------------------------------------------
+ *
+ *   Before this revision, this file carried an inline `<header>` block
+ *   with a back link, a title, an identity meta row (code + slug), and
+ *   a cross-link to the city list.
+ *
+ *   The header markup and its styles now live in
+ *   `components/admin/AdminPageHeader.tsx`. This file passes four
+ *   props and delegates:
+ *
+ *     backHref   --  '/admin/countries'
+ *     backLabel  --  'Countries'
+ *     title      --  country.name
+ *     subtitle   --  a React fragment containing the identity meta
+ *                    (code + slug) and the cross-link.
+ *
+ *   The route-level wrapper (`.wrapper`) has also been extracted to
+ *   `components/admin/AdminRouteWrapper.tsx` so the four create/edit
+ *   routes no longer need a companion `page.module.css` file for the
+ *   shell.
+ *
+ * ---------------------------------------------------------------------
  * 404 -> notFound()
  * ---------------------------------------------------------------------
  *
@@ -18,9 +41,7 @@
  *   fetcher (network, timeout, 5xx, malformed response) propagates
  *   as an ApiError and bubbles to the error boundary -- exactly
  *   the right UI for "the API is unreachable", distinct from "this
- *   country does not exist". Do not wrap the fetch in a try/catch;
- *   the two failure classes need different UIs and the framework
- *   already routes them correctly.
+ *   country does not exist".
  *
  * ---------------------------------------------------------------------
  * WHY <CountryForm> IS KEYED ON `${country.id}:${country.updatedAt}`
@@ -34,43 +55,12 @@
  *   React reuses the form instance (same tree position, same
  *   component type) and does NOT re-run the initializers.
  *
- *   Without a key, the form's local field values would silently
- *   diverge from the server state after any refresh that was not
- *   triggered by the form's own submit. Concrete scenarios:
- *
- *     - The operator opens the edit page in two tabs. They save in
- *       tab A. Tab B refreshes (via some future revalidation) and
- *       receives the new country data -- but the form still shows
- *       the OLD values until the operator manually reloads.
- *
- *     - A future cross-cutting feature (live collaboration,
- *       websocket push) changes the country out from under the
- *       form. The refresh delivers the new data; the form ignores
- *       it.
- *
  *   The key forces React to remount the form when EITHER the id OR
  *   the updatedAt changes. A new key -> new instance -> fresh
  *   useState seed -> the form reflects the current server state.
  *
- *   WHY `updatedAt` RATHER THAN A CHECKSUM OF THE FIELDS: because
- *   `updatedAt` changes on EVERY successful write, and the only
- *   thing we actually care about is "did the server-side state
- *   change since we last saw it?". Mongoose's `timestamps: true`
- *   guarantees `updatedAt` is bumped by every `findByIdAndUpdate`,
- *   even a no-op PATCH. So `updatedAt` is the most precise
- *   available signal.
- *
- *   WHY NOT JUST `id`: because the ID never changes on an edit.
- *   Keying only on id would mean the form never remounts after a
- *   successful edit -- the exact bug this key exists to prevent.
- *
- *   Same pattern as `admin/users/[id]/page.tsx`'s
- *   `key={`${user.id}:${user.role}`}` and
- *   `admin/providers/[id]/page.tsx`'s
- *   `key={`${provider.id}:${provider.verificationStatus}`}`.
- *
  * ---------------------------------------------------------------------
- * CROSS-LINK TO THE CITY LIST (SHIPPED THIS SLICE)
+ * CROSS-LINK TO THE CITY LIST
  * ---------------------------------------------------------------------
  *
  *   The header now renders a "View cities in this country" link
@@ -78,52 +68,6 @@
  *   detects the `?countryId=` param and renders a scope banner
  *   above the filter tabs ("Showing cities in Germany (DE)."),
  *   with a "Show all cities" escape hatch.
- *
- *   The link is a FORWARD navigation to a related resource, not a
- *   back link -- so it renders at the BOTTOM of the header, uses
- *   the forward arrow (after the text), and takes the blue
- *   register the filter tabs use. The back link at the top of the
- *   header stays grey and reads as "go up"; this link reads as
- *   "go deeper into this country's data".
- *
- *   WHY A QUERY PARAM, NOT A NESTED ROUTE
- *
- *     `/admin/cities?countryId=X` was chosen over
- *     `/admin/countries/X/cities`:
- *
- *       1. The city list page already exists at `/admin/cities`
- *          (shipped this slice) and already accepts
- *          `?countryId=`. The link is a one-line addition, no new
- *          route file, no new layout.
- *
- *       2. The city list is the SAME page regardless of scope.
- *          The country-scope banner is a filter, not a different
- *          page. A nested route would duplicate the list markup.
- *
- *       3. The escape hatch is trivial -- "Show all cities" drops
- *          the query param and lands on the unfiltered list.
- *
- *     If a genuine "country workspace" surface ever lands (charts,
- *     aggregate metrics, city-creation shortcuts scoped to one
- *     country), a nested route starts to earn its keep. Today it
- *     is a filter, not a workspace.
- *
- * ---------------------------------------------------------------------
- * WHY NO REDIRECT-ON-SUCCESS LOGIC HERE
- * ---------------------------------------------------------------------
- *
- *   The form's own `handleSubmit` calls `router.refresh()` on
- *   success. This page never sees the result of the submission; it
- *   just re-renders with fresh props when the refresh fires.
- *
- * ---------------------------------------------------------------------
- * WHY NO `export const dynamic = 'force-dynamic'`
- * ---------------------------------------------------------------------
- *
- *   The parent layout is already force-dynamic (it reads cookies
- *   for the role gate), and `authedApiFetch` uses `cache: 'no-store'`
- *   by default. A page cannot be LESS dynamic than its layout, and
- *   this page's fetch is not cached to begin with.
  *
  * ---------------------------------------------------------------------
  * WHAT THIS FILE DOES NOT DO
@@ -139,6 +83,8 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
+import { AdminPageHeader } from '../../../../../components/admin/AdminPageHeader';
+import { AdminRouteWrapper } from '../../../../../components/admin/AdminRouteWrapper';
 import { CountryForm } from '../../../../../components/admin/CountryForm';
 import { fetchAdminCountryById } from '../../../../../lib/admin-countries';
 
@@ -148,11 +94,6 @@ import styles from './page.module.css';
 // Route props
 // -----------------------------------------------------------------------------
 
-/**
- * Next.js 16 route props for a dynamic segment. `params` is a
- * Promise that resolves to the segment's typed payload; awaiting it
- * inside the component body is the current App Router contract.
- */
 interface CountryDetailRouteProps {
   readonly params: Promise<{ readonly id: string }>;
 }
@@ -173,33 +114,32 @@ export default async function CountryDetailRoute({
   }
 
   return (
-    <div className={styles.wrapper}>
-      <header className={styles.header}>
-        <Link href="/admin/countries" className={styles.backLink}>
-          <span aria-hidden="true">&larr;</span> Countries
-        </Link>
-
-        <div className={styles.identity}>
-          <h1 className={styles.title}>{country.name}</h1>
-          <div className={styles.identityMeta}>
-            <span className={styles.codeBadge}>{country.code}</span>
-            <span className={styles.slug}>/{country.slug}</span>
+    <AdminRouteWrapper>
+      <AdminPageHeader
+        backHref="/admin/countries"
+        backLabel="Countries"
+        title={country.name}
+        subtitle={
+          <div className={styles.identity}>
+            <div className={styles.identityMeta}>
+              <span className={styles.codeBadge}>{country.code}</span>
+              <span className={styles.slug}>/{country.slug}</span>
+            </div>
+            <Link
+              href={`/admin/cities?countryId=${country.id}`}
+              className={styles.crossLink}
+            >
+              View cities in this country{' '}
+              <span aria-hidden="true">&rarr;</span>
+            </Link>
           </div>
-        </div>
-
-        <Link
-          href={`/admin/cities?countryId=${country.id}`}
-          className={styles.crossLink}
-        >
-          View cities in this country{' '}
-          <span aria-hidden="true">&rarr;</span>
-        </Link>
-      </header>
+        }
+      />
 
       <CountryForm
         key={`${country.id}:${country.updatedAt}`}
         country={country}
       />
-    </div>
+    </AdminRouteWrapper>
   );
 }

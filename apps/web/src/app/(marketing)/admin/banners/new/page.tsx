@@ -5,6 +5,28 @@
  * the form itself to `<BannerForm>` (a Client Component).
  *
  * ---------------------------------------------------------------------
+ * THE HEADER AND WRAPPER ARE NOW SHARED
+ * ---------------------------------------------------------------------
+ *
+ *   Before this revision, this file carried an inline `<nav>` for the
+ *   breadcrumb and an `<header>` block with an `<h1>` and a subtitle
+ *   paragraph. So did the sibling create/edit routes.
+ *
+ *   The header markup and its styles now live in
+ *   `components/admin/AdminPageHeader.tsx` and
+ *   `components/admin/AdminPageHeader.module.css`. This file passes
+ *   four props and delegates:
+ *
+ *     backHref   --  '/admin/banners'
+ *     backLabel  --  'Banners'
+ *     title      --  'New banner'
+ *     subtitle   --  the prose paragraph describing banner creation
+ *
+ *   The route-level wrapper (`.wrapper`) has also been extracted to
+ *   `components/admin/AdminRouteWrapper.tsx` so the four create/edit
+ *   routes no longer need a companion `page.module.css` file.
+ *
+ * ---------------------------------------------------------------------
  * WHY A SERVER COMPONENT PAGE + CLIENT FORM
  * ---------------------------------------------------------------------
  *
@@ -24,8 +46,7 @@
  *       state for a list that never changes between sessions.
  *
  *     - No interactivity exists at the page level. The shell is
- *       static: a title, a subtitle, a "Back to banners" link, then
- *       the form.
+ *       static: a title, a subtitle, a back link, then the form.
  *
  *   The FORM is a Client Component because:
  *
@@ -87,34 +108,17 @@
  *   from scratch with empty fields -- which is exactly what they
  *   expect on a create screen.
  *
- *   The `key` pattern remains in the EDIT page (a later file in
- *   this slice).
- *
  * ---------------------------------------------------------------------
- * WHAT THIS PAGE DOES NOT DO
+ * METADATA
  * ---------------------------------------------------------------------
  *
- *   - No auth check. The admin layout above this route reads the
- *     cookie and rejects non-admins before this page renders.
- *
- *   - No client state. Every interactive element lives in the form.
- *
- *   - No breadcrumbs. Same discipline as every other admin page in
- *     the console -- the sidebar carries the section identity, and
- *     the page's `<h1>` carries the specific view.
- *
- *   - No "cancel" affordance at the page level. The form owns its
- *     action buttons (Save / Cancel) so the two live next to each
- *     other visually. The "Back to banners" link at the top is a
- *     secondary escape hatch for a mis-click.
+ *   Static title only. The admin console is not indexed.
  */
 
-import Link from 'next/link';
-
+import { AdminPageHeader } from '../../../../../components/admin/AdminPageHeader';
+import { AdminRouteWrapper } from '../../../../../components/admin/AdminRouteWrapper';
 import { BannerForm } from '../../../../../components/admin/BannerForm';
 import { fetchAllCitiesGrouped } from '../../../../../lib/geo';
-
-import styles from './page.module.css';
 
 // -----------------------------------------------------------------------------
 // Page
@@ -131,23 +135,15 @@ export default async function NewBannerRoute() {
   const cityGroups = await fetchAllCitiesGrouped();
 
   return (
-    <div className={styles.wrapper}>
-      <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-        <Link href="/admin/banners" className={styles.breadcrumbLink}>
-          ← Back to banners
-        </Link>
-      </nav>
-
-      <header className={styles.header}>
-        <h1 className={styles.title}>New banner</h1>
-        <p className={styles.subtitle}>
-          Pick a slot, optionally a city, and set a time window. New
-          banners are created active — use the banner detail page to
-          turn one off without deleting it.
-        </p>
-      </header>
+    <AdminRouteWrapper>
+      <AdminPageHeader
+        backHref="/admin/banners"
+        backLabel="Banners"
+        title="New banner"
+        subtitle="Pick a slot, optionally a city, and set a time window. New banners are created active — use the banner detail page to turn one off without deleting it."
+      />
 
       <BannerForm mode="create" cityGroups={cityGroups} />
-    </div>
+    </AdminRouteWrapper>
   );
 }

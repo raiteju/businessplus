@@ -9,84 +9,26 @@
  *
  * Palette matches the rest of the admin console.
  *
- * -----------------------------------------------------------------------
- * HEADER STRUCTURE -- SAME AS /admin/countries/[id], PLUS ONE LINE
- * -----------------------------------------------------------------------
+ * -------------------------------------------------------------------------
+ * WHY THE HEADER CLASSES ARE GONE
+ * -------------------------------------------------------------------------
  *
- *   Same identity cluster as the country edit page: back link,
- *   title (the entity's name), then a meta line. The single
- *   addition is the trailing "in CountryName" span, rendered
- *   because a city's identity includes its parent -- the parent
- *   is IMMUTABLE and does not appear as a form field, so the
- *   header is the only place the operator sees which country
- *   this city belongs to.
+ *   Before the AdminPageHeader migration slice, this file carried the
+ *   page shell (.wrapper, .header, .backLink, .title, .identity) and
+ *   the subtitle classes.
+ *
+ *   Those classes styled the inline markup in page.tsx that has since
+ *   been replaced by the shared <AdminPageHeader> and
+ *   <AdminRouteWrapper> components.
+ *
+ *   This file's remaining job is to style the specific inline
+ *   elements -- the parent country code pill, the slug, and the "in
+ *   CountryName" span -- that are passed into the subtitle prop.
  */
 
-/* ----------------------------------------------------------------------- */
-/* Wrapper                                                                  */
-/* ----------------------------------------------------------------------- */
-
-.wrapper {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  padding: 24px 0;
-}
-
-/* ----------------------------------------------------------------------- */
-/* Header                                                                   */
-/* ----------------------------------------------------------------------- */
-
-.header {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding-bottom: 20px;
-  border-bottom: 1px solid #e5e7eb;
-}
-
-.backLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  align-self: flex-start;
-  font-size: 13px;
-  font-weight: 500;
-  color: #6b7280;
-  text-decoration: none;
-  transition: color 120ms ease;
-}
-
-.backLink:hover {
-  color: #111827;
-}
-
-.backLink:focus-visible {
-  outline: 2px solid #2563eb;
-  outline-offset: 2px;
-  border-radius: 3px;
-}
-
-/* ----------------------------------------------------------------------- */
-/* Identity cluster (name + parent code + slug + parent name)             */
-/* ----------------------------------------------------------------------- */
-
-.identity {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.title {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 600;
-  line-height: 1.25;
-  letter-spacing: -0.01em;
-  color: #111827;
-  word-break: break-word;
-}
+/* -------------------------------------------------------------------------
+ * Identity meta (parent code pill + slug + parent name)
+ * ------------------------------------------------------------------------- */
 
 .identityMeta {
   display: flex;

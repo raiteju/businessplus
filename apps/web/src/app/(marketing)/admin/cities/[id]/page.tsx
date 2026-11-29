@@ -5,6 +5,29 @@
  * wrapper around `CityForm` (a Client Component).
  *
  * ---------------------------------------------------------------------
+ * THE HEADER AND WRAPPER ARE NOW SHARED
+ * ---------------------------------------------------------------------
+ *
+ *   Before this revision, this file carried an inline `<header>` block
+ *   with a back link, a title, and an identity meta row (parent
+ *   country code + slug + parent name).
+ *
+ *   The header markup and its styles now live in
+ *   `components/admin/AdminPageHeader.tsx`. This file passes four
+ *   props and delegates:
+ *
+ *     backHref   --  '/admin/cities'
+ *     backLabel  --  'Cities'
+ *     title      --  city.name
+ *     subtitle   --  a React fragment containing the identity meta
+ *                    (code + slug + parent name).
+ *
+ *   The route-level wrapper (`.wrapper`) has also been extracted to
+ *   `components/admin/AdminRouteWrapper.tsx` so the four create/edit
+ *   routes no longer need a companion `page.module.css` file for the
+ *   shell.
+ *
+ * ---------------------------------------------------------------------
  * 404 -> notFound()
  * ---------------------------------------------------------------------
  *
@@ -18,9 +41,7 @@
  *   fetcher (network, timeout, 5xx, malformed response) propagates
  *   as an ApiError and bubbles to the error boundary -- exactly
  *   the right UI for "the API is unreachable", distinct from "this
- *   city does not exist". Do not wrap the fetch in a try/catch;
- *   the two failure classes need different UIs and the framework
- *   already routes them correctly.
+ *   city does not exist".
  *
  * ---------------------------------------------------------------------
  * WHY THE PARENT COUNTRY IS NOT A FORM FIELD
@@ -61,32 +82,8 @@
  *   tree position, same component type) and does NOT re-run the
  *   initializers.
  *
- *   Without a key, the form's local field values would silently
- *   diverge from the server state after any refresh that was not
- *   triggered by the form's own submit.
- *
  *   The key forces React to remount the form when EITHER the id OR
- *   the updatedAt changes. Same pattern as every sibling admin
- *   edit page -- see `admin/countries/[id]/page.tsx` "WHY
- *   <CountryForm> IS KEYED ON `${country.id}:${country.updatedAt}`"
- *   for the full rationale.
- *
- * ---------------------------------------------------------------------
- * WHY NO REDIRECT-ON-SUCCESS LOGIC HERE
- * ---------------------------------------------------------------------
- *
- *   The form's own `handleSubmit` calls `router.refresh()` on
- *   success. This page never sees the result of the submission; it
- *   just re-renders with fresh props when the refresh fires.
- *
- * ---------------------------------------------------------------------
- * WHY NO `export const dynamic = 'force-dynamic'`
- * ---------------------------------------------------------------------
- *
- *   The parent layout is already force-dynamic (it reads cookies
- *   for the role gate), and `authedApiFetch` uses `cache: 'no-store'`
- *   by default. A page cannot be LESS dynamic than its layout, and
- *   this page's fetch is not cached to begin with.
+ *   the updatedAt changes.
  *
  * ---------------------------------------------------------------------
  * WHAT THIS FILE DOES NOT DO
@@ -97,15 +94,12 @@
  *   - No Server Action calls. All mutations go through the form.
  *   - No delete affordance. Deactivation (`isActive: false`) is
  *     the terminal operation -- see the shared-types file header.
- *   - No "back to parent country" link in the header. The country
- *     detail page's cross-link TO this city list is delivered
- *     separately as part of this slice; the reciprocal navigation
- *     is available via the country code pill on the list row.
  */
 
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
+import { AdminPageHeader } from '../../../../../components/admin/AdminPageHeader';
+import { AdminRouteWrapper } from '../../../../../components/admin/AdminRouteWrapper';
 import { CityForm } from '../../../../../components/admin/CityForm';
 import { fetchAdminCityById } from '../../../../../lib/admin-cities';
 
@@ -115,11 +109,6 @@ import styles from './page.module.css';
 // Route props
 // -----------------------------------------------------------------------------
 
-/**
- * Next.js 16 route props for a dynamic segment. `params` is a
- * Promise that resolves to the segment's typed payload; awaiting it
- * inside the component body is the current App Router contract.
- */
 interface CityDetailRouteProps {
   readonly params: Promise<{ readonly id: string }>;
 }
@@ -140,14 +129,12 @@ export default async function CityDetailRoute({
   }
 
   return (
-    <div className={styles.wrapper}>
-      <header className={styles.header}>
-        <Link href="/admin/cities" className={styles.backLink}>
-          <span aria-hidden="true">&larr;</span> Cities
-        </Link>
-
-        <div className={styles.identity}>
-          <h1 className={styles.title}>{city.name}</h1>
+    <AdminRouteWrapper>
+      <AdminPageHeader
+        backHref="/admin/cities"
+        backLabel="Cities"
+        title={city.name}
+        subtitle={
           <div className={styles.identityMeta}>
             <span className={styles.codeBadge}>{city.countryCode}</span>
             <span className={styles.slug}>/{city.slug}</span>
@@ -155,14 +142,14 @@ export default async function CityDetailRoute({
               in {city.countryName}
             </span>
           </div>
-        </div>
-      </header>
+        }
+      />
 
       <CityForm
         key={`${city.id}:${city.updatedAt}`}
         mode="edit"
         city={city}
       />
-    </div>
+    </AdminRouteWrapper>
   );
 }

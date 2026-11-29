@@ -7,6 +7,27 @@
  * flow.
  *
  * ---------------------------------------------------------------------
+ * THE HEADER AND WRAPPER ARE NOW SHARED
+ * ---------------------------------------------------------------------
+ *
+ *   Before this revision, this file carried an inline `<header>` block
+ *   with a back link, a title, and a subtitle paragraph.
+ *
+ *   The header markup and its styles now live in
+ *   `components/admin/AdminPageHeader.tsx`. This file passes four
+ *   props and delegates:
+ *
+ *     backHref   --  '/admin/countries'
+ *     backLabel  --  'Countries'
+ *     title      --  'Enable a country'
+ *     subtitle   --  the prose paragraph explaining country enablement
+ *
+ *   The route-level wrapper (`.wrapper`) has also been extracted to
+ *   `components/admin/AdminRouteWrapper.tsx` so the four create/edit
+ *   routes no longer need a companion `page.module.css` file for the
+ *   shell.
+ *
+ * ---------------------------------------------------------------------
  * WHAT THIS PAGE REPLACES
  * ---------------------------------------------------------------------
  *
@@ -21,9 +42,6 @@
  *   type a country into existence; they turn one on. The picker is
  *   the surface that reflects this model.
  *
- *   The old form still exists as `CountryForm mode="edit"`, used by
- *   `/admin/countries/[id]`. It is no longer used in create mode.
- *
  * ---------------------------------------------------------------------
  * WHY THIS PAGE IS SO SMALL
  * ---------------------------------------------------------------------
@@ -37,10 +55,6 @@
  *        client waterfall).
  *     3. Render page chrome (back link, title, subtitle).
  *     4. Hand off to `<CountryPicker entries={...} />`.
- *
- *   Same shape as the sibling pages. The chrome belongs here because
- *   it is route-level; the picker belongs in the Client Component
- *   because it is behavior.
  *
  * ---------------------------------------------------------------------
  * WHY THE FETCH HAPPENS HERE, NOT IN THE CLIENT COMPONENT
@@ -66,68 +80,18 @@
  *        `useEffect`.
  *
  * ---------------------------------------------------------------------
- * WHY NO `searchParams`
+ * METADATA
  * ---------------------------------------------------------------------
  *
- *   The picker's search is CLIENT-SIDE (see `CountryPicker.tsx`
- *   "WHY SEARCH IS CLIENT-SIDE"). There is nothing in the URL to
- *   read -- no pagination, no filter tabs, no saved state. A
- *   `searchParams` prop would be dead weight.
- *
- *   If we ever move search server-side (catalog > ~2000 entries),
- *   this page gains `searchParams`, and `fetchAdminCountryPicker`
- *   gains a `{ search }` param. Until then, nothing.
- *
- * ---------------------------------------------------------------------
- * WHY NO `notFound()` HANDLING
- * ---------------------------------------------------------------------
- *
- *   There is no id in this route. A fetch failure (network, 5xx)
- *   propagates as an `ApiError` and bubbles to Next.js's error
- *   boundary -- the correct UI for "the API is unreachable", and
- *   distinct from "this country does not exist" (which is what
- *   `notFound()` is for, and which this route cannot produce).
- *
- *   Same discipline as every other Server Component that does a
- *   read without a specific id to resolve.
- *
- * ---------------------------------------------------------------------
- * WHY NO `export const dynamic = 'force-dynamic'`
- * ---------------------------------------------------------------------
- *
- *   The parent layout (`admin/layout.tsx`) reads cookies for the
- *   role gate and is already force-dynamic. A page cannot be LESS
- *   dynamic than its parent layout. The fetch here uses
- *   `authedApiFetch` (`cache: 'no-store'`), which is also
- *   sufficient on its own.
- *
- *   The explicit export would be redundant.
- *
- * ---------------------------------------------------------------------
- * THE "ENABLE" VOCABULARY
- * ---------------------------------------------------------------------
- *
- *   The page title is "Enable a country", not "New country". The
- *   subtitle explains what enabling does in one sentence.
- *
- *   Vocabulary matters here. "New country" implies the operator is
- *   creating a country -- a thing the platform has now made
- *   unnecessary. "Enable a country" matches the operation the
- *   server actually performs (create-or-activate, transparent to
- *   the caller) and the mental model the operator should have
- *   ("turn this market on").
- *
- *   The header button on `/admin/countries` is relabeled in the
- *   same commit for the same reason.
+ *   Static title only. The admin console is not indexed.
  */
 
 import type { Metadata } from 'next';
-import Link from 'next/link';
 
+import { AdminPageHeader } from '../../../../../components/admin/AdminPageHeader';
+import { AdminRouteWrapper } from '../../../../../components/admin/AdminRouteWrapper';
 import { CountryPicker } from '../../../../../components/admin/CountryPicker';
 import { fetchAdminCountryPicker } from '../../../../../lib/admin-countries';
-
-import styles from './page.module.css';
 
 // -----------------------------------------------------------------------------
 // Metadata
@@ -150,28 +114,19 @@ export default async function EnableCountryPage() {
   // composition rules.
   //
   // The fetch throws on any API failure -- network, timeout, 5xx --
-  // and the error bubbles to Next.js's error boundary. See "WHY NO
-  // notFound() HANDLING" in the file header.
+  // and the error bubbles to Next.js's error boundary.
   const entries = await fetchAdminCountryPicker();
 
   return (
-    <div className={styles.wrapper}>
-      <header className={styles.header}>
-        <Link href="/admin/countries" className={styles.backLink}>
-          <span aria-hidden="true">&larr;</span> Countries
-        </Link>
-        <div>
-          <h1 className={styles.title}>Enable a country</h1>
-          <p className={styles.subtitle}>
-            Pick a country to turn on. Enabling a market makes it
-            selectable for customers and available to providers.
-            Countries whose currency is not yet supported by the
-            platform appear greyed out.
-          </p>
-        </div>
-      </header>
+    <AdminRouteWrapper>
+      <AdminPageHeader
+        backHref="/admin/countries"
+        backLabel="Countries"
+        title="Enable a country"
+        subtitle="Pick a country to turn on. Enabling a market makes it selectable for customers and available to providers. Countries whose currency is not yet supported by the platform appear greyed out."
+      />
 
       <CountryPicker entries={entries} />
-    </div>
+    </AdminRouteWrapper>
   );
 }

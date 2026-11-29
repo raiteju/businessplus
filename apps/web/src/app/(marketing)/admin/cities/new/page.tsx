@@ -6,6 +6,27 @@
  * Client Component for the interactive form flow.
  *
  * ---------------------------------------------------------------------
+ * THE HEADER AND WRAPPER ARE NOW SHARED
+ * ---------------------------------------------------------------------
+ *
+ *   Before this revision, this file carried an inline `<header>` block
+ *   with a back link, a title, and a subtitle paragraph.
+ *
+ *   The header markup and its styles now live in
+ *   `components/admin/AdminPageHeader.tsx`. This file passes four
+ *   props and delegates:
+ *
+ *     backHref   --  '/admin/cities'
+ *     backLabel  --  'Cities'
+ *     title      --  'New city'
+ *     subtitle   --  the prose paragraph explaining city creation
+ *
+ *   The route-level wrapper (`.wrapper`) has also been extracted to
+ *   `components/admin/AdminRouteWrapper.tsx` so the four create/edit
+ *   routes no longer need a companion `page.module.css` file for the
+ *   shell.
+ *
+ * ---------------------------------------------------------------------
  * WHAT THIS PAGE IS (AND IS NOT)
  * ---------------------------------------------------------------------
  *
@@ -17,9 +38,6 @@
  *
  *   The vocabulary follows: the title is "New city" and the header
  *   button on `/admin/cities` reads "New city" -- not "Enable".
- *   Same distinction the country slice documents in the opposite
- *   direction. See `admin/countries/new/page.tsx` "THE ENABLE
- *   VOCABULARY" for the country-side reasoning.
  *
  * ---------------------------------------------------------------------
  * WHY THIS PAGE IS SO SMALL
@@ -80,9 +98,7 @@
  *   If the platform ever has more than 100 active countries, this
  *   becomes a paging problem: the `<select>` would silently omit
  *   the tail. At that point, the fix is a searchable picker (like
- *   `CountryPicker`) rather than a native `<select>`. Tracked as
- *   a follow-up the moment active-country count approaches 100 --
- *   not worth engineering against today.
+ *   `CountryPicker`) rather than a native `<select>`.
  *
  * ---------------------------------------------------------------------
  * WHY NO `searchParams`
@@ -92,12 +108,6 @@
  *   read -- no filter, no pre-filled country from a deep link.
  *   A `searchParams` prop would be dead weight.
  *
- *   If a future slice wants `/admin/cities/new?countryId=X` as a
- *   pre-fill entry point (e.g. from a "Create a city in Germany"
- *   link on the country detail page), this page gains
- *   `searchParams` and threads the initial `countryId` into
- *   `CityForm`'s default state. Until then, nothing.
- *
  * ---------------------------------------------------------------------
  * WHY NO `notFound()` HANDLING
  * ---------------------------------------------------------------------
@@ -105,11 +115,7 @@
  *   There is no id in this route. A fetch failure (network, 5xx)
  *   propagates as an `ApiError` and bubbles to Next.js's error
  *   boundary -- the correct UI for "the API is unreachable", and
- *   distinct from "this city does not exist" (which is what
- *   `notFound()` is for, and which this route cannot produce).
- *
- *   Same discipline as every other Server Component that does a
- *   read without a specific id to resolve.
+ *   distinct from "this city does not exist".
  *
  * ---------------------------------------------------------------------
  * WHY NO `export const dynamic = 'force-dynamic'`
@@ -125,12 +131,11 @@
  */
 
 import type { Metadata } from 'next';
-import Link from 'next/link';
 
+import { AdminPageHeader } from '../../../../../components/admin/AdminPageHeader';
+import { AdminRouteWrapper } from '../../../../../components/admin/AdminRouteWrapper';
 import { CityForm } from '../../../../../components/admin/CityForm';
 import { fetchAdminCountries } from '../../../../../lib/admin-countries';
-
-import styles from './page.module.css';
 
 // -----------------------------------------------------------------------------
 // Metadata
@@ -159,22 +164,15 @@ export default async function NewCityPage() {
   });
 
   return (
-    <div className={styles.wrapper}>
-      <header className={styles.header}>
-        <Link href="/admin/cities" className={styles.backLink}>
-          <span aria-hidden="true">&larr;</span> Cities
-        </Link>
-        <div>
-          <h1 className={styles.title}>New city</h1>
-          <p className={styles.subtitle}>
-            Add a city to an active country. The city becomes
-            selectable by customers and available to providers in
-            that market once it is active.
-          </p>
-        </div>
-      </header>
+    <AdminRouteWrapper>
+      <AdminPageHeader
+        backHref="/admin/cities"
+        backLabel="Cities"
+        title="New city"
+        subtitle="Add a city to an active country. The city becomes selectable by customers and available to providers in that market once it is active."
+      />
 
       <CityForm mode="create" countries={countriesResult.countries} />
-    </div>
+    </AdminRouteWrapper>
   );
 }
