@@ -14,9 +14,9 @@
  *   width-hugs its content. On narrow viewports the row collapses
  *   to a column stack (see the media query at the bottom).
  *
- *   Rows are `<li>` elements inside the page's `<ul>`, so this
- *   stylesheet does NOT reset `list-style` on the parent -- the
- *   page's list container handles that.
+ *   Rows are now `<li>` wrapping an `<a>` (the `.row` class is on
+ *   the `<a>`). This ensures the entire card is clickable without
+ *   breaking list semantics.
  *
  * ---------------------------------------------------------------------
  * STATUS PILL COLORS -- MATCH JobRow.tsx PALETTE
@@ -30,11 +30,6 @@
  *     amber  -> waiting on user
  *     grey   -> dead / no action
  *     slate  -> reversed
- *
- *   Keeping the two surfaces visually identical means a support
- *   agent reading both does not have to relearn the colors per
- *   surface. If JobRow's palette ever changes, this file must be
- *   updated in lockstep.
  *
  * ---------------------------------------------------------------------
  * TOKENS
@@ -56,13 +51,23 @@
   border: 1px solid var(--color-border-subtle, #e5e7eb);
   border-radius: 10px;
   background: var(--color-surface, #ffffff);
-  list-style: none;
-  transition: border-color 120ms ease, box-shadow 120ms ease;
+  
+  /* Link resets */
+  text-decoration: none;
+  color: inherit;
+  
+  transition: border-color 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
 }
 
 .row:hover {
   border-color: var(--color-border-strong, #d1d5db);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  background: var(--color-surface-hover, #f9fafb);
+}
+
+.row:focus-visible {
+  outline: 2px solid var(--color-interactive-primary-bg, #2563eb);
+  outline-offset: 2px;
 }
 
 /* -- Left: identity, description, date -- */

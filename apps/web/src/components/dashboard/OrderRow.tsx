@@ -17,13 +17,9 @@
  *     - Status pill (color-coded by `OrderStatus`)
  *     - Created timestamp, formatted via `formatDateTime`
  *
- *   Out (deliberate -- a future slice):
- *     - Link to `/account/orders/[id]`. That detail page does not
- *       exist yet. Adding the anchor now would ship a 404. The
- *       row will become a link once the detail route ships, at
- *       which point this component grows a `<Link>` wrapper or is
- *       replaced by an inline pattern in the page. No premature
- *       abstraction here.
+ *   Out:
+ *     - Link to `/account/orders/[id]`. The entire row is now a
+ *       clickable `<Link>` that navigates to the order detail page.
  *
  * ---------------------------------------------------------------------
  * WHY A SHARED COMPONENT (NOT INLINE IN THE PAGE)
@@ -36,12 +32,6 @@
  *   page's "your new order" banner). Extracting the row now keeps
  *   the class names and the format conventions in one file rather
  *   than scattering them across every future surface.
- *
- *   The extraction is not speculative -- the checkout-return page
- *   (next in this slice) already needs to render a single Order in
- *   the same visual language. When it lands, it will render
- *   `<OrderRow order={order} />` inside its own list container
- *   rather than duplicating the fields.
  *
  * ---------------------------------------------------------------------
  * WHY ALL THE LABEL MAPS LIVE IN THIS FILE
@@ -69,11 +59,6 @@
  *     failed / cancelled-> grey   (dead, no action)
  *     refunded          -> slate  (reversed, money returned)
  *
- *   A provider scanning a hundred rows needs to spot the amber ones
- *   (something needs their attention) and the green ones (money
- *   moved) at a glance. Matching `JobRow`'s status pill palette keeps
- *   the two surfaces visually consistent.
- *
  * ---------------------------------------------------------------------
  * REF SHORTENING -- LAST 8, UPPERCASED
  * ---------------------------------------------------------------------
@@ -89,11 +74,9 @@
  *   Uppercase because the codebase renders all human-facing
  *   identifiers in uppercase (see `REF-JB#####` on quote requests).
  *   Consistency for support staff reading across surfaces.
- *
- *   The full ObjectId is not shown -- it is 24 chars of noise to a
- *   human. Support can resolve the short ref via a log search; the
- *   short form is a recognition aid, not a canonical key.
  */
+
+import Link from 'next/link';
 
 import type {
   Order,
@@ -174,32 +157,34 @@ export function OrderRow({ order }: OrderRowProps) {
   const description = describeItems(order.items);
 
   return (
-    <li className={styles.row}>
-      {/* -- Left: identity + description + date -- */}
-      <div className={styles.info}>
-        <div className={styles.titleLine}>
-          <span className={styles.ref}>#{refShort}</span>
-          <span className={styles.kind}>{kindLabel}</span>
+    <li>
+      <Link href={`/account/orders/${order.id}`} className={styles.row}>
+        {/* -- Left: identity + description + date -- */}
+        <div className={styles.info}>
+          <div className={styles.titleLine}>
+            <span className={styles.ref}>#{refShort}</span>
+            <span className={styles.kind}>{kindLabel}</span>
+          </div>
+          <span className={styles.description}>{description}</span>
+          <span className={styles.date}>
+            {formatDateTime(order.createdAt)}
+          </span>
         </div>
-        <span className={styles.description}>{description}</span>
-        <span className={styles.date}>
-          {formatDateTime(order.createdAt)}
-        </span>
-      </div>
 
-      {/* -- Right: amount + status pill -- */}
-      <div className={styles.summary}>
-        <span className={styles.amount}>{formatMoney(order.total)}</span>
-        <span
-          className={
-            statusClass !== undefined
-              ? `${styles.statusPill} ${statusClass}`
-              : styles.statusPill
-          }
-        >
-          {statusLabel}
-        </span>
-      </div>
+        {/* -- Right: amount + status pill -- */}
+        <div className={styles.summary}>
+          <span className={styles.amount}>{formatMoney(order.total)}</span>
+          <span
+            className={
+              statusClass !== undefined
+                ? `${styles.statusPill} ${statusClass}`
+                : styles.statusPill
+            }
+          >
+            {statusLabel}
+          </span>
+        </div>
+      </Link>
     </li>
   );
 }
