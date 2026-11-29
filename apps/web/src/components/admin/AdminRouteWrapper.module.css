@@ -1,0 +1,25 @@
+/*
+ * @businessplus/web -- AdminRouteWrapper styles
+ *
+ * Companion module for components/admin/AdminRouteWrapper.tsx.
+ *
+ * ---------------------------------------------------------------------
+ * WHY THIS FILE EXISTS
+ * ---------------------------------------------------------------------
+ *
+ *   The four admin create/edit routes (`/admin/pages/new`,
+ *   `/admin/pages/[id]`, `/admin/blogs/new`, `/admin/blogs/[id]`) all
+ *   wrapped their content in the exact same `<div className={styles.wrapper}>`.
+ *
+ *   That wrapper rule has been extracted here so the route-level
+ *   `page.module.css` files can be safely deleted. This file is the
+ *   single source of truth for the layout of the admin create/edit
+ *   route shells.
+ */
+
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 24px 0;
+}

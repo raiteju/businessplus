@@ -8,7 +8,7 @@
  * `<PageForm initial={page} />`.
  *
  * ---------------------------------------------------------------------
- * THE HEADER IS NOW SHARED
+ * THE HEADER AND WRAPPER ARE NOW SHARED
  * ---------------------------------------------------------------------
  *
  *   Before this revision, this file carried an inline
@@ -32,6 +32,10 @@
  *
  *   See `AdminPageHeader.tsx`'s file header for the extraction
  *   rationale and the "all-or-nothing breadcrumb" reasoning.
+ *
+ *   The route-level wrapper (`.wrapper`) has also been extracted to
+ *   `components/admin/AdminRouteWrapper.tsx` so the four create/edit
+ *   routes no longer need a companion `page.module.css` file.
  *
  *   Note the create/edit asymmetry in the header's optional slots:
  *   the create route uses `subtitle` (a prose paragraph), the edit
@@ -142,10 +146,9 @@
 import { notFound } from 'next/navigation';
 
 import { AdminPageHeader } from '../../../../../components/admin/AdminPageHeader';
+import { AdminRouteWrapper } from '../../../../../components/admin/AdminRouteWrapper';
 import { PageForm } from '../../../../../components/admin/PageForm';
 import { fetchAdminPageById } from '../../../../../lib/admin-pages';
-
-import styles from './page.module.css';
 
 // -----------------------------------------------------------------------------
 // Route props
@@ -176,7 +179,7 @@ export default async function EditPageRoute({ params }: EditPageRouteProps) {
   }
 
   return (
-    <div className={styles.wrapper}>
+    <AdminRouteWrapper>
       <AdminPageHeader
         backHref="/admin/pages"
         backLabel="Pages"
@@ -190,6 +193,6 @@ export default async function EditPageRoute({ params }: EditPageRouteProps) {
       />
 
       <PageForm key={page.id} initial={page} />
-    </div>
+    </AdminRouteWrapper>
   );
 }

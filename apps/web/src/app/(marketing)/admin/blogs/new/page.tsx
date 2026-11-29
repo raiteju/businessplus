@@ -8,7 +8,7 @@
  * presence of `initial` IS the mode" rationale.
  *
  * ---------------------------------------------------------------------
- * THE HEADER IS NOW SHARED
+ * THE HEADER AND WRAPPER ARE NOW SHARED
  * ---------------------------------------------------------------------
  *
  *   Before this revision, this file carried an inline
@@ -29,8 +29,9 @@
  *     subtitle   --  the JSX fragment below (contains <strong>draft</strong>,
  *                    which is why the prop is ReactNode, not string)
  *
- *   See `AdminPageHeader.tsx`'s file header for the extraction
- *   rationale and the "why ReactNode" reasoning.
+ *   The route-level wrapper (`.wrapper`) has also been extracted to
+ *   `components/admin/AdminRouteWrapper.tsx` so the four create/edit
+ *   routes no longer need a companion `page.module.css` file.
  *
  * ---------------------------------------------------------------------
  * THIS FILE IS THE SHORTEST ROUTE IN THE BLOG CMS. ON PURPOSE.
@@ -90,9 +91,8 @@
  */
 
 import { AdminPageHeader } from '../../../../../components/admin/AdminPageHeader';
+import { AdminRouteWrapper } from '../../../../../components/admin/AdminRouteWrapper';
 import { BlogForm } from '../../../../../components/admin/BlogForm';
-
-import styles from './page.module.css';
 
 // -----------------------------------------------------------------------------
 // Route
@@ -100,7 +100,7 @@ import styles from './page.module.css';
 
 export default function NewBlogRoute() {
   return (
-    <div className={styles.wrapper}>
+    <AdminRouteWrapper>
       <AdminPageHeader
         backHref="/admin/blogs"
         backLabel="Blogs"
@@ -114,6 +114,6 @@ export default function NewBlogRoute() {
       />
 
       <BlogForm />
-    </div>
+    </AdminRouteWrapper>
   );
 }
