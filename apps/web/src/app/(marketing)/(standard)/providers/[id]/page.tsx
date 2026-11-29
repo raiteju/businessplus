@@ -48,7 +48,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { fetchPublicProvider } from '../../../../../lib/providers';
-import { initials } from '../../../../../lib/initials';
+import { initialsOf } from '../../../../../lib/initials';
 
 import styles from './page.module.css';
 
@@ -100,7 +100,7 @@ export default async function ProviderProfilePage({
             />
           ) : (
             <div className={styles.avatarPlaceholder}>
-              {initials(provider.name)}
+              {initialsOf(provider.name, '')}
             </div>
           )}
 

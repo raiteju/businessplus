@@ -28,13 +28,18 @@
  *   -- the flag sticks `true` and the button never re-enables.
  *
  * ---------------------------------------------------------------------
- * PROVIDER PROFILE LINK
+ * PROVIDER PROFILE LINK -- CURRENTLY BLOCKED
  * ---------------------------------------------------------------------
  *
- *   Both the avatar and the business name link to the provider's
- *   public profile page (`/providers/[id]`). This allows the
- *   customer to evaluate the provider's full reputation before
- *   accepting or rejecting the bid.
+ *   We want to link the provider name/avatar to `/providers/[id]`.
+ *   However, the `QuotationProviderSnapshot` type (which powers this
+ *   card) does not include the provider's `id`. It only carries
+ *   `businessName`, `rating`, and `reviewCount` to keep the
+ *   quotation payload light.
+ *
+ *   Until the API denormalizes the `id` into the snapshot, this card
+ *   renders the avatar and name as static markup. A future slice
+ *   will add `providerId` to the snapshot and wire up the link.
  *
  * ---------------------------------------------------------------------
  * DURATION DISPLAY
@@ -110,7 +115,6 @@
  */
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import type {
@@ -298,25 +302,16 @@ export function QuotationCard({ quotation }: QuotationCardProps) {
   return (
     <article className={styles.card}>
       {/* -- Avatar -- */}
-      <Link
-        href={`/providers/${quotation.provider.id}`}
-        className={styles.avatar}
-        aria-label={`View ${quotation.provider.businessName} profile`}
-      >
+      <div className={styles.avatar} aria-hidden="true">
         <span className={styles.avatarInitial}>
           {initialOf(quotation.provider.businessName)}
         </span>
-      </Link>
+      </div>
 
       {/* -- Provider + message -- */}
       <div className={styles.details}>
         <h3 className={styles.providerName}>
-          <Link
-            href={`/providers/${quotation.provider.id}`}
-            className={styles.providerLink}
-          >
-            {quotation.provider.businessName}
-          </Link>
+          {quotation.provider.businessName}
         </h3>
         <div
           className={styles.ratingRow}

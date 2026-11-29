@@ -79,14 +79,6 @@
   border-radius: 50%;
   overflow: hidden;
   flex-shrink: 0;
-  
-  /* Link resets */
-  text-decoration: none;
-  transition: background-color 120ms ease;
-}
-
-.avatar:hover {
-  background-color: #d1d5db;
 }
 
 .avatarInitial {
@@ -131,15 +123,6 @@
   .providerName {
     white-space: normal;
   }
-}
-
-.providerLink {
-  color: inherit;
-  text-decoration: none;
-}
-
-.providerLink:hover {
-  text-decoration: underline;
 }
 
 .ratingRow {
