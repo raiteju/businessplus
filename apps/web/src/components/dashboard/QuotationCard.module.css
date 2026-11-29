@@ -26,47 +26,17 @@
  *     - Error banner (conditional)
  *     - Action row OR terminal status tag
  *
- *   The card is a CSS Grid (not Flexbox) because the three-column
- *   top row and the full-width rows below it need a shared alignment
- *   context. Every "full-width" class spans all columns with
- *   `grid-column: 1 / -1`, which auto-adjusts at the mobile
- *   breakpoint where the grid drops from three columns to two.
- *
  * ---------------------------------------------------------------------
  * MESSAGE PREVIEW TRUNCATION -- BOTH PREFIXED AND STANDARD
  * ---------------------------------------------------------------------
  *
- *   `.messagePreview` clamps to two lines. Firefox has supported the
- *   unprefixed `line-clamp` property since v68; Safari and older
- *   Chrome still require `-webkit-line-clamp` paired with
- *   `display: -webkit-box` and `-webkit-box-orient: vertical`.
- *
- *   Both properties are declared. Without the standard one, Firefox
- *   ignores the clamp entirely and a long provider message renders
- *   at full length, which breaks the card's vertical rhythm in a
- *   quote-comparison list where every row is expected to be the same
- *   height.
+ *   `.messagePreview` clamps to two lines. Both properties are declared.
  *
  * ---------------------------------------------------------------------
  * TOKENS
  * ---------------------------------------------------------------------
  *
- *   Same palette as the rest of the Web app:
- *
- *      #0058f9  -- primary blue
- *      #0046c7  -- primary blue hover
- *      #eff6ff  -- very light blue
- *      #0f172a  -- near-black text
- *      #4b5563  -- muted body text
- *      #6b7280  -- lighter muted
- *      #9ca3af  -- placeholder grey
- *      #d1d5db  -- default border grey
- *      #e5e7eb  -- lighter border grey
- *      #f3f4f6  -- surface grey
- *      #f9fafb  -- lighter surface
- *      #ffffff  -- card white
- *      #fbbf24  -- star gold
- *      #047857  -- success green (best-value tag text)
+ *   Same palette as the rest of the Web app.
  */
 
 /* ---------------------------------------------------------------------
@@ -109,6 +79,14 @@
   border-radius: 50%;
   overflow: hidden;
   flex-shrink: 0;
+  
+  /* Link resets */
+  text-decoration: none;
+  transition: background-color 120ms ease;
+}
+
+.avatar:hover {
+  background-color: #d1d5db;
 }
 
 .avatarInitial {
@@ -153,6 +131,15 @@
   .providerName {
     white-space: normal;
   }
+}
+
+.providerLink {
+  color: inherit;
+  text-decoration: none;
+}
+
+.providerLink:hover {
+  text-decoration: underline;
 }
 
 .ratingRow {
@@ -203,9 +190,6 @@
 
 /* ---------------------------------------------------------------------
  * Price column
- *
- * Vertical stack, right-aligned on desktop. On mobile the column
- * moves under the provider details and left-aligns.
  * --------------------------------------------------------------------- */
 
 .priceColumn {
@@ -241,11 +225,6 @@
 
 /* ---------------------------------------------------------------------
  * Duration tag
- *
- * Sits between the price pill and the optional "Best Value" tag.
- * Muted grey so it reads as supporting info, not as a second price.
- * The size matches the message-preview text scale so the two pieces
- * of context (duration, provider message) feel like the same tier.
  * --------------------------------------------------------------------- */
 
 .durationTag {
@@ -266,23 +245,7 @@
 }
 
 /* ---------------------------------------------------------------------
- * Attachments -- full-width row above the error banner
- *
- * Spans every grid column via `grid-column: 1 / -1` so the
- * `AttachmentGrid` inside gets the full width of the card. This is
- * load-bearing: without the span, the wrapper would land in the
- * next available single column (the narrow `details` column) and
- * squeeze the grid into a stripe.
- *
- * The `1 / -1` form (rather than the literal `1 / 4`) is used so the
- * rule auto-adjusts when the mobile media query drops the grid to
- * two columns. Same technique `.errorBanner`, `.actionRow`, and
- * `.terminalTag` already use.
- *
- * `align-self: start` overrides the parent grid's `align-items:
- * center` -- without it, if the attachment row were ever the
- * tallest element, the other row items would stretch oddly around
- * it. Explicit start anchors everything to the top of its own row.
+ * Attachments
  * --------------------------------------------------------------------- */
 
 .attachmentSection {
@@ -291,19 +254,6 @@
   padding-top: 4px;
 }
 
-/*
- * The `AttachmentGrid` component renders its own section heading and
- * margin block. Inside a card, its default outer margin reads as
- * extra breathing room that is already provided by the parent grid
- * gap. Strip the bottom margin so the card does not carry a double
- * gap between the attachment row and the error/action row below it.
- *
- * Uses `:last-child` on the grid's own `.section` class -- but that
- * class is module-scoped to the grid, so this rule reaches in via
- * the direct-child chain instead. Scoped with `.attachmentSection >`
- * so it only affects THIS instance (an `AttachmentGrid` elsewhere on
- * the page keeps its default margins).
- */
 .attachmentSection > section {
   margin-bottom: 0;
 }
@@ -344,7 +294,7 @@
 }
 
 /* ---------------------------------------------------------------------
- * Buttons -- shared base
+ * Buttons
  * --------------------------------------------------------------------- */
 
 .btnBestValue,

@@ -1,0 +1,188 @@
+/*
+ * @businessplus/web -- provider public profile page styles
+ *
+ * Layout for the customer-facing provider profile page.
+ * Includes the main profile card, trust stats, and empty states.
+ */
+
+/* ─────────────────────────────────────────────────────────────────
+ * Page shell
+ * ───────────────────────────────────────────────────────────────── */
+
+.wrapper {
+  padding: 48px 0;
+  max-width: 800px;
+  margin: 0 auto;
+  color: var(--bp-color-text-primary, #111827);
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Header
+ * ───────────────────────────────────────────────────────────────── */
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: 40px;
+  padding-bottom: 32px;
+  border-bottom: 1px solid var(--bp-color-border-subtle, #e5e7eb);
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--bp-color-text-tertiary, #6b7280);
+  text-decoration: none;
+  transition: color 120ms ease;
+}
+
+.backLink:hover {
+  color: var(--bp-color-interactive-primary-bg, #2563eb);
+  text-decoration: underline;
+}
+
+.profileHeader {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+@media (max-width: 600px) {
+  .profileHeader {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+  }
+}
+
+.avatar {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--bp-color-surface-subtle, #f3f4f6);
+  border: 2px solid var(--bp-color-surface-default, #ffffff);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  flex-shrink: 0;
+}
+
+.avatarPlaceholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: var(--bp-color-interactive-primary-bg-subtle, #eff6ff);
+  color: var(--bp-color-interactive-primary-bg, #2563eb);
+  font-size: 32px;
+  font-weight: 600;
+  border: 2px solid var(--bp-color-surface-default, #ffffff);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  flex-shrink: 0;
+}
+
+.titleContainer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.title {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.location {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  color: var(--bp-color-text-secondary, #4b5563);
+}
+
+.locationIcon {
+  color: var(--bp-color-text-tertiary, #9ca3af);
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Trust Stats
+ * ───────────────────────────────────────────────────────────────── */
+
+.statsGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-bottom: 40px;
+}
+
+@media (max-width: 600px) {
+  .statsGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.statCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--bp-color-surface-subtle, #f9fafb);
+  border: 1px solid var(--bp-color-border-subtle, #e5e7eb);
+  border-radius: var(--bp-radius-lg, 12px);
+  text-align: center;
+}
+
+.statValue {
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--bp-color-text-primary, #111827);
+  line-height: 1.2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.statLabel {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--bp-color-text-tertiary, #6b7280);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-top: 8px;
+}
+
+.starIcon {
+  color: #f59e0b; /* Amber */
+  width: 24px;
+  height: 24px;
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Content Sections
+ * ───────────────────────────────────────────────────────────────── */
+
+.section {
+  margin-bottom: 40px;
+}
+
+.sectionTitle {
+  margin: 0 0 16px;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--bp-color-text-primary, #111827);
+}
+
+.sectionBody {
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--bp-color-text-secondary, #4b5563);
+}

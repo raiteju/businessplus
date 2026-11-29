@@ -28,6 +28,15 @@
  *   -- the flag sticks `true` and the button never re-enables.
  *
  * ---------------------------------------------------------------------
+ * PROVIDER PROFILE LINK
+ * ---------------------------------------------------------------------
+ *
+ *   Both the avatar and the business name link to the provider's
+ *   public profile page (`/providers/[id]`). This allows the
+ *   customer to evaluate the provider's full reputation before
+ *   accepting or rejecting the bid.
+ *
+ * ---------------------------------------------------------------------
  * DURATION DISPLAY
  * ---------------------------------------------------------------------
  *
@@ -36,16 +45,6 @@
  *   verbatim as "4 hours", "2 weeks", "1 month" - no unit
  *   conversion, no integer-day collapse.
  *
- *   Rendered under the price pill. Price and duration are the two
- *   numbers a customer compares when choosing between competing
- *   bids; keeping them stacked in the same column minimises eye
- *   travel.
- *
- *   Absent when the provider did not specify a duration (the field
- *   is optional). Not rendered as "Not specified" -- a placeholder
- *   adds visual noise to a card that is otherwise clean, and the
- *   customer can infer the omission from the message.
- *
  * ---------------------------------------------------------------------
  * ATTACHMENTS
  * ---------------------------------------------------------------------
@@ -53,28 +52,7 @@
  *   Providers can attach site photos, spec PDFs, or credentials to
  *   a quotation. Those attachments render below the
  *   avatar/details/price row through `components/shared/
- *   AttachmentGrid` -- a Client Component that renders images as
- *   square thumbnails and PDFs as file tiles. Each tile opens in a
- *   new tab.
- *
- *   Full-width row: the grid spans the full width of the card,
- *   rather than being squeezed into the narrow `details` column.
- *   Attachments are visual evidence and benefit from horizontal
- *   space; the CSS forces `.attachmentSection` to span all grid
- *   columns (see the companion module).
- *
- *   Self-hiding guard: the wrapper renders only when
- *   `attachmentPublicIds.length > 0`. The grid itself ALSO
- *   self-hides when every id fails URL resolution (misconfigured
- *   cloud name), but the outer guard is what prevents an empty
- *   `.attachmentSection` from eating a grid row.
- *
- *   Data flow: the field reaches this component through
- *   `QuotationCustomerRow.attachmentPublicIds`, which was added in
- *   the same change that wired this renderer. Before that, the
- *   Web-side adapter (`lib/quotation.ts` -> `toCustomerRow`) dropped
- *   the field on the way from the full `Quotation` to the compact
- *   row shape, and the customer never saw provider attachments.
+ *   AttachmentGrid`.
  *
  * ---------------------------------------------------------------------
  * AUTO-VIEW -- FIRE-AND-FORGET ON MOUNT
@@ -83,38 +61,18 @@
  *   When the customer opens the detail page, every quotation in
  *   `submitted` status is marked as `viewed` in the background.
  *
- *   The effect:
- *     - Fires once per quotation ID per page session. See "STRICT
- *       MODE DEDUPE" below for why the module-level guard exists.
- *     - Skips the whole call when status is not `submitted`.
- *     - Never surfaces an error. `viewQuotation` is a background
- *       signal, not a user action.
- *     - Uses a `cancelled` flag so an in-flight call cannot fire
- *       `router.refresh()` after the card unmounts.
- *
- *   The API's `POST /quotations/:id/view` is idempotent -- a repeat
- *   call does NOT refresh `viewedAt` (smoke test T2).
+ *   See "STRICT MODE DEDUPE" below for why the module-level guard exists.
  *
  * ---------------------------------------------------------------------
  * STRICT MODE DEDUPE -- WHY A MODULE-LEVEL Set
  * ---------------------------------------------------------------------
  *
  *   React Strict Mode (default in Next.js dev builds) intentionally
- *   double-invokes every `useEffect` -- mount, cleanup, mount -- to
- *   surface side-effect bugs. Without a dedupe guard, our effect
- *   fires twice per quotation: the first mount's `router.refresh()`
- *   has not returned yet when the second mount runs, so both mounts
- *   observe `status: 'submitted'` and both call `viewQuotation`.
+ *   double-invokes every `useEffect`. Without a dedupe guard, our
+ *   effect fires twice per quotation.
  *
- *   `useRef` does not solve this -- the ref is reinitialised on the
- *   second mount. A `useState` flag has the same problem. Only
- *   module-level state, which survives Strict Mode's artificial
+ *   Only module-level state, which survives Strict Mode's artificial
  *   unmount/remount cycle, is durable across both invocations.
- *
- *   The Set is only MUTATED inside a `useEffect` -- post-hydration,
- *   client-side, never during render. No render logic READS from
- *   it. It resets on a full page reload, which is the desired
- *   behavior.
  *
  * ---------------------------------------------------------------------
  * INLINE CONFIRM -- MATCHES THE ADDRESS-DELETE PATTERN
@@ -132,9 +90,7 @@
  *   Every action returns the updated quotation, but this component
  *   does NOT merge that payload into local state. Instead it calls
  *   `router.refresh()` on success and lets the Server Component
- *   re-render with fresh data. The accept cascade touches sibling
- *   quotations and the parent quote request, so a single-quotation
- *   merge would leave sibling cards stale.
+ *   re-render with fresh data.
  *
  * ---------------------------------------------------------------------
  * STATUS-DRIVEN RENDERING
@@ -150,14 +106,11 @@
  * ---------------------------------------------------------------------
  *
  *   `formatMoney` and `initialOf` are copies of the helpers in
- *   `dashboard/jobs/[id]/page.tsx`. Duplicating two tiny pure
- *   functions across two files beats extracting a `lib/format.ts`
- *   that half the codebase would import. When a third caller
- *   appears, extract.
+ *   `dashboard/jobs/[id]/page.tsx`.
  */
 
 import { useEffect, useState } from 'react';
-
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import type {
@@ -192,8 +145,6 @@ const autoViewedIds = new Set<string>();
 
 /**
  * Human-readable labels for each duration unit, singular and plural.
- * The card renders `value` + the matching label. See "DURATION
- * DISPLAY" in the file header.
  */
 const DURATION_UNIT_LABELS: Record<
   DurationUnit,
@@ -347,16 +298,25 @@ export function QuotationCard({ quotation }: QuotationCardProps) {
   return (
     <article className={styles.card}>
       {/* -- Avatar -- */}
-      <div className={styles.avatar} aria-hidden="true">
+      <Link
+        href={`/providers/${quotation.provider.id}`}
+        className={styles.avatar}
+        aria-label={`View ${quotation.provider.businessName} profile`}
+      >
         <span className={styles.avatarInitial}>
           {initialOf(quotation.provider.businessName)}
         </span>
-      </div>
+      </Link>
 
       {/* -- Provider + message -- */}
       <div className={styles.details}>
         <h3 className={styles.providerName}>
-          {quotation.provider.businessName}
+          <Link
+            href={`/providers/${quotation.provider.id}`}
+            className={styles.providerLink}
+          >
+            {quotation.provider.businessName}
+          </Link>
         </h3>
         <div
           className={styles.ratingRow}
@@ -392,10 +352,7 @@ export function QuotationCard({ quotation }: QuotationCardProps) {
       {/*
         -- Attachments --
         Full-width row. Outer guard on `.length > 0` prevents an
-        empty wrapper from consuming a grid row. The grid itself
-        ALSO self-hides when every id fails URL resolution, but that
-        case is a misconfiguration and rare -- the outer guard
-        covers the common "no attachments" path.
+        empty wrapper from consuming a grid row.
       */}
       {hasAttachments && (
         <div className={styles.attachmentSection}>
@@ -559,8 +516,7 @@ function StarRating({ rating }: { readonly rating: number }) {
 // -----------------------------------------------------------------------------
 
 /**
- * Whether the quotation is past the point of customer action. See
- * "STATUS-DRIVEN RENDERING" in the file header.
+ * Whether the quotation is past the point of customer action.
  */
 function isTerminalStatus(
   status: QuotationCustomerRow['status'],
@@ -588,17 +544,7 @@ function formatMoney(money: Money): string {
 }
 
 /**
- * Convert an `EstimatedDuration` into a display string. Renders the
- * value + the matching singular-or-plural label:
- *
- *   { value: 1, unit: 'hours' }  -> "1 hour"
- *   { value: 4, unit: 'hours' }  -> "4 hours"
- *   { value: 2, unit: 'weeks' }  -> "2 weeks"
- *   { value: 1, unit: 'months' } -> "1 month"
- *
- * No unit conversion happens here -- the provider chose the unit
- * deliberately, and collapsing weeks to days or hours to days would
- * undo that intent. See "DURATION DISPLAY" in the file header.
+ * Convert an `EstimatedDuration` into a display string.
  */
 function formatDuration(duration: EstimatedDuration): string {
   const labels = DURATION_UNIT_LABELS[duration.unit];
@@ -636,8 +582,6 @@ function statusTagLabel(
     case 'submitted':
     case 'viewed':
     case 'shortlisted':
-      // Unreachable in practice -- `isTerminalStatus` gates this
-      // function.
       return status;
   }
 }
@@ -660,7 +604,6 @@ function statusTagClass(
     case 'submitted':
     case 'viewed':
     case 'shortlisted':
-      // Unreachable -- see `statusTagLabel`.
       return '';
   }
 }
