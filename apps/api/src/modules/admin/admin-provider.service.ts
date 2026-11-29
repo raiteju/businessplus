@@ -119,6 +119,36 @@
  *   - NO history / revision tracking. The model tracks current
  *     state only. An audit-log collection is a separate concern.
  *
+ * ---------------------------------------------------------------------
+ * THE ERROR CLASS -- NOW AN ApiError SUBCLASS
+ * ---------------------------------------------------------------------
+ *
+ *   This file is the SIXTH migrated service in the errorHandler
+ *   migration tracked in `errorHandler.ts` "TRACKED FOLLOW-UP".
+ *   The previous slices were admin-city, admin-country,
+ *   admin-category, admin-service, and admin-service-area.
+ *
+ *   BEFORE: `AdminProviderError extends Error`, carrying a
+ *   machine-readable `code` field but NO `statusCode`. The service
+ *   threw these; the controller's errorHandler mapped the code to a
+ *   status via the shared `DOMAIN_ERROR_STATUS` table. Adding a
+ *   code without adding a status produced a runtime warn and a
+ *   500 fallback.
+ *
+ *   AFTER: `AdminProviderError extends ApiError`. The status is
+ *   baked into the instance at construction via the local
+ *   `PROVIDER_ERROR_STATUS` map, typed
+ *   `Record<AdminProviderErrorCode, number>` so an incomplete map
+ *   is a COMPILE error rather than a runtime fallback. The
+ *   errorHandler's first branch (`err instanceof ApiError`) catches
+ *   these instances, so the central `DOMAIN_ERROR_STATUS` table no
+ *   longer needs entries for any of the four provider codes.
+ *
+ *   THE CODE UNION IS UNCHANGED. Every throw site still says
+ *   `new AdminProviderError('PROVIDER_NOT_FOUND', msg)` -- the
+ *   constructor signature `(code, message)` is preserved. Only the
+ *   class's parent and internals changed.
+ *
  * WIRE SHAPE MAPPING
  *
  *   The repository returns lean ObjectIds and Dates. The mapper
@@ -141,6 +171,8 @@
  *   contract to `string | null` -- would burden every consumer with
  *   a null check that fires zero times.
  */
+
+import { ApiError } from '../../shared/core/ApiError';
 
 import {
   Types,
@@ -171,13 +203,10 @@ import type {
 // -----------------------------------------------------------------------
 
 /**
- * The complete set of error codes this service can emit. Mapped to
- * HTTP status codes by the controller.
- *
- *   PROVIDER_NOT_FOUND  -> 404
- *   CANNOT_ACT_ON_SELF  -> 400
- *   ALREADY_VERIFIED    -> 400
- *   ALREADY_REJECTED    -> 400
+ * The complete set of error codes this service can emit. Every code
+ * must have an entry in `PROVIDER_ERROR_STATUS` below -- the map is
+ * a total `Record<AdminProviderErrorCode, number>`, so an incomplete
+ * map is a compile error.
  */
 export type AdminProviderErrorCode =
   | 'PROVIDER_NOT_FOUND'
@@ -186,23 +215,45 @@ export type AdminProviderErrorCode =
   | 'ALREADY_REJECTED';
 
 /**
- * Service-layer error. Carries a machine-readable `code` alongside a
- * human-readable `message`. The controller inspects `code` (not the
- * message) to choose the HTTP status.
- *
- * Shape mirrors the existing admin-user.service error class -- a
- * future refactor could extract both to a shared
- * `AdminServiceError` base, but two instances do not yet justify the
- * abstraction (see handoff's "three examples rule" for utility
- * extraction).
+ * Code -> HTTP status. Exhaustive by type: adding a code to the
+ * union without adding a status here fails to compile. This is the
+ * local replacement for the central `DOMAIN_ERROR_STATUS` table
+ * previously consulted by `errorHandler.ts` for these four codes.
  */
-export class AdminProviderError extends Error {
-  public readonly code: AdminProviderErrorCode;
+const PROVIDER_ERROR_STATUS: Readonly<
+  Record<AdminProviderErrorCode, number>
+> = {
+  PROVIDER_NOT_FOUND: 404,
+  CANNOT_ACT_ON_SELF: 400,
+  ALREADY_VERIFIED: 400,
+  ALREADY_REJECTED: 400,
+};
 
+/**
+ * Service-layer error. Extends `ApiError` so it carries its own
+ * `statusCode` at construction -- `errorHandler`'s
+ * `err instanceof ApiError` branch catches it, and the central
+ * `DOMAIN_ERROR_STATUS` table no longer needs entries for these
+ * codes.
+ *
+ * The constructor signature is deliberately preserved from the
+ * pre-migration shape: `(code, message)`. Every throw site in this
+ * file is byte-identical to before the migration. Only the class's
+ * parent and internals changed -- see "THE ERROR CLASS" in the file
+ * header.
+ */
+export class AdminProviderError extends ApiError {
   constructor(code: AdminProviderErrorCode, message: string) {
-    super(message);
+    super(message, {
+      statusCode: PROVIDER_ERROR_STATUS[code],
+      code,
+      // Domain errors are business-rule violations, always raised
+      // deliberately. Same posture as the `DOMAIN_ERROR_STATUS`
+      // branch's `isOperational: true` in the pre-migration
+      // errorHandler.
+      isOperational: true,
+    });
     this.name = 'AdminProviderError';
-    this.code = code;
   }
 }
 

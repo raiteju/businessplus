@@ -137,14 +137,39 @@
  *   the caller would see after a real no-op write.
  *
  * ─────────────────────────────────────────────────────────────────
- * THE ERROR CLASS
+ * THE ERROR CLASS -- NOW AN ApiError SUBCLASS
  * ─────────────────────────────────────────────────────────────────
  *
- *   `AdminPlatformConfigError extends Error` carrying a
- *   machine-readable `code` union. Mirrors every other admin
- *   service's error class.
+ *   This file is the ELEVENTH migrated service in the errorHandler
+ *   migration tracked in `errorHandler.ts` "TRACKED FOLLOW-UP".
+ *   The previous slices were admin-city, admin-country,
+ *   admin-category, admin-service, admin-service-area,
+ *   admin-user (already using ApiError factories),
+ *   admin-provider, admin-pricing, admin-media, and
+ *   admin-moderation.
  *
- *   Codes this slice introduces and their intended HTTP mapping:
+ *   BEFORE: `AdminPlatformConfigError extends Error`, carrying a
+ *   machine-readable `code` field but NO `statusCode`. The service
+ *   threw these; the controller's errorHandler mapped the code to
+ *   a status via the shared `DOMAIN_ERROR_STATUS` table. Adding a
+ *   code without adding a status produced a runtime warn and a
+ *   500 fallback.
+ *
+ *   AFTER: `AdminPlatformConfigError extends ApiError`. The status
+ *   is baked into the instance at construction via the local
+ *   `PLATFORM_ERROR_STATUS` map, typed
+ *   `Record<AdminPlatformConfigErrorCode, number>` so an incomplete
+ *   map is a COMPILE error rather than a runtime fallback. The
+ *   errorHandler's first branch (`err instanceof ApiError`) catches
+ *   these instances, so the central `DOMAIN_ERROR_STATUS` table no
+ *   longer needs entries for any of the four platform-config codes.
+ *
+ *   THE CODE UNION IS UNCHANGED. Every throw site still says
+ *   `new AdminPlatformConfigError('PLATFORM_CONFIG_NOT_FOUND', msg)`
+ *   -- the constructor signature `(code, message)` is preserved.
+ *   Only the class's parent and internals changed.
+ *
+ *   Codes this slice emits (statuses now local to this file):
  *
  *     PLATFORM_CONFIG_NOT_FOUND              -> 500
  *     PLATFORM_FLAG_OVERRIDE_NOT_PERMITTED   -> 400
@@ -157,15 +182,6 @@
  *   the entitlement service treats a missing singleton as a
  *   boot-time problem. The admin console should surface it with the
  *   same severity.
- *
- *   The other three are 400-class because they are input-validation
- *   failures: the caller sent something the service will not
- *   silently accept.
- *
- *   `errorHandler.ts` must gain these four codes to
- *   `DOMAIN_ERROR_STATUS`. Until it does, they fall through to the
- *   loud "Unmapped domain error code" warn + 500 -- visible on the
- *   first request that triggers one.
  *
  * ─────────────────────────────────────────────────────────────────
  * WHAT THIS FILE DOES NOT DO
@@ -193,6 +209,8 @@
  *     no way to LEAVE maintenance mode.
  */
 
+import { ApiError } from '../../shared/core/ApiError';
+
 import {
   PLATFORM_MODE_PRESETS,
   getPlatformModePreset,
@@ -215,9 +233,10 @@ import type { PlatformConfigRow } from './admin-platform-config.repository';
 // -----------------------------------------------------------------------
 
 /**
- * The complete set of error codes this service can emit. Mapped to
- * HTTP status codes by `errorHandler.ts`'s `DOMAIN_ERROR_STATUS`.
- * See the file header "THE ERROR CLASS".
+ * The complete set of error codes this service can emit. Every code
+ * must have an entry in `PLATFORM_ERROR_STATUS` below -- the map is
+ * a total `Record<AdminPlatformConfigErrorCode, number>`, so an
+ * incomplete map is a compile error.
  */
 export type AdminPlatformConfigErrorCode =
   | 'PLATFORM_CONFIG_NOT_FOUND'
@@ -226,17 +245,49 @@ export type AdminPlatformConfigErrorCode =
   | 'PLATFORM_DEFAULT_CITY_INVALID';
 
 /**
- * Service-layer error. Carries a machine-readable `code` alongside
- * a human-readable `message`. The controller/errorHandler inspects
- * `code` (not the message) to choose the HTTP status.
+ * Code -> HTTP status. Exhaustive by type: adding a code to the
+ * union without adding a status here fails to compile. This is the
+ * local replacement for the central `DOMAIN_ERROR_STATUS` table
+ * previously consulted by `errorHandler.ts` for these four codes.
+ *
+ * `PLATFORM_CONFIG_NOT_FOUND` is a 500, not a 404 -- see "THE ERROR
+ * CLASS" in the file header. The other three are 400-class because
+ * they are input-validation failures.
  */
-export class AdminPlatformConfigError extends Error {
-  public readonly code: AdminPlatformConfigErrorCode;
+const PLATFORM_ERROR_STATUS: Readonly<
+  Record<AdminPlatformConfigErrorCode, number>
+> = {
+  PLATFORM_CONFIG_NOT_FOUND: 500,
+  PLATFORM_FLAG_OVERRIDE_NOT_PERMITTED: 400,
+  PLATFORM_DEFAULT_CITY_NOT_FOUND: 400,
+  PLATFORM_DEFAULT_CITY_INVALID: 400,
+};
 
+/**
+ * Service-layer error. Extends `ApiError` so it carries its own
+ * `statusCode` at construction -- `errorHandler`'s
+ * `err instanceof ApiError` branch catches it, and the central
+ * `DOMAIN_ERROR_STATUS` table no longer needs entries for these
+ * codes.
+ *
+ * The constructor signature is deliberately preserved from the
+ * pre-migration shape: `(code, message)`. Every throw site in this
+ * file is byte-identical to before the migration. Only the class's
+ * parent and internals changed -- see "THE ERROR CLASS" in the file
+ * header.
+ */
+export class AdminPlatformConfigError extends ApiError {
   constructor(code: AdminPlatformConfigErrorCode, message: string) {
-    super(message);
+    super(message, {
+      statusCode: PLATFORM_ERROR_STATUS[code],
+      code,
+      // Domain errors are business-rule violations, always raised
+      // deliberately. Same posture as the `DOMAIN_ERROR_STATUS`
+      // branch's `isOperational: true` in the pre-migration
+      // errorHandler.
+      isOperational: true,
+    });
     this.name = 'AdminPlatformConfigError';
-    this.code = code;
   }
 }
 

@@ -17,7 +17,7 @@
  *      repository does the join; this layer does the stringification.
  *
  * ---------------------------------------------------------------------
- * ONE ERROR CLASS, TWO CODES
+ * ONE ERROR CLASS, TWO CODES -- NOW AN ApiError SUBCLASS
  * ---------------------------------------------------------------------
  *
  *   `AdminServiceAreaError` carries a `code` string. The two codes
@@ -31,16 +31,44 @@
  *                                   The two cases are deliberately
  *                                   indistinguishable to the caller.
  *
- *   The single-class pattern matches `AdminCategoryError`,
- *   `AdminServiceError`, and `AdminMediaError` -- see Lesson #435.
- *   The `errorHandler.ts` `DOMAIN_ERROR_STATUS` map is the SINGLE
- *   SOURCE OF TRUTH for the HTTP status each code maps to.
+ *   This file is the FIFTH migrated service in the errorHandler
+ *   migration tracked in `errorHandler.ts` "TRACKED FOLLOW-UP".
+ *   The FIRST was `admin-city.service.ts`, the SECOND was
+ *   `admin-country.service.ts`, the THIRD was
+ *   `admin-category.service.ts`, the FOURTH was
+ *   `admin-service.service.ts`. This slice follows the identical
+ *   pattern.
  *
- *   `SERVICE_NOT_FOUND` is REUSED from `admin-service.service.ts` --
- *   same code string, same HTTP status (404). Lesson #435 documents
- *   the discipline: reuse code STRINGS across services even when the
- *   error CLASS differs. `errorHandler.ts` maps by code string; the
- *   class is a module-local detail.
+ *   BEFORE: `AdminServiceAreaError extends Error`, carrying a
+ *   machine-readable `code` field but NO `statusCode`. The service
+ *   threw these; the controller's errorHandler mapped the code to a
+ *   status via the shared `DOMAIN_ERROR_STATUS` table. Adding a
+ *   code without adding a status produced a runtime warn and a
+ *   500 fallback.
+ *
+ *   AFTER: `AdminServiceAreaError extends ApiError`. The status is
+ *   baked into the instance at construction via the local
+ *   `SERVICE_AREA_ERROR_STATUS` map, typed
+ *   `Record<AdminServiceAreaErrorCode, number>` so an incomplete map
+ *   is a COMPILE error rather than a runtime fallback. The
+ *   errorHandler's first branch (`err instanceof ApiError`) catches
+ *   these instances.
+ *
+ *   THE CODE UNION IS UNCHANGED. Every throw site still says
+ *   `new AdminServiceAreaError('SERVICE_NOT_FOUND', msg)` -- the
+ *   constructor signature `(code, message)` is preserved. Only the
+ *   class's parent and internals changed.
+ *
+ *   IMPORTANT: `SERVICE_NOT_FOUND` is REUSED from
+ *   `admin-service.service.ts` -- same code string, same HTTP
+ *   status (404). Lesson #435 documents the discipline: reuse code
+ *   STRINGS across services even when the error CLASS differs.
+ *   `errorHandler.ts` maps by code string; the class is a
+ *   module-local detail. Because this service is now migrated, the
+ *   shared `DOMAIN_ERROR_STATUS` map can no longer need the
+ *   `SERVICE_NOT_FOUND` entry either -- the previously-migrated
+ *   `admin-service.service.ts` is no longer emitting it via the
+ *   bare-Error path, and this slice now handles it internally.
  *
  * ---------------------------------------------------------------------
  * WHY THE PARENT SERVICE CHECK EXISTS
@@ -104,14 +132,6 @@
  *   becomes a requirement, it lands as a new collection, not as a
  *   signature change here.
  *
- *   The difference from moderation / media is real: a moderation
- *   decision is per-review and attributed to a specific admin; a
- *   pause toggle is a configuration change that is checked into
- *   version control via the seed script and the admin write. The
- *   audit story for a pause is "look at the git history of the
- *   seed" plus "look at the admin's session log" -- not a per-row
- *   field.
- *
  * ---------------------------------------------------------------------
  * WHAT THIS FILE DOES NOT DO
  * ---------------------------------------------------------------------
@@ -132,6 +152,7 @@
 
 import * as repo from './admin-service-area.repository';
 
+import { ApiError } from '../../shared/core/ApiError';
 import { Service } from '../../shared/models/Service.model';
 
 import type { AdminServiceAreaView } from '@businessplus/shared-types';
@@ -142,24 +163,58 @@ import type { EnrichedServiceArea } from './admin-service-area.repository';
 // -----------------------------------------------------------------------------
 
 /**
- * Every domain failure this service can signal carries a `code`
- * field. The `errorHandler.ts` middleware matches on that string to
- * pick the HTTP status; an unmapped code falls back to 500 with a
- * loud warn.
- *
- * `SERVICE_NOT_FOUND` is the same code string `admin-service.service.ts`
- * uses. The two errors have DIFFERENT classes (`AdminServiceError`
- * vs `AdminServiceAreaError`) but the SAME code string, because the
- * HTTP status is identical (404) and the semantic is identical ("the
- * service you named does not exist"). Lesson #435.
+ * The complete set of error codes this service can emit. Every code
+ * must have an entry in `SERVICE_AREA_ERROR_STATUS` below -- the map
+ * is a total `Record<AdminServiceAreaErrorCode, number>`, so an
+ * incomplete map is a compile error.
  */
-export class AdminServiceAreaError extends Error {
-  readonly code: string;
+export type AdminServiceAreaErrorCode =
+  | 'SERVICE_NOT_FOUND'
+  | 'SERVICE_AREA_NOT_FOUND';
 
-  constructor(code: string, message: string) {
-    super(message);
+/**
+ * Code -> HTTP status. Exhaustive by type: adding a code to the
+ * union without adding a status here fails to compile. This is the
+ * local replacement for the central `DOMAIN_ERROR_STATUS` table
+ * previously consulted by `errorHandler.ts` for these two codes.
+ */
+const SERVICE_AREA_ERROR_STATUS: Readonly<
+  Record<AdminServiceAreaErrorCode, number>
+> = {
+  SERVICE_NOT_FOUND: 404,
+  SERVICE_AREA_NOT_FOUND: 404,
+};
+
+/**
+ * Service-layer error. Extends `ApiError` so it carries its own
+ * `statusCode` at construction -- `errorHandler`'s
+ * `err instanceof ApiError` branch catches it.
+ *
+ * The constructor signature is deliberately preserved from the
+ * pre-migration shape: `(code, message)`. Every throw site in this
+ * file is byte-identical to before the migration. Only the class's
+ * parent and internals changed -- see "ONE ERROR CLASS, TWO CODES"
+ * in the file header.
+ *
+ * `SERVICE_NOT_FOUND` is the same code string
+ * `admin-service.service.ts` uses. The two errors have DIFFERENT
+ * classes (`AdminServiceError` vs `AdminServiceAreaError`) but the
+ * SAME code string, because the HTTP status is identical (404) and
+ * the semantic is identical ("the service you named does not
+ * exist"). Lesson #435.
+ */
+export class AdminServiceAreaError extends ApiError {
+  constructor(code: AdminServiceAreaErrorCode, message: string) {
+    super(message, {
+      statusCode: SERVICE_AREA_ERROR_STATUS[code],
+      code,
+      // Domain errors are business-rule violations, always raised
+      // deliberately. Same posture as the `DOMAIN_ERROR_STATUS`
+      // branch's `isOperational: true` in the pre-migration
+      // errorHandler.
+      isOperational: true,
+    });
     this.name = 'AdminServiceAreaError';
-    this.code = code;
   }
 }
 
@@ -173,10 +228,8 @@ export class AdminServiceAreaError extends Error {
  *
  * This is the ONE place in the slice that crosses from storage to
  * wire. The repository did the join and shaped the fields; this
- * mapper only stringifies the three Date fields and the four
- * ObjectIds (which the repository already converted, so no
- * `.toString()` here -- the repository's `EnrichedServiceArea`
- * carries them as strings).
+ * mapper only stringifies the three Date fields (the four ObjectIds
+ * arrive already as strings from the repository).
  *
  * Not exported -- the wire contract belongs to shared-types; the
  * enriched shape belongs to the repository. Exposing this would

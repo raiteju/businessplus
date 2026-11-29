@@ -102,10 +102,6 @@
  *   Same pattern as `admin-pricing.service`, which lets Mongoose
  *   errors propagate unwrapped.
  *
- *   Consequently this file does NOT import `ApiError` -- it never
- *   constructs one. Cloudinary's `ApiError`s reach the errorHandler
- *   via the propagate-through path, not through any symbol here.
- *
  * ─────────────────────────────────────────────────────────────────
  * PAGINATION -- REUSING THE USER-SCOPED CODES
  * ─────────────────────────────────────────────────────────────────
@@ -154,27 +150,42 @@
  *   whole point of the admin console.
  *
  * ─────────────────────────────────────────────────────────────────
- * THE ERROR CLASS
+ * THE ERROR CLASS -- NOW AN ApiError SUBCLASS
  * ─────────────────────────────────────────────────────────────────
  *
- *   `AdminMediaError extends Error` carrying a machine-readable
- *   `code` union. The controller/errorHandler inspects `code` (not
- *   the message) to choose the HTTP status. Mirrors `AdminPricingError`,
- *   `AdminCityError`, `AdminCountryError` exactly.
+ *   This file is the NINTH migrated service in the errorHandler
+ *   migration tracked in `errorHandler.ts` "TRACKED FOLLOW-UP".
+ *   The previous slices were admin-city, admin-country,
+ *   admin-category, admin-service, admin-service-area,
+ *   admin-user (already using ApiError factories),
+ *   admin-provider, and admin-pricing.
  *
- *   Codes this slice introduces and their intended HTTP mapping:
+ *   BEFORE: `AdminMediaError extends Error`, carrying a
+ *   machine-readable `code` field but NO `statusCode`. The service
+ *   threw these; the controller's errorHandler mapped the code to
+ *   a status via the shared `DOMAIN_ERROR_STATUS` table. Adding a
+ *   code without adding a status produced a runtime warn and a
+ *   500 fallback.
+ *
+ *   AFTER: `AdminMediaError extends ApiError`. The status is
+ *   baked into the instance at construction via the local
+ *   `MEDIA_ERROR_STATUS` map, typed
+ *   `Record<AdminMediaErrorCode, number>` so an incomplete map
+ *   is a COMPILE error rather than a runtime fallback. The
+ *   errorHandler's first branch (`err instanceof ApiError`) catches
+ *   these instances, so the central `DOMAIN_ERROR_STATUS` table no
+ *   longer needs entries for any of the three media codes.
+ *
+ *   THE CODE UNION IS UNCHANGED. Every throw site still says
+ *   `new AdminMediaError('MEDIA_NOT_FOUND', msg)` -- the
+ *   constructor signature `(code, message)` is preserved. Only the
+ *   class's parent and internals changed.
+ *
+ *   Codes this slice emits (statuses now local to this file):
  *
  *     MEDIA_NOT_FOUND        → 404
  *     INVALID_PAGE           → 422
  *     INVALID_PAGE_SIZE      → 422
- *
- *   The three codes MUST be present in `errorHandler.ts`'s
- *   `DOMAIN_ERROR_STATUS` map for the mapping to take effect. Until
- *   they are, an `AdminMediaError` falls through to the loud 500 +
- *   "Unmapped domain error code" warn path -- visible immediately,
- *   which is the correct failure mode, just not the target status.
- *
- *   See "TRACKED FOLLOW-UPS" below.
  *
  * ─────────────────────────────────────────────────────────────────
  * TRACKED FOLLOW-UPS
@@ -187,13 +198,7 @@
  *      collection scan (acceptable pre-launch; must ship before the
  *      console is used at scale).
  *
- *   2. `errorHandler.ts` must add `MEDIA_NOT_FOUND` (404),
- *      `INVALID_PAGE` (422), `INVALID_PAGE_SIZE` (422) to
- *      `DOMAIN_ERROR_STATUS`. If `INVALID_PAGE` / `INVALID_PAGE_SIZE`
- *      are already mapped (from the media slice), only
- *      `MEDIA_NOT_FOUND` is new.
- *
- *   3. No history/revision endpoint. The admin console shows current
+ *   2. No history/revision endpoint. The admin console shows current
  *      state only. If a "what did this asset look like before the
  *      rename?" need arises, the `updatedAt` field is the only
  *      trace -- we do not snapshot versions of a media asset the way
@@ -219,13 +224,13 @@
  *
  *   - NO notification to the asset owner. An admin deleting a
  *     user's asset is a policy action; announcing it is a product
- *     decision, not a technical one. If a "your asset was removed
- *     by an admin" notification ships, it lands as an explicit call
- *     in `deleteMediaById`, not here as a side effect of the write.
+ *     decision, not a technical one.
  *
  *   - NO soft-delete cache invalidation. `revalidatePath` is a
  *     Server Action concern (Web side); this file is API-only.
  */
+
+import { ApiError } from '../../shared/core/ApiError';
 
 import { destroyOnCloudinary } from '../upload/media.service';
 
@@ -246,11 +251,10 @@ import type { AdminMediaRow } from './admin-media.repository';
 // -----------------------------------------------------------------------
 
 /**
- * The complete set of error codes this service can emit. Mapped to
- * HTTP status codes by `errorHandler.ts`'s `DOMAIN_ERROR_STATUS`.
- *
- * See the file header "THE ERROR CLASS" and "PAGINATION -- REUSING
- * THE USER-SCOPED CODES".
+ * The complete set of error codes this service can emit. Every code
+ * must have an entry in `MEDIA_ERROR_STATUS` below -- the map is a
+ * total `Record<AdminMediaErrorCode, number>`, so an incomplete map
+ * is a compile error.
  */
 export type AdminMediaErrorCode =
   | 'MEDIA_NOT_FOUND'
@@ -258,17 +262,44 @@ export type AdminMediaErrorCode =
   | 'INVALID_PAGE_SIZE';
 
 /**
- * Service-layer error. Carries a machine-readable `code` alongside
- * a human-readable `message`. The controller/errorHandler inspects
- * `code` (not the message) to choose the HTTP status.
+ * Code -> HTTP status. Exhaustive by type: adding a code to the
+ * union without adding a status here fails to compile. This is the
+ * local replacement for the central `DOMAIN_ERROR_STATUS` table
+ * previously consulted by `errorHandler.ts` for these three codes.
  */
-export class AdminMediaError extends Error {
-  public readonly code: AdminMediaErrorCode;
+const MEDIA_ERROR_STATUS: Readonly<
+  Record<AdminMediaErrorCode, number>
+> = {
+  MEDIA_NOT_FOUND: 404,
+  INVALID_PAGE: 422,
+  INVALID_PAGE_SIZE: 422,
+};
 
+/**
+ * Service-layer error. Extends `ApiError` so it carries its own
+ * `statusCode` at construction -- `errorHandler`'s
+ * `err instanceof ApiError` branch catches it, and the central
+ * `DOMAIN_ERROR_STATUS` table no longer needs entries for these
+ * codes.
+ *
+ * The constructor signature is deliberately preserved from the
+ * pre-migration shape: `(code, message)`. Every throw site in this
+ * file is byte-identical to before the migration. Only the class's
+ * parent and internals changed -- see "THE ERROR CLASS" in the file
+ * header.
+ */
+export class AdminMediaError extends ApiError {
   constructor(code: AdminMediaErrorCode, message: string) {
-    super(message);
+    super(message, {
+      statusCode: MEDIA_ERROR_STATUS[code],
+      code,
+      // Domain errors are business-rule violations, always raised
+      // deliberately. Same posture as the `DOMAIN_ERROR_STATUS`
+      // branch's `isOperational: true` in the pre-migration
+      // errorHandler.
+      isOperational: true,
+    });
     this.name = 'AdminMediaError';
-    this.code = code;
   }
 }
 
@@ -293,9 +324,7 @@ const MAX_PAGE_SIZE = 100;
 /**
  * The status filters the wire contract accepts. Local const so a
  * malformed value from a controller bug is caught here rather than
- * silently passed to the repository as a no-op. The wire contract
- * (`AdminMediaStatusFilter`) is the source of truth; the `satisfies`
- * guard makes drift a compile error.
+ * silently passed to the repository as a no-op.
  */
 const VALID_STATUS_FILTERS = [
   'live',
@@ -311,9 +340,7 @@ const VALID_STATUS_FILTERS = [
  * Map a repository row to the `AdminMediaAssetSummary` wire shape.
  *
  * See the file header "WIRE SHAPE MAPPING" for the field-by-field
- * contract. The one non-obvious decision is `ownerEmail`:
- * `row.ownerEmail ?? '(unknown)'`. See the mapper's slot in the file
- * header for the rationale.
+ * contract.
  */
 function toAdminMediaAssetSummary(
   row: AdminMediaRow,
@@ -354,20 +381,7 @@ function toAdminMediaAssetView(row: AdminMediaRow): AdminMediaAssetView {
 // -----------------------------------------------------------------------
 
 /**
- * Return one page of the platform's media assets. See the file header
- * "PAGINATION" for how `INVALID_PAGE` and `INVALID_PAGE_SIZE` reuse
- * the user-scoped codes.
- *
- * Defaults applied here (not at the route layer) so any future
- * internal caller -- a script, a worker -- gets the same protection
- * against an unbounded read. Same posture as
- * `media.service.listForOwner`.
- *
- * The status filter is validated against `VALID_STATUS_FILTERS` even
- * though the wire contract's union already constrains it. Defense in
- * depth: a controller that skipped Zod (a future refactor, a test
- * helper) cannot pass an unrecognized status through to the
- * repository, where it would silently degrade to "all".
+ * Return one page of the platform's media assets.
  *
  * @throws {AdminMediaError} `INVALID_PAGE` (422) if `page < 1` or
  *   non-integer. `INVALID_PAGE_SIZE` (422) if `pageSize` is outside
@@ -395,9 +409,7 @@ export async function listMedia(
   const status: AdminMediaStatusFilter = query.status ?? 'live';
   if (!VALID_STATUS_FILTERS.includes(status)) {
     // Unreachable through the controller (Zod validates the union),
-    // but a direct caller could smuggle a bad value. Treat as a
-    // 422 with the same code as the other query validations -- the
-    // problem IS the query.
+    // but a direct caller could smuggle a bad value.
     throw new AdminMediaError(
       'INVALID_PAGE',
       `status must be one of: ${VALID_STATUS_FILTERS.join(', ')}`,
@@ -412,10 +424,6 @@ export async function listMedia(
     pageSize,
   });
 
-  // Derived pagination fields. Same math as
-  // `media.service.listForOwner` -- see that file's header
-  // "PAGINATED RESULT" for the empty-result edge case
-  // (`totalPages === 0`, not 1).
   const totalPages = Math.ceil(result.totalItems / pageSize);
   const hasNextPage = page < totalPages;
   const hasPrevPage = page > 1;
@@ -434,11 +442,7 @@ export async function listMedia(
 /**
  * Fetch one asset by id, for the detail view.
  *
- * INCLUDES SOFT-DELETED ASSETS. The repository returns rows
- * regardless of `deletedAt` state -- the admin audit workflow needs
- * to render a soft-deleted asset (with a "deleted at" badge) after
- * the delete action. Filtering here would make the post-delete
- * redirect a 404, which is exactly the UX we do not want.
+ * INCLUDES SOFT-DELETED ASSETS.
  *
  * @throws {AdminMediaError} `MEDIA_NOT_FOUND` (404) if the id is
  *   malformed or no document matches.
@@ -464,40 +468,6 @@ export async function getMediaById(
  * Delete an asset: destroy the bytes on Cloudinary, then soft-delete
  * the Mongo row.
  *
- * ORDER AND FAILURE MODES (same discipline as
- * `media.service.deleteUpload` -- see that file's header for the
- * full reasoning):
- *
- *   1. Read the asset. `null` → 404. The read pulls the `publicId`
- *      and `resourceType` we need for the Cloudinary destroy.
- *
- *   2. Reject already-deleted assets. The read returns deleted rows
- *      (the detail view needs them), so an id pointing at a
- *      soft-deleted asset must be caught here. `MEDIA_NOT_FOUND` --
- *      not a distinct code -- because from the caller's perspective
- *      "there is no live asset here to delete" is the honest
- *      answer.
- *
- *   3. Destroy on Cloudinary. Any failure here throws BEFORE the row
- *      is touched, so the asset remains live and visible. A retry
- *      re-runs both steps cleanly.
- *
- *   4. Soft-delete the row. `null` here means a concurrent delete
- *      beat us to it -- the other caller already ran their own
- *      destroy (which returned 'not found' because we destroyed
- *      first) and already soft-deleted the row. The desired end
- *      state holds. Report success -- a 404 here would tell the
- *      admin "nothing happened" when in fact their intent succeeded.
- *
- * The `actorUserId` parameter is accepted but NOT used. It is
- * present for symmetry with the other admin write endpoints
- * (`admin-pricing.service.activateCatalog(countryId, actorUserId)`,
- * etc.) and to reserve the parameter slot for a future
- * `MediaAssetAdminAction` audit row. Removing it now would be a
- * signature change later. Underscore-prefixed to satisfy
- * `noUnusedParameters` -- see `tsconfig.base.json`'s rule on
- * underscore-prefixed parameters.
- *
  * @throws {AdminMediaError} `MEDIA_NOT_FOUND` (404) if the id is
  *   malformed, no document matches, or the document is already
  *   soft-deleted. `CLOUDINARY_*` (502) if the destroy fails.
@@ -516,13 +486,6 @@ export async function deleteMediaById(
   }
 
   // ── Step 2: reject already-deleted ──
-  //
-  // The repository's soft-delete uses `{ deletedAt: null }` as its
-  // predicate, so calling it on an already-deleted row would return
-  // null and we would have to reverse-engineer the reason. Catching
-  // it here is clearer AND lets us skip the Cloudinary destroy call
-  // entirely -- the bytes are already gone, so calling destroy would
-  // just be a wasted round-trip that returns 'not found'.
   if (row.deletedAt !== null) {
     throw new AdminMediaError(
       'MEDIA_NOT_FOUND',
@@ -531,27 +494,16 @@ export async function deleteMediaById(
   }
 
   // ── Step 3: destroy the bytes ──
-  //
-  // `destroyOnCloudinary` throws `ApiError` on failure. That
-  // propagates unwrapped -- see the file header "WHY CLOUDINARY
-  // ERRORS PROPAGATE UNWRAPPED".
+  // `destroyOnCloudinary` throws `ApiError` on failure, which
+  // propagates unwrapped.
   await destroyOnCloudinary(row.publicId, row.resourceType);
 
   // ── Step 4: soft-delete the row ──
-  //
-  // `deletedAt` is generated HERE (not in the repository) so the
-  // clock is controlled by the service layer -- same pattern as
-  // `admin-pricing.service.activateCatalog`. The `updatedAt` bump
-  // is handled by the repository (see its header "SOFT DELETE").
   const now = new Date();
   const written = await repo.softDeleteMediaAsset(id, now);
 
   if (written === null) {
-    // Concurrent-delete race. The other caller's destroy returned
-    // 'not found' (because ours won), and their soft-delete won the
-    // Mongo race. The desired end state holds. Report success with
-    // the timestamp we tried to write -- the caller cannot tell the
-    // difference, and should not.
+    // Concurrent-delete race. Desired end state holds.
     return { id, deletedAt: now.toISOString() };
   }
 
@@ -561,8 +513,4 @@ export async function deleteMediaById(
   };
 }
 
-// Re-export the row type alongside the functions -- controllers
-// that catch-and-inspect need the type, and re-importing from a
-// second path would be worse. Same pattern as
-// `admin-pricing.service.ts`.
 export type { AdminMediaRow } from './admin-media.repository';

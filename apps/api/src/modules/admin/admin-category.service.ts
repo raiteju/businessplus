@@ -13,7 +13,7 @@
  *      slug uniqueness pre-checks, the in-use delete guard, and the
  *      empty-patch short-circuit.
  *
- * ONE ERROR CLASS, MULTIPLE CODES
+ * ONE ERROR CLASS, MULTIPLE CODES -- NOW AN ApiError SUBCLASS
  *
  *   `AdminCategoryError` carries a `code` string. The three codes this
  *   slice throws are:
@@ -24,11 +24,32 @@
  *     - `CATEGORY_IN_USE`          -- delete blocked by existing
  *                                     services referencing the category
  *
- *   The single-class pattern matches `AdminMediaError` and
- *   `AdminModerationError` -- see lesson #435 in the handoff. The
- *   `errorHandler.ts` `DOMAIN_ERROR_STATUS` map is the SINGLE SOURCE
- *   OF TRUTH for the HTTP status each code maps to. This file declares
- *   the strings; it does not duplicate the mapping.
+ *   This file is the THIRD migrated service in the errorHandler
+ *   migration tracked in `errorHandler.ts` "TRACKED FOLLOW-UP".
+ *   The FIRST was `admin-city.service.ts`, the SECOND was
+ *   `admin-country.service.ts`. This slice follows the identical
+ *   pattern.
+ *
+ *   BEFORE: `AdminCategoryError extends Error`, carrying a machine-
+ *   readable `code` field but NO `statusCode`. The service threw
+ *   these; the controller's errorHandler mapped the code to a
+ *   status via the shared `DOMAIN_ERROR_STATUS` table. Adding a
+ *   code without adding a status produced a runtime warn and a
+ *   500 fallback.
+ *
+ *   AFTER: `AdminCategoryError extends ApiError`. The status is
+ *   baked into the instance at construction via the local
+ *   `CATEGORY_ERROR_STATUS` map, typed `Record<AdminCategoryErrorCode,
+ *   number>` so an incomplete map is a COMPILE error rather than a
+ *   runtime fallback. The errorHandler's first branch
+ *   (`err instanceof ApiError`) catches these instances, so the
+ *   central `DOMAIN_ERROR_STATUS` table no longer needs entries for
+ *   any of the three category codes.
+ *
+ *   THE CODE UNION IS UNCHANGED. Every throw site still says
+ *   `new AdminCategoryError('CATEGORY_NOT_FOUND', msg)` -- the
+ *   constructor signature `(code, message)` is preserved. Only the
+ *   class's parent and internals changed.
  *
  * WHY PRE-CHECK SLUG UNIQUENESS WHEN A UNIQUE INDEX EXISTS
  *
@@ -68,6 +89,8 @@ import type {
 
 import * as repo from './admin-category.repository';
 
+import { ApiError } from '../../shared/core/ApiError';
+
 import type { CategoryDocument } from '../../shared/models/Category.model';
 import type { UpdateCategoryData } from './admin-category.repository';
 
@@ -76,20 +99,53 @@ import type { UpdateCategoryData } from './admin-category.repository';
 // -----------------------------------------------------------------------------
 
 /**
- * Every domain failure this service can signal carries a `code` field.
- * The `errorHandler.ts` middleware matches on that string to pick the
- * HTTP status; an unmapped code falls back to 500 with a loud warn.
- *
- * The `name` is set to the class name so logs and stack traces show
- * `AdminCategoryError` rather than `Error`.
+ * The complete set of error codes this service can emit. Every code
+ * must have an entry in `CATEGORY_ERROR_STATUS` below -- the map is a
+ * total `Record<AdminCategoryErrorCode, number>`, so an incomplete
+ * map is a compile error.
  */
-export class AdminCategoryError extends Error {
-  readonly code: string;
+export type AdminCategoryErrorCode =
+  | 'CATEGORY_NOT_FOUND'
+  | 'CATEGORY_SLUG_CONFLICT'
+  | 'CATEGORY_IN_USE';
 
-  constructor(code: string, message: string) {
-    super(message);
+/**
+ * Code -> HTTP status. Exhaustive by type: adding a code to the
+ * union without adding a status here fails to compile. This is the
+ * local replacement for the central `DOMAIN_ERROR_STATUS` table
+ * previously consulted by `errorHandler.ts` for these three codes.
+ */
+const CATEGORY_ERROR_STATUS: Readonly<Record<AdminCategoryErrorCode, number>> = {
+  CATEGORY_NOT_FOUND: 404,
+  CATEGORY_SLUG_CONFLICT: 409,
+  CATEGORY_IN_USE: 409,
+};
+
+/**
+ * Service-layer error. Extends `ApiError` so it carries its own
+ * `statusCode` at construction -- `errorHandler`'s
+ * `err instanceof ApiError` branch catches it, and the central
+ * `DOMAIN_ERROR_STATUS` table no longer needs entries for these
+ * codes.
+ *
+ * The constructor signature is deliberately preserved from the
+ * pre-migration shape: `(code, message)`. Every throw site in this
+ * file is byte-identical to before the migration. Only the class's
+ * parent and internals changed -- see "ONE ERROR CLASS, MULTIPLE
+ * CODES" in the file header.
+ */
+export class AdminCategoryError extends ApiError {
+  constructor(code: AdminCategoryErrorCode, message: string) {
+    super(message, {
+      statusCode: CATEGORY_ERROR_STATUS[code],
+      code,
+      // Domain errors are business-rule violations, always raised
+      // deliberately. Same posture as the `DOMAIN_ERROR_STATUS`
+      // branch's `isOperational: true` in the pre-migration
+      // errorHandler.
+      isOperational: true,
+    });
     this.name = 'AdminCategoryError';
-    this.code = code;
   }
 }
 

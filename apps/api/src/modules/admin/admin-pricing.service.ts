@@ -101,15 +101,7 @@
  *     If live PATCH were allowed without a version bump, two Orders
  *     could carry the same `pricingCatalogVersion` while having
  *     different `items[].unitPrice` values. The version number would
- *     become a lie -- it claims to identify "the price book", but no
- *     single price book produces both orders. Support would lose the
- *     ability to say "this customer bought at v5" and have that mean
- *     anything.
- *
- *     If live PATCH were allowed WITH an auto-bump on every write,
- *     every typo fix and label tweak would consume a version number.
- *     The history would fill with noise, and "which version was this
- *     order priced at?" would stop being a useful signal.
+ *     become a lie.
  *
  *     Draft-edit-reactivate forces every price change to be a
  *     deliberate, versioned release. That is the intended shape.
@@ -122,60 +114,34 @@
  *     Shopify Markets: you cannot edit a live Market's pricing
  *     rules. You deactivate and recreate.
  *
- *     The reason is universal: a live price is an AGREEMENT with
- *     every customer who has already accepted it. Editing it in
- *     place retroactively rewrites that agreement.
- *
  *   WHEN (IF EVER) TO RELAX:
  *
  *     A future slice could allow live PATCH on catalogs whose
  *     country has zero live subscriptions and zero unsettled credit
- *     orders. That would be a policy change, not a technical one --
- *     `versions[]` now makes the technical side safe, but the
- *     discipline is still preferable. Default: keep the restriction
- *     until a real workflow demands otherwise.
+ *     orders. Default: keep the restriction until a real workflow
+ *     demands otherwise.
  *
  * ─────────────────────────────────────────────────────────────────
  * VERSION HISTORY -- WHAT ACTIVATE WRITES
  * ─────────────────────────────────────────────────────────────────
  *
  *   `PricingCatalog.versions[]` is an append-only log with one entry
- *   per version that has ever been LIVE. See
- *   `PricingCatalog.model.ts` "WHY VERSION HISTORY LIVES EMBEDDED"
- *   for the schema-side rationale.
+ *   per version that has ever been LIVE.
  *
  *   WHO WRITES:
  *
  *     Only `activateCatalog` appends to it. It builds the snapshot
  *     from the freshly-validated draft state, TAGS it with the NEW
- *     version number (not the current one), and passes it through
- *     `setActiveState` as `versionSnapshot`. The repository performs
- *     the append in the same atomic document update that flips
- *     `isActive` -- so there is no window where the catalog is live
- *     but its current version is absent from the history.
- *
- *     `deactivateCatalog` does NOT write. Deactivation preserves the
- *     version; producing a new history entry would be a lie (nothing
- *     new went live).
- *
- *     `enablePricingForCountry` and `updateDraftCatalog` do NOT
- *     write. A draft is an uncommitted proposal; the history reflects
- *     only states that were actually LIVE.
- *
- *   WHO READS:
- *
- *     The repository's `findCatalogByCountryId` includes `versions[]`
- *     on the read row. Nothing in this file consumes it after the
- *     write -- the wire view (`AdminPricingCatalogView`) does not
- *     expose history yet. See "TRACKED FOLLOW-UPS".
+ *     version number, and passes it through `setActiveState` as
+ *     `versionSnapshot`. `deactivateCatalog`, `enablePricingForCountry`,
+ *     and `updateDraftCatalog` do NOT write. A draft is an uncommitted
+ *     proposal; the history reflects only states that were actually LIVE.
  *
  *   THE ORDER-OFF-BY-ONE HAZARD:
  *
  *     The pushed snapshot MUST carry the version it is BECOMING, not
  *     the version it currently IS. A catalog at `version: 2` that we
  *     are about to promote to `v3` pushes a snapshot labeled `v3`.
- *     Getting this backwards would make every historical lookup off
- *     by one -- an Order at v3 would resolve to the v2 price book.
  *     `setActiveState` carries a matching integrity guard that
  *     throws when `versionSnapshot.version !== state.version`.
  *
@@ -183,101 +149,42 @@
  * WHY ENABLE CREATES A DRAFT (not a live catalog)
  * ─────────────────────────────────────────────────────────────────
  *
- *   `enablePricingForCountry` creates a `PricingCatalog` document
- *   with `isActive: false`. It does NOT create a live catalog.
+ *   The admin's "enable" click is a SETUP action, not a PUBLISH
+ *   action. After the click, the admin still has to set tax config,
+ *   add credit packs, optionally add subscription tiers, and
+ *   activate. Creating the draft immediately gives them a place to
+ *   START.
  *
- *   Reason: the admin's "enable" click is a SETUP action, not a
- *   PUBLISH action. After the click, the admin still has to:
- *
- *     1. Set the tax configuration.
- *     2. Add credit packs (sizes + prices).
- *     3. Optionally add subscription tiers.
- *     4. Review.
- *     5. Activate.
- *
- *   Creating the draft immediately gives the admin a place to
- *   START. The state machine's `draft` state is exactly what they
- *   need.
- *
- *   The alternative -- creating a live catalog with empty prices
- *   -- would briefly expose a broken purchase page to every
- *   provider in that country between the enable click and the
- *   first save. Providers would see "0 packs available" for a
- *   live country. Unacceptable.
+ *   Creating a live empty catalog would briefly expose a broken
+ *   purchase page to every provider in that country between the
+ *   enable click and the first save -- providers would see "0 packs
+ *   available" for a live country.
  *
  * ─────────────────────────────────────────────────────────────────
  * THE DEFAULT TAX PLACEHOLDER
  * ─────────────────────────────────────────────────────────────────
  *
- *   The initial draft ships with a placeholder tax configuration:
+ *   The initial draft ships with:
  *
  *     { mode: 'inclusive', rateBasisPoints: 0, label: 'Tax' }
  *
- *   WHY A PLACEHOLDER AT ALL (vs requiring tax in the enable body):
- *
- *     The enable click is a single button with no form. Requiring
- *     the admin to fill in tax config BEFORE they can see the edit
- *     page is worse UX than letting them see the page and set it
- *     there. Same flow as Stripe: you create a Product first, set
- *     its Price later.
- *
- *   WHY 'inclusive' MODE:
- *
- *     Consumer-facing products default to tax-inclusive pricing
- *     per the wire contract (`shared-types/src/pricing.ts`). The
- *     placeholder matches that convention so a Nepal setup (13%
- *     inclusive VAT) starts one field away from correct.
- *
- *   WHY 0% AND "Tax":
- *
- *     Zero is a legitimate rate (Delaware, Oregon on digital
- *     goods), so the placeholder is not inherently wrong -- it is
- *     merely incomplete. The admin's first edit corrects it.
- *     Activating with 0% "Tax" is a data-quality problem, not a
- *     system-integrity problem; the frontend's activation
- *     confirmation surfaces this in the UI.
+ *   Consumer-facing products default to tax-inclusive pricing per
+ *   the wire contract. Zero is a legitimate rate, so the placeholder
+ *   is not inherently wrong -- it is merely incomplete. The admin's
+ *   first edit corrects it.
  *
  * ─────────────────────────────────────────────────────────────────
  * WHY PATCH AND ACTIVATE VALIDATE DIFFERENTLY
  * ─────────────────────────────────────────────────────────────────
  *
- *   The validation rules are the same function, called with a mode
- *   flag:
+ *   DRAFT MODE checks shape coherence of the submitted state. ACTIVATE
+ *   MODE adds ONE rule on top: at least one feature (credits or
+ *   subscriptions) must be enabled.
  *
- *     updateDraftCatalog:  validate(..., mode='draft')
- *     activateCatalog:     validate(..., mode='activate')
- *
- *   DRAFT MODE checks shape coherence of the submitted state:
- *
- *     - If credits are enabled, packs must be non-empty.
- *     - If subs are enabled, both tiers must be present.
- *     - Pack sizes must be distinct.
- *     - Subscription tiers must be distinct.
- *     - At most one pack may be marked 'popular'.
- *
- *   ACTIVATE MODE adds ONE rule on top:
- *
- *     - At least one feature (credits or subscriptions) must be
- *       enabled.
- *
- *   WHY THE EXTRA RULE ONLY ON ACTIVATE:
- *
- *     A draft with both features disabled is a legitimate
- *     WORK-IN-PROGRESS state -- the admin has created the catalog
- *     but is still deciding whether to enable credits, subs, or
- *     both. Rejecting that state on save would force them to flip a
- *     feature on before they have any prices, producing a broken
- *     intermediate state.
- *
- *     But PUBLISHING a catalog with both features off would expose
- *     a "coming soon" on both purchase surfaces of a country whose
- *     pricing state is 'active'. That combination is meaningless --
- *     the country shows "pricing enabled" in the admin but no
- *     purchasable feature to any provider. So it is rejected at
- *     activation time.
- *
- *   This is the same draft-loose / publish-strict posture the CMS
- *   `Page` model uses (draft can be empty, publish requires body).
+ *   A draft with both features disabled is a legitimate
+ *   WORK-IN-PROGRESS state. PUBLISHING that state would expose a
+ *   "coming soon" on both purchase surfaces of a country whose
+ *   pricing state is 'active' -- meaningless and rejected.
  *
  * ─────────────────────────────────────────────────────────────────
  * VERSION SEMANTICS -- ACTIVATION BUMPS BY 1
@@ -287,58 +194,41 @@
  *   appends a snapshot of the state being promoted into
  *   `versions[]` -- both in the same atomic write.
  *
- *   This produces the invariant: any two LIVE catalogs for the same
- *   country, at different points in time, have different version
- *   numbers, and each version number resolves to exactly one
- *   snapshot in the history.
- *
- *   CONSEQUENCE -- the first activation of a console-created draft
- *   lands at v2, not v1. The v1 slot is reserved for seed-created
- *   catalogs (see `seed-pricing.ts`, which inserts at v1 directly).
- *   The console uses v2+ for every activation it performs. This is
- *   an acceptable asymmetry -- the version's PURPOSE is
- *   distinguishing snapshots, not producing a specific number.
- *
- *   DEACTIVATION DOES NOT BUMP AND DOES NOT SNAPSHOT. The version
- *   reflects "the last published price book". A deactivated draft
- *   at v2 re-activates to v3 (with the new content the admin edited
- *   while it was a draft), and the v3 snapshot captures that new
- *   content.
- *
- *   See `PricingCatalog.model.ts` "WHY `version` IS A MONOTONIC
- *   INTEGER, AND WHY HISTORY IS EMBEDDED" for the storage-side
- *   rationale.
+ *   DEACTIVATION DOES NOT BUMP AND DOES NOT SNAPSHOT.
  *
  * ─────────────────────────────────────────────────────────────────
- * WHY THE UPDATE PATH USES upsertCatalog, NOT applyCatalogPatch
+ * THE ERROR CLASS -- NOW AN ApiError SUBCLASS
  * ─────────────────────────────────────────────────────────────────
  *
- *   The repository exposes two write primitives:
+ *   This file is the EIGHTH migrated service in the errorHandler
+ *   migration tracked in `errorHandler.ts` "TRACKED FOLLOW-UP".
+ *   The previous slices were admin-city, admin-country,
+ *   admin-category, admin-service, admin-service-area,
+ *   admin-user (already using ApiError factories), and
+ *   admin-provider.
  *
- *     applyCatalogPatch(countryId, patch)  -- partial field update
- *     upsertCatalog(input)                 -- full replace
+ *   BEFORE: `AdminPricingError extends Error`, carrying a
+ *   machine-readable `code` field but NO `statusCode`. The service
+ *   threw these; the controller's errorHandler mapped the code to
+ *   a status via the shared `DOMAIN_ERROR_STATUS` table. Adding a
+ *   code without adding a status produced a runtime warn and a
+ *   500 fallback.
  *
- *   `updateDraftCatalog` uses `upsertCatalog` because it needs to
- *   write the `updatedBy` field, and `applyCatalogPatch` does not
- *   take an actor id.
+ *   AFTER: `AdminPricingError extends ApiError`. The status is
+ *   baked into the instance at construction via the local
+ *   `PRICING_ERROR_STATUS` map, typed
+ *   `Record<AdminPricingErrorCode, number>` so an incomplete map
+ *   is a COMPILE error rather than a runtime fallback. The
+ *   errorHandler's first branch (`err instanceof ApiError`) catches
+ *   these instances, so the central `DOMAIN_ERROR_STATUS` table no
+ *   longer needs entries for any of the seven pricing codes.
  *
- *   This is a small design gap in the repository that a follow-up
- *   slice can close by adding an `actorUserId` parameter to
- *   `applyCatalogPatch`. See "TRACKED FOLLOW-UPS" below. In the
- *   meantime, the full-replace write is correct (the service has
- *   the complete after-state in hand -- it computed it to run the
- *   validation), just slightly wider than necessary.
+ *   THE CODE UNION IS UNCHANGED. Every throw site still says
+ *   `new AdminPricingError('PRICING_NOT_FOUND', msg)` -- the
+ *   constructor signature `(code, message)` is preserved. Only the
+ *   class's parent and internals changed.
  *
- * ─────────────────────────────────────────────────────────────────
- * THE ERROR CLASS
- * ─────────────────────────────────────────────────────────────────
- *
- *   `AdminPricingError extends Error` carrying a machine-readable
- *   `code` union. The controller inspects `code` (not the message)
- *   to choose the HTTP status. Mirrors `AdminCityError` and
- *   `AdminCountryError` exactly.
- *
- *   Codes this slice introduces and their intended HTTP mapping:
+ *   Codes this slice emits (statuses now local to this file):
  *
  *     PRICING_COUNTRY_NOT_FOUND       → 404
  *     PRICING_CATALOG_NOT_FOUND       → 404
@@ -365,14 +255,10 @@
  *   reports facts, the service applies meaning.
  *
  *   The detail view composes `AdminPricingCatalogView` from a
- *   `AdminPricingCatalogRow` (which carries non-nullable catalog
- *   fields plus nullable joined `countryCode` / `countryName` for
- *   the deleted-parent edge case). The mappers convert ObjectIds to
- *   strings and Dates to ISO strings. This is the same boundary the
- *   sibling admin services own.
+ *   `AdminPricingCatalogRow`. The mappers convert ObjectIds to
+ *   strings and Dates to ISO strings.
  *
  *   `versions[]` is deliberately NOT part of the wire view today.
- *   The admin reads history through the model, not through the API.
  *   See "TRACKED FOLLOW-UPS".
  *
  * ─────────────────────────────────────────────────────────────────
@@ -387,49 +273,39 @@
  *   2. The frontend has no view of `versions[]` yet. Once a
  *      support workflow needs "show me what vN priced", expose a
  *      read on `AdminPricingCatalogView` and render it on the
- *      detail page. Not urgent -- the history is stored and
- *      queryable today.
+ *      detail page. Not urgent.
  *
  *   3. Run `backfill-pricing-catalog-versions.ts` once, after this
  *      slice ships, BEFORE the admin console is used to edit any
- *      pre-existing catalog. The script seeds each catalog's
- *      current state as a single entry at its current version.
- *      Until it runs, an activate of an un-backfilled catalog
- *      would push a snapshot but the catalog's PRIOR version
- *      would remain absent from history. The script is the bridge
- *      from "history starts today" to "history goes back to the
- *      last activation".
+ *      pre-existing catalog. Until it runs, an activate of an
+ *      un-backfilled catalog would push a snapshot but the
+ *      catalog's PRIOR version would remain absent from history.
  *
  * ─────────────────────────────────────────────────────────────────
  * WHAT THIS FILE DOES NOT DO
  * ─────────────────────────────────────────────────────────────────
  *
- *   - NO DELETE. Catalogs are never deleted. Deleting would orphan
- *     every historical order that snapshotted a version. There is
- *     no delete path in this file, in the repository, or in the
- *     controller. Deactivation is the terminal operation.
+ *   - NO DELETE. Catalogs are never deleted. Deactivation is the
+ *     terminal operation.
  *
  *   - NO cross-country operations. Every function operates on ONE
- *     country. Bulk-activating all countries is not a workflow the
- *     admin console offers.
+ *     country.
  *
  *   - NO PayPal plan provisioning. Subscription plans must be
  *     created in PayPal BEFORE an admin flips subscriptionEnabled
- *     for a country whose currency has no plans. The public read
- *     path (`payment/pricing.service.ts`) gates on
- *     `SUBSCRIPTION_SUPPORTED_CURRENCIES` -- if the admin enables
- *     subs for a currency not on that list, providers see the
- *     "finalizing" message. The two are independent gates.
+ *     for a country whose currency has no plans.
  *
  *   - NO notification to providers. Flipping pricing on for a
- *     country is a visible change (new purchase buttons appear) but
- *     not announced. A future slice can add a "Premium is here"
- *     notification job; not this one.
+ *     country is a visible change (new purchase buttons appear)
+ *     but not announced. A future slice can add a "Premium is
+ *     here" notification job; not this one.
  *
- *   - NO history read API. `versions[]` is written by this file and
- *     read by the backfill script and (future) admin history viewer,
- *     but is not surfaced on the wire today.
+ *   - NO history read API. `versions[]` is written by this file
+ *     and read by the backfill script and (future) admin history
+ *     viewer, but is not surfaced on the wire today.
  */
+
+import { ApiError } from '../../shared/core/ApiError';
 
 import type {
   AdminPricingCatalogView,
@@ -461,9 +337,10 @@ import type {
 // -----------------------------------------------------------------------
 
 /**
- * The complete set of error codes this service can emit. Mapped to
- * HTTP status codes by the controller's `errorHandler`. See "THE
- * ERROR CLASS" in the file header.
+ * The complete set of error codes this service can emit. Every code
+ * must have an entry in `PRICING_ERROR_STATUS` below -- the map is
+ * a total `Record<AdminPricingErrorCode, number>`, so an incomplete
+ * map is a compile error.
  */
 export type AdminPricingErrorCode =
   | 'PRICING_COUNTRY_NOT_FOUND'
@@ -475,17 +352,48 @@ export type AdminPricingErrorCode =
   | 'PRICING_VALIDATION_ERROR';
 
 /**
- * Service-layer error. Carries a machine-readable `code` alongside
- * a human-readable `message`. The controller inspects `code` (not
- * the message) to choose the HTTP status.
+ * Code -> HTTP status. Exhaustive by type: adding a code to the
+ * union without adding a status here fails to compile. This is the
+ * local replacement for the central `DOMAIN_ERROR_STATUS` table
+ * previously consulted by `errorHandler.ts` for these seven codes.
  */
-export class AdminPricingError extends Error {
-  public readonly code: AdminPricingErrorCode;
+const PRICING_ERROR_STATUS: Readonly<
+  Record<AdminPricingErrorCode, number>
+> = {
+  PRICING_COUNTRY_NOT_FOUND: 404,
+  PRICING_CATALOG_NOT_FOUND: 404,
+  PRICING_CATALOG_ALREADY_EXISTS: 409,
+  PRICING_CATALOG_NOT_DRAFT: 400,
+  PRICING_CATALOG_ALREADY_ACTIVE: 400,
+  PRICING_CATALOG_NOT_ACTIVE: 400,
+  PRICING_VALIDATION_ERROR: 400,
+};
 
+/**
+ * Service-layer error. Extends `ApiError` so it carries its own
+ * `statusCode` at construction -- `errorHandler`'s
+ * `err instanceof ApiError` branch catches it, and the central
+ * `DOMAIN_ERROR_STATUS` table no longer needs entries for these
+ * codes.
+ *
+ * The constructor signature is deliberately preserved from the
+ * pre-migration shape: `(code, message)`. Every throw site in this
+ * file is byte-identical to before the migration. Only the class's
+ * parent and internals changed -- see "THE ERROR CLASS" in the
+ * file header.
+ */
+export class AdminPricingError extends ApiError {
   constructor(code: AdminPricingErrorCode, message: string) {
-    super(message);
+    super(message, {
+      statusCode: PRICING_ERROR_STATUS[code],
+      code,
+      // Domain errors are business-rule violations, always raised
+      // deliberately. Same posture as the `DOMAIN_ERROR_STATUS`
+      // branch's `isOperational: true` in the pre-migration
+      // errorHandler.
+      isOperational: true,
+    });
     this.name = 'AdminPricingError';
-    this.code = code;
   }
 }
 
@@ -557,15 +465,10 @@ function toAdminPricingCountrySummary(
  * The `countryCode` / `countryName` fields on the row are nullable
  * to account for a deleted parent Country (which cannot happen
  * through the API, but the union exists so a corrupt row is
- * rendered with a visible marker rather than crashing). The
- * fallback here mirrors `admin-city.repository.ts`'s
- * `enrichWithCountry`: `''` for the code, `'(unknown)'` for the
- * name.
+ * rendered with a visible marker rather than crashing).
  *
  * Deliberately does NOT surface `versions[]` on the wire -- see
- * "TRACKED FOLLOW-UPS" in the file header. The row carries it
- * because the write paths need it in-hand after a mutation; the
- * wire view drops it.
+ * "TRACKED FOLLOW-UPS" in the file header.
  */
 function toAdminPricingCatalogView(
   row: AdminPricingCatalogRow,
@@ -617,11 +520,10 @@ function toAdminPricingCatalogView(
  *
  * Drives the `/admin/pricing` list page. Includes countries with no
  * catalog (state: 'not_enabled') so the operator sees the full
- * landscape in one view. See `admin-pricing.repository.ts` "THE LIST
- * READ IS COUNTRY-DRIVEN" for the rationale.
+ * landscape in one view.
  *
  * Unpaginated -- bounded by the number of countries in the platform
- * (six today, 249 max). See the same repository header.
+ * (six today, 249 max).
  */
 export async function listCountriesWithPricingState(): Promise<
   readonly AdminPricingCountrySummary[]
@@ -671,8 +573,7 @@ export async function getCatalogByCountryId(
  *   - tax:             DEFAULT_NEW_CATALOG_TAX (see file header)
  *   - isActive:        false
  *   - version:         INITIAL_DRAFT_VERSION (1)
- *   - versions:        [] (a draft has no history -- see "VERSION
- *                       HISTORY -- WHAT ACTIVATE WRITES")
+ *   - versions:        [] (a draft has no history)
  *   - activatedAt:     null
  *   - updatedBy:       the acting admin's User id
  *
@@ -759,15 +660,12 @@ export async function enablePricingForCountry(
  * first. See "WHY PATCH IS DRAFT-ONLY" in the file header.
  *
  * Array semantics (creditPacks, subscriptions): WHOLE-ARRAY
- * REPLACEMENT. Sending an array replaces the entire current array;
- * sending nothing leaves it unchanged.
+ * REPLACEMENT.
  *
- * Tax semantics: whole-object replacement. Sending `tax` writes all
- * three sub-fields together; sending nothing leaves it unchanged.
+ * Tax semantics: whole-object replacement.
  *
- * Does NOT touch `versions[]` -- the repository's write paths are
- * blind to it by construction, and a draft edit is not a live
- * event. See "VERSION HISTORY -- WHAT ACTIVATE WRITES".
+ * Does NOT touch `versions[]`. See "VERSION HISTORY -- WHAT ACTIVATE
+ * WRITES".
  *
  * @param countryId    - the Country's Mongo ObjectId as a string.
  * @param input        - the partial patch. Empty `{}` is a legal no-op.
@@ -821,17 +719,7 @@ export async function updateDraftCatalog(
   );
 
   // Write the full after-state. See "WHY THE UPDATE PATH USES
-  // upsertCatalog" in the file header for why this is a full write
-  // rather than a field-level patch.
-  //
-  // The empty-`{}` no-op case: if nothing changed AND the actor is
-  // the same as the last writer, we still write -- updating
-  // `updatedBy` to the current actor is correct because "the last
-  // touch was by this admin" is the honest answer.
-  //
-  // `versions` is not part of the write input -- the repository's
-  // `$set` clause ignores it, so any existing history survives
-  // untouched.
+  // upsertCatalog" in the file header.
   const written = await upsertCatalog({
     countryId: existing.countryId.toString(),
     currency: existing.currency,
@@ -878,19 +766,10 @@ export async function updateDraftCatalog(
  *   3. Resulting state must be
  *      PUBLISHABLE                → PRICING_VALIDATION_ERROR
  *
- * "Publishable" is stricter than "shape-coherent" (the draft-edit
- * rule). In addition to every draft-mode rule, activation requires
- * that AT LEAST ONE feature (credits or subscriptions) be enabled.
- * See "WHY PATCH AND ACTIVATE VALIDATE DIFFERENTLY" in the file
- * header.
- *
  * SNAPSHOT ORDERING -- THE OFF-BY-ONE HAZARD:
  *
  *   The snapshot is tagged with the version it is BECOMING
  *   (`newVersion`), not the version the catalog currently holds.
- *   See "VERSION HISTORY -- WHAT ACTIVATE WRITES" in the file
- *   header for the full rationale. The repository carries a
- *   matching integrity guard that throws on mismatch.
  *
  * @param countryId    - the Country's Mongo ObjectId as a string.
  * @param actorUserId  - the acting admin User's _id as a string.
@@ -934,16 +813,7 @@ export async function activateCatalog(
 
   // Build the snapshot of the state being promoted to live.
   //
-  // Ordering note: the snapshot is tagged with `newVersion`, not
-  // `existing.version`. See the file header's "VERSION HISTORY --
-  // WHAT ACTIVATE WRITES" section for the off-by-one hazard.
-  //
-  // The spread operators on `creditPacks` and `subscriptions` are
-  // required, not cosmetic: the row type carries them as `readonly
-  // T[]` (see Lesson 420) and the subdoc type requires `T[]`. A
-  // shallow copy also decouples the snapshot from any future
-  // mutation of the array reference -- we are not mutating them, but
-  // the pattern is defensive.
+  // The snapshot is tagged with `newVersion`, not `existing.version`.
   const snapshot: PricingCatalogVersionSubdoc = {
     version: newVersion,
     activatedAt: now,
@@ -965,9 +835,7 @@ export async function activateCatalog(
   if (written === null) {
     // Unreachable: we just read the doc above; the update targets
     // the same countryId; nothing between the two calls can delete
-    // a catalog (there is no delete path). Kept as an explicit
-    // throw so a future refactor that introduces a race surfaces
-    // loudly.
+    // a catalog (there is no delete path).
     throw new AdminPricingError(
       'PRICING_CATALOG_NOT_FOUND',
       `Catalog for country '${countryId}' disappeared between read and activate.`,
@@ -1002,15 +870,6 @@ export async function activateCatalog(
  * GUARDS:
  *   1. Catalog must exist        → PRICING_CATALOG_NOT_FOUND
  *   2. Catalog must be active    → PRICING_CATALOG_NOT_ACTIVE
- *
- * Deactivation is the "I need to change these prices" first step.
- * The admin follows with edits and a reactivation, which bumps the
- * version AND snapshots the new content.
- *
- * The version is PRESERVED (not reset, not bumped) and the history
- * is UNTOUCHED -- nothing new went live. See "VERSION SEMANTICS --
- * ACTIVATION BUMPS BY 1" and "VERSION HISTORY -- WHAT ACTIVATE
- * WRITES" in the file header.
  *
  * @param countryId    - the Country's Mongo ObjectId as a string.
  * @param actorUserId  - the acting admin User's _id as a string.

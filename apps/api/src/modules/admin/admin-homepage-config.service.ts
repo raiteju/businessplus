@@ -120,24 +120,45 @@
  *   `admin-platform-config.service.ts`.
  *
  * ---------------------------------------------------------------------
- * THE ERROR CLASS
+ * THE ERROR CLASS -- NOW AN ApiError SUBCLASS
  * ---------------------------------------------------------------------
  *
- *   `AdminHomepageConfigError extends Error` carrying a
- *   machine-readable `code` union. Mirrors every other admin
- *   service's error class.
+ *   This file is the TWELFTH and FINAL migrated service in the
+ *   errorHandler migration tracked in `errorHandler.ts` "TRACKED
+ *   FOLLOW-UP". The previous slices were admin-city, admin-country,
+ *   admin-category, admin-service, admin-service-area,
+ *   admin-user (already using ApiError factories),
+ *   admin-provider, admin-pricing, admin-media, admin-moderation,
+ *   and admin-platform-config.
  *
- *   Codes this slice introduces and their intended HTTP mapping:
+ *   BEFORE: `AdminHomepageConfigError extends Error`, carrying a
+ *   machine-readable `code` field but NO `statusCode`. The service
+ *   threw these; the controller's errorHandler mapped the code to
+ *   a status via the shared `DOMAIN_ERROR_STATUS` table. Adding a
+ *   code without adding a status produced a runtime warn and a
+ *   500 fallback.
+ *
+ *   AFTER: `AdminHomepageConfigError extends ApiError`. The status
+ *   is baked into the instance at construction via the local
+ *   `HOMEPAGE_ERROR_STATUS` map, typed
+ *   `Record<AdminHomepageConfigErrorCode, number>` so an incomplete
+ *   map is a COMPILE error rather than a runtime fallback. The
+ *   errorHandler's first branch (`err instanceof ApiError`) catches
+ *   these instances, so the central `DOMAIN_ERROR_STATUS` table is
+ *   now EMPTY.
+ *
+ *   THE CODE UNION IS UNCHANGED. Every throw site still says
+ *   `new AdminHomepageConfigError('HOMEPAGE_CONFIG_NOT_FOUND', msg)`
+ *   -- the constructor signature `(code, message)` is preserved.
+ *   Only the class's parent and internals changed.
+ *
+ *   Codes this slice emits (statuses now local to this file):
  *
  *     HOMEPAGE_CONFIG_NOT_FOUND  -> 500
  *
  *   `HOMEPAGE_CONFIG_NOT_FOUND` is a 500, not a 404, because the
  *   singleton's absence is a boot-time invariant violation — the
  *   seed script did not run. Not a "resource was deleted" situation.
- *
- *   `errorHandler.ts` maps it (see that file's "THE SINGLETON CODES"
- *   header section for the shared reasoning with
- *   `PLATFORM_CONFIG_NOT_FOUND`).
  *
  *   ONE ERROR CODE. The slice has no validation-level error codes
  *   of its own — every input-shape violation is caught by the
@@ -170,6 +191,8 @@
  *     leave it.
  */
 
+import { ApiError } from '../../shared/core/ApiError';
+
 import * as repo from './admin-homepage-config.repository';
 
 import type {
@@ -182,23 +205,50 @@ import type {
 // -----------------------------------------------------------------------
 
 /**
- * The complete set of error codes this service can emit. Mapped to
- * HTTP status codes by `errorHandler.ts`'s `DOMAIN_ERROR_STATUS`.
+ * The complete set of error codes this service can emit. Every code
+ * must have an entry in `HOMEPAGE_ERROR_STATUS` below -- the map is
+ * a total `Record<AdminHomepageConfigErrorCode, number>`, so an
+ * incomplete map is a compile error.
  */
 export type AdminHomepageConfigErrorCode = 'HOMEPAGE_CONFIG_NOT_FOUND';
 
 /**
- * Service-layer error. Carries a machine-readable `code` alongside a
- * human-readable `message`. The controller/errorHandler inspects
- * `code` (not the message) to choose the HTTP status.
+ * Code -> HTTP status. Exhaustive by type: adding a code to the
+ * union without adding a status here fails to compile. This is the
+ * local replacement for the central `DOMAIN_ERROR_STATUS` table
+ * previously consulted by `errorHandler.ts` for this code.
  */
-export class AdminHomepageConfigError extends Error {
-  public readonly code: AdminHomepageConfigErrorCode;
+const HOMEPAGE_ERROR_STATUS: Readonly<
+  Record<AdminHomepageConfigErrorCode, number>
+> = {
+  HOMEPAGE_CONFIG_NOT_FOUND: 500,
+};
 
+/**
+ * Service-layer error. Extends `ApiError` so it carries its own
+ * `statusCode` at construction -- `errorHandler`'s
+ * `err instanceof ApiError` branch catches it, and the central
+ * `DOMAIN_ERROR_STATUS` table no longer needs an entry for this
+ * code.
+ *
+ * The constructor signature is deliberately preserved from the
+ * pre-migration shape: `(code, message)`. Every throw site in this
+ * file is byte-identical to before the migration. Only the class's
+ * parent and internals changed -- see "THE ERROR CLASS" in the file
+ * header.
+ */
+export class AdminHomepageConfigError extends ApiError {
   constructor(code: AdminHomepageConfigErrorCode, message: string) {
-    super(message);
+    super(message, {
+      statusCode: HOMEPAGE_ERROR_STATUS[code],
+      code,
+      // Domain errors are business-rule violations, always raised
+      // deliberately. Same posture as the `DOMAIN_ERROR_STATUS`
+      // branch's `isOperational: true` in the pre-migration
+      // errorHandler.
+      isOperational: true,
+    });
     this.name = 'AdminHomepageConfigError';
-    this.code = code;
   }
 }
 
@@ -404,10 +454,7 @@ export async function getHomepageConfig(): Promise<HomepageConfig> {
  * with no cross-field derivation.
  *
  * NO AUDIT FIELDS. This slice's wire contract carries no
- * `lastUpdatedByUserId` / `lastUpdatedAt`. See the service's own
- * "NOTE ON ACTOR" (removed from the earlier revision because the
- * actor is not threaded) — the omission is deliberate and would be
- * revisited as a wire-level feature if the product asks for it.
+ * `lastUpdatedByUserId` / `lastUpdatedAt`.
  *
  * @param input - the patch, as validated by the controller's Zod
  *                schema. Every field is optional.

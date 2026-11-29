@@ -130,9 +130,7 @@
  *   The error CLASS differs (`AdminModerationError` here,
  *   `AdminMediaError` / `ApiError` elsewhere) because each module
  *   owns its own error class. The code STRING is the shared
- *   contract; the class is a module-local detail. Same reasoning as
- *   `admin-media.service.ts` "PAGINATION -- REUSING THE USER-SCOPED
- *   CODES".
+ *   contract; the class is a module-local detail.
  *
  * ─────────────────────────────────────────────────────────────────
  * WIRE SHAPE MAPPING
@@ -143,12 +141,9 @@
  *     - `_id` -> `id` (string)
  *     - `userId` -> `userId` (string | null)
  *     - `userName` -> passthrough (nullable)
- *     - `userEmail` -> passthrough (nullable) -- see "WHY userEmail
- *       IS NOT SUBSTITUTED"
+ *     - `userEmail` -> passthrough (nullable)
  *     - `surface` / `action` / `maxSeverity` / `reviewDecision` ->
- *       passthrough (the repository narrows the model's `string`
- *       fields to the wire unions; see `admin-moderation.repository.ts`
- *       "THE ROW NARROWS THE MODEL'S STRING TYPES")
+ *       passthrough
  *     - `findingsCount` -> passthrough (integer, computed in the
  *       pipeline)
  *     - `preview` -> passthrough (already trimmed by the pipeline)
@@ -163,21 +158,41 @@
  *     - PLUS `original`, `sanitized`, `findings` (array,
  *       passthrough), `reviewNote` (nullable), `updatedAt` (ISO)
  *
- *   NO FIELDS ARE DROPPED from the wire contract. Both mappers
- *   produce exactly the shape declared in
- *   `@businessplus/shared-types/admin-moderation.ts`.
+ *   NO FIELDS ARE DROPPED from the wire contract.
  *
  * ─────────────────────────────────────────────────────────────────
- * THE ERROR CLASS
+ * THE ERROR CLASS -- NOW AN ApiError SUBCLASS
  * ─────────────────────────────────────────────────────────────────
  *
- *   `AdminModerationError extends Error` carrying a machine-readable
- *   `code` union. The controller/errorHandler inspects `code` (not
- *   the message) to choose the HTTP status. Mirrors `AdminMediaError`,
- *   `AdminPricingError`, `AdminCityError`, `AdminCountryError`
- *   exactly.
+ *   This file is the TENTH migrated service in the errorHandler
+ *   migration tracked in `errorHandler.ts` "TRACKED FOLLOW-UP".
+ *   The previous slices were admin-city, admin-country,
+ *   admin-category, admin-service, admin-service-area,
+ *   admin-user (already using ApiError factories),
+ *   admin-provider, admin-pricing, and admin-media.
  *
- *   Codes this slice introduces and their intended HTTP mapping:
+ *   BEFORE: `AdminModerationError extends Error`, carrying a
+ *   machine-readable `code` field but NO `statusCode`. The service
+ *   threw these; the controller's errorHandler mapped the code to
+ *   a status via the shared `DOMAIN_ERROR_STATUS` table. Adding a
+ *   code without adding a status produced a runtime warn and a
+ *   500 fallback.
+ *
+ *   AFTER: `AdminModerationError extends ApiError`. The status is
+ *   baked into the instance at construction via the local
+ *   `MODERATION_ERROR_STATUS` map, typed
+ *   `Record<AdminModerationErrorCode, number>` so an incomplete map
+ *   is a COMPILE error rather than a runtime fallback. The
+ *   errorHandler's first branch (`err instanceof ApiError`) catches
+ *   these instances, so the central `DOMAIN_ERROR_STATUS` table no
+ *   longer needs entries for any of the five moderation codes.
+ *
+ *   THE CODE UNION IS UNCHANGED. Every throw site still says
+ *   `new AdminModerationError('MODERATION_LOG_NOT_FOUND', msg)` --
+ *   the constructor signature `(code, message)` is preserved. Only
+ *   the class's parent and internals changed.
+ *
+ *   Codes this slice emits (statuses now local to this file):
  *
  *     MODERATION_LOG_NOT_FOUND     -> 404
  *     MODERATION_ALREADY_REVIEWED  -> 409
@@ -187,17 +202,6 @@
  *
  *     INVALID_PAGE        -> 422
  *     INVALID_PAGE_SIZE   -> 422
- *
- *   The three new codes MUST be present in `errorHandler.ts`'s
- *   `DOMAIN_ERROR_STATUS` map for the mapping to take effect.
- *   `INVALID_PAGE` / `INVALID_PAGE_SIZE` are already mapped (the
- *   media slice added them). Until the three new ones land, an
- *   `AdminModerationError` falls through to the loud 500 +
- *   "Unmapped domain error code" warn path -- visible immediately,
- *   which is the correct failure mode, just not the target status.
- *
- *   `errorHandler.ts` is a separate file turn; the service ships
- *   first, and the map is updated when the slice's controller lands.
  *
  * ─────────────────────────────────────────────────────────────────
  * WHAT THIS FILE DOES NOT DO
@@ -211,8 +215,6 @@
  *     PERSISTED but not EXECUTED. Rewriting the owning entity's
  *     content (a cross-module write to whichever service owns the
  *     entity behind `entityType`/`entityId`) is a separate slice.
- *     See `ModerationLog.model.ts` "WHY REVIEW DECISION AND NOTE
- *     ARE PERSISTED" for the deferral reasoning.
  *
  *   - NO ROLE RE-CHECK. The routes layer gates on
  *     `authenticate + authorize('admin')`. This file assumes the
@@ -220,9 +222,7 @@
  *
  *   - NO notification to the original content author. A review
  *     decision is an internal policy action; announcing it is a
- *     product decision, not a technical one. If a "your content was
- *     reviewed" notification ships, it lands as an explicit call in
- *     `reviewModeration`, not here as a side effect of the write.
+ *     product decision, not a technical one.
  *
  *   - NO revalidatePath. Cache invalidation is a Server Action
  *     concern (Web side); this file is API-only.
@@ -234,6 +234,8 @@
  *     discipline as every other admin slice: input validation lives
  *     at the route boundary, not duplicated in the service.
  */
+
+import { ApiError } from '../../shared/core/ApiError';
 
 import * as repo from './admin-moderation.repository';
 
@@ -253,11 +255,10 @@ import type { AdminModerationRow } from './admin-moderation.repository';
 // -----------------------------------------------------------------------
 
 /**
- * The complete set of error codes this service can emit. Mapped to
- * HTTP status codes by `errorHandler.ts`'s `DOMAIN_ERROR_STATUS`.
- *
- * See the file header "THE ERROR CLASS" and "PAGINATION -- REUSING
- * THE USER-SCOPED CODES".
+ * The complete set of error codes this service can emit. Every code
+ * must have an entry in `MODERATION_ERROR_STATUS` below -- the map
+ * is a total `Record<AdminModerationErrorCode, number>`, so an
+ * incomplete map is a compile error.
  */
 export type AdminModerationErrorCode =
   | 'MODERATION_LOG_NOT_FOUND'
@@ -267,17 +268,46 @@ export type AdminModerationErrorCode =
   | 'INVALID_PAGE_SIZE';
 
 /**
- * Service-layer error. Carries a machine-readable `code` alongside
- * a human-readable `message`. The controller/errorHandler inspects
- * `code` (not the message) to choose the HTTP status.
+ * Code -> HTTP status. Exhaustive by type: adding a code to the
+ * union without adding a status here fails to compile. This is the
+ * local replacement for the central `DOMAIN_ERROR_STATUS` table
+ * previously consulted by `errorHandler.ts` for these five codes.
  */
-export class AdminModerationError extends Error {
-  public readonly code: AdminModerationErrorCode;
+const MODERATION_ERROR_STATUS: Readonly<
+  Record<AdminModerationErrorCode, number>
+> = {
+  MODERATION_LOG_NOT_FOUND: 404,
+  MODERATION_ALREADY_REVIEWED: 409,
+  MODERATION_INVALID_STATUS: 422,
+  INVALID_PAGE: 422,
+  INVALID_PAGE_SIZE: 422,
+};
 
+/**
+ * Service-layer error. Extends `ApiError` so it carries its own
+ * `statusCode` at construction -- `errorHandler`'s
+ * `err instanceof ApiError` branch catches it, and the central
+ * `DOMAIN_ERROR_STATUS` table no longer needs entries for these
+ * codes.
+ *
+ * The constructor signature is deliberately preserved from the
+ * pre-migration shape: `(code, message)`. Every throw site in this
+ * file is byte-identical to before the migration. Only the class's
+ * parent and internals changed -- see "THE ERROR CLASS" in the file
+ * header.
+ */
+export class AdminModerationError extends ApiError {
   constructor(code: AdminModerationErrorCode, message: string) {
-    super(message);
+    super(message, {
+      statusCode: MODERATION_ERROR_STATUS[code],
+      code,
+      // Domain errors are business-rule violations, always raised
+      // deliberately. Same posture as the `DOMAIN_ERROR_STATUS`
+      // branch's `isOperational: true` in the pre-migration
+      // errorHandler.
+      isOperational: true,
+    });
     this.name = 'AdminModerationError';
-    this.code = code;
   }
 }
 
@@ -304,11 +334,6 @@ const MAX_PAGE_SIZE = 100;
  * repository executes it. See `admin-moderation.repository.ts`
  * "THE PREVIEW IS TRIMMED IN THE PIPELINE" for why the trim happens
  * in Mongo rather than in a JS slice.
- *
- * 200 code points is long enough to render a useful snippet in a
- * queue row, short enough that a 25-row page stays small. Changing
- * this number is a one-line edit that affects every queue row at
- * once; the repository has no opinion.
  */
 const DEFAULT_PREVIEW_LENGTH = 200;
 
@@ -334,12 +359,6 @@ const VALID_STATUS_FILTERS = [
  * narrowing of the repository's return: the pipeline does NOT
  * project `preview` or `findingsCount` on the detail read, so this
  * type tells the truth about what the service actually consumes.
- *
- * The repository's declared return type technically still lists
- * those two fields (an inline intersection over `AdminModerationRow`),
- * but the assignment works in the correct direction -- a type with
- * extra fields is assignable to a type with fewer. See the file
- * header "WHY THE DETAIL VIEW IS NOT COMPOSED OVER THE SUMMARY".
  */
 type AdminModerationDetailRow = Omit<
   AdminModerationRow,
@@ -425,18 +444,6 @@ function toAdminModerationView(
  * internal caller -- a script, a worker -- gets the same protection
  * against an unbounded read. Same posture as
  * `admin-media.service.listMedia`.
- *
- * The status filter is validated against `VALID_STATUS_FILTERS`
- * even though the wire contract's union already constrains it.
- * Defense in depth: a controller that skipped Zod (a future
- * refactor, a test helper) cannot pass an unrecognized status
- * through to the repository, where it would silently degrade to
- * "all".
- *
- * `previewLength` is passed explicitly to the repository rather
- * than defaulted there -- the trim length is a UI policy owned by
- * this layer. See the file header "THE PREVIEW IS TRIMMED IN THE
- * PIPELINE" (pointer to the repository's fuller explanation).
  *
  * @throws {AdminModerationError} `INVALID_PAGE` (422) if `page < 1`
  *   or non-integer. `INVALID_PAGE_SIZE` (422) if `pageSize` is
@@ -557,9 +564,7 @@ export async function getModerationById(
  *      CONCURRENT REVIEW beat us to it between the pre-read and the
  *      write. Throw `MODERATION_ALREADY_REVIEWED` (409) -- same
  *      code as the pre-read branch, because the operator's fact is
- *      the same. See the file header "THE ONE-SHOT REVIEW CONTRACT"
- *      for why this diverges from `admin-media.service`'s
- *      silent-race-success posture.
+ *      the same.
  *
  *   4. Compose the returned view from the pre-read (which carries
  *      the full `original` / `sanitized` / `findings`) plus the
@@ -568,12 +573,7 @@ export async function getModerationById(
  *      second read from Mongo.
  *
  * The `_actorUserId` parameter is accepted but NOT used. It is
- * present for symmetry with the other admin write endpoints
- * (`admin-pricing.service.activateCatalog(countryId, actorUserId)`,
- * `admin-media.service.deleteMediaById(id, actorUserId)`) and to
- * reserve the parameter slot for a future audit-row write. Removing
- * it now would be a signature change later. Underscore-prefixed to
- * satisfy `noUnusedParameters`.
+ * present for symmetry with the other admin write endpoints.
  *
  * @throws {AdminModerationError} `MODERATION_LOG_NOT_FOUND` (404)
  *   if the id is malformed or no log matches.
@@ -629,7 +629,7 @@ export async function reviewModeration(
     // our pre-read and our write. Unlike media's delete, this is NOT
     // reported as success -- the operator's intent was to record
     // THEIR decision, and the other admin's decision is what got
-    // recorded. See the file header "THE ONE-SHOT REVIEW CONTRACT".
+    // recorded.
     throw new AdminModerationError(
       'MODERATION_ALREADY_REVIEWED',
       `Moderation log '${id}' was reviewed by another admin before this write completed.`,
@@ -640,10 +640,7 @@ export async function reviewModeration(
   //
   // Reuse the pre-read's full payload (original / sanitized /
   // findings) and overlay the write's updated fields. This avoids a
-  // second Mongo round-trip. Every field that could have changed in
-  // the write is overwritten explicitly -- a caller reading the
-  // returned view sees the log's POST-review state, not a stale mix
-  // of pre- and post-write data.
+  // second Mongo round-trip.
   const finalView: AdminModerationView = {
     ...toAdminModerationView(preRead),
     reviewedByAdmin: true,
@@ -660,10 +657,5 @@ export async function reviewModeration(
 // Re-exports
 // -----------------------------------------------------------------------
 
-// The two row types a controller may need to inspect: the list row
-// (used by admin-moderation.controller's list handler if it ever
-// needs to reach into the raw shape), and the review row (returned
-// by the write). Same discipline as `admin-media.service.ts`
-// re-exporting `AdminMediaRow`.
 export type { AdminModerationRow } from './admin-moderation.repository';
 export type { ModerationReviewRow } from './admin-moderation.repository';
