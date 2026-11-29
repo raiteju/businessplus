@@ -114,7 +114,16 @@
      beyond the image's real resolution. */
   width: 100%;
   max-width: 560px;
-  height: auto;
+  
+  /* 
+   * Enforce a standard render box regardless of the uploaded image's 
+   * natural proportions. `object-fit: contain` ensures the whole 
+   * illustration remains visible without cropping, while the fixed 
+   * aspect ratio prevents layout shift.
+   */
+  aspect-ratio: 519 / 428;
+  object-fit: contain;
+
   display: block;
   border-radius: var(--bp-radius-lg);
 }
