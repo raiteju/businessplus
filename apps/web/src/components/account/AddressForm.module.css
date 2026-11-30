@@ -1,0 +1,217 @@
+/*
+ * @businessplus/web -- address form styles
+ *
+ * Panel + field styling for the create/edit address form. Designed
+ * to sit inline above the grid on the addresses page.
+ */
+
+.panel {
+  padding: 24px;
+  margin-bottom: 32px;
+  background: var(--bp-color-surface-subtle, #f9fafb);
+  border: 1px solid var(--bp-color-border-default, #e5e7eb);
+  border-radius: var(--bp-radius-lg, 12px);
+}
+
+.panelHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.panelTitle {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--bp-color-text-primary, #111827);
+}
+
+.panelClose {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--bp-color-text-tertiary, #6b7280);
+  background: transparent;
+  border: none;
+  border-radius: var(--bp-radius-sm, 4px);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.panelClose:hover {
+  color: var(--bp-color-text-primary, #111827);
+  background: var(--bp-color-surface-default, #ffffff);
+}
+
+.panelClose:focus-visible {
+  outline: 2px solid var(--bp-color-interactive-primary-bg, #2563eb);
+  outline-offset: 2px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+@media (max-width: 640px) {
+  .row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--bp-color-text-primary, #111827);
+}
+
+.labelHint {
+  font-size: 12px;
+  color: var(--bp-color-text-tertiary, #6b7280);
+  font-weight: 400;
+}
+
+.input,
+.select {
+  padding: 8px 12px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--bp-color-text-primary, #111827);
+  background: var(--bp-color-surface-default, #ffffff);
+  border: 1px solid var(--bp-color-border-default, #d1d5db);
+  border-radius: var(--bp-radius-sm, 6px);
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.input:hover,
+.select:hover {
+  border-color: var(--bp-color-border-strong, #9ca3af);
+}
+
+.input:focus,
+.select:focus {
+  outline: none;
+  border-color: var(--bp-color-interactive-primary-bg, #2563eb);
+  box-shadow: 0 0 0 3px var(--bp-color-interactive-primary-bg-subtle, #eff6ff);
+}
+
+.input:disabled,
+.select:disabled {
+  background: var(--bp-color-surface-subtle, #f3f4f6);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.checkboxRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.checkbox {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+
+.checkboxLabel {
+  font-size: 14px;
+  color: var(--bp-color-text-secondary, #4b5563);
+  cursor: pointer;
+}
+
+.errorBanner {
+  padding: 10px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--bp-color-danger-text, #991b1b);
+  background: var(--bp-color-danger-bg-subtle, #fef2f2);
+  border: 1px solid var(--bp-color-danger-border, #fecaca);
+  border-radius: var(--bp-radius-sm, 6px);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 8px;
+}
+
+.btnCancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 16px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--bp-color-text-secondary, #4b5563);
+  background: var(--bp-color-surface-default, #ffffff);
+  border: 1px solid var(--bp-color-border-default, #d1d5db);
+  border-radius: var(--bp-radius-sm, 6px);
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.btnCancel:hover {
+  background: var(--bp-color-surface-hover, #f9fafb);
+  border-color: var(--bp-color-border-strong, #9ca3af);
+}
+
+.btnCancel:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btnSubmit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #ffffff;
+  background: var(--bp-color-interactive-primary-bg, #2563eb);
+  border: 1px solid var(--bp-color-interactive-primary-bg, #2563eb);
+  border-radius: var(--bp-radius-sm, 6px);
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.btnSubmit:hover:not(:disabled) {
+  background: var(--bp-color-interactive-primary-bg-hover, #1d4ed8);
+  border-color: var(--bp-color-interactive-primary-bg-hover, #1d4ed8);
+}
+
+.btnSubmit:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btnSubmit:focus-visible,
+.btnCancel:focus-visible {
+  outline: 2px solid var(--bp-color-interactive-primary-bg, #2563eb);
+  outline-offset: 2px;
+}

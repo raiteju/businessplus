@@ -1,0 +1,231 @@
+/*
+ * @businessplus/web -- address card styles
+ *
+ * Layout for a single saved address. Designed to sit inside the
+ * `.grid` defined in the addresses page module.
+ */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  background: var(--bp-color-surface-default, #ffffff);
+  border: 1px solid var(--bp-color-border-subtle, #e5e7eb);
+  border-radius: var(--bp-radius-md, 8px);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.card:hover {
+  border-color: var(--bp-color-border-default, #d1d5db);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04);
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Header (Label + Default Badge)
+ * ───────────────────────────────────────────────────────────────── */
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.label {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--bp-color-text-primary, #111827);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.defaultBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--bp-color-interactive-primary-bg, #2563eb);
+  background: var(--bp-color-interactive-primary-bg-subtle, #eff6ff);
+  border: 1px solid var(--bp-color-interactive-primary-border, #bfdbfe);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Body (Address details)
+ * ───────────────────────────────────────────────────────────────── */
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 20px;
+  flex: 1 1 auto; /* Pushes actions to the bottom */
+}
+
+.addressLine {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--bp-color-text-secondary, #4b5563);
+}
+
+.addressLineMuted {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--bp-color-text-tertiary, #9ca3af);
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Actions
+ * ───────────────────────────────────────────────────────────────── */
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--bp-color-border-subtle, #e5e7eb);
+}
+
+.actionGroup {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.btn {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--bp-color-text-secondary, #4b5563);
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+
+.btn:hover {
+  color: var(--bp-color-text-primary, #111827);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--bp-color-interactive-primary-bg, #2563eb);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.btnDanger {
+  composes: btn;
+  color: var(--bp-color-danger-text, #dc2626);
+}
+
+.btnDanger:hover {
+  color: var(--bp-color-danger-text-hover, #b91c1c);
+}
+
+.btnDefault {
+  composes: btn;
+  color: var(--bp-color-interactive-primary-bg, #2563eb);
+}
+
+.btnDefault:hover {
+  color: var(--bp-color-interactive-primary-bg-hover, #1d4ed8);
+}
+
+.btnDefault:disabled {
+  color: var(--bp-color-text-tertiary, #9ca3af);
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Confirmation State
+ * ───────────────────────────────────────────────────────────────── */
+
+.confirmRow {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  width: 100%;
+}
+
+.confirmText {
+  font-size: 13px;
+  color: var(--bp-color-text-secondary, #4b5563);
+  margin-right: auto;
+}
+
+.btnConfirmDestructive {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #ffffff;
+  background: var(--bp-color-danger-bg, #dc2626);
+  border: 1px solid var(--bp-color-danger-bg, #dc2626);
+  border-radius: var(--bp-radius-sm, 4px);
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.btnConfirmDestructive:hover {
+  background: var(--bp-color-danger-text-hover, #b91c1c);
+  border-color: var(--bp-color-danger-text-hover, #b91c1c);
+}
+
+.btnConfirmDestructive:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btnCancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--bp-color-text-secondary, #4b5563);
+  background: var(--bp-color-surface-default, #ffffff);
+  border: 1px solid var(--bp-color-border-default, #d1d5db);
+  border-radius: var(--bp-radius-sm, 4px);
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.btnCancel:hover {
+  background: var(--bp-color-surface-hover, #f9fafb);
+  border-color: var(--bp-color-border-strong, #9ca3af);
+}
+
+.btnCancel:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Error banner
+ * ───────────────────────────────────────────────────────────────── */
+
+.errorBanner {
+  margin-top: 12px;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--bp-color-danger-text, #991b1b);
+  background: var(--bp-color-danger-bg-subtle, #fef2f2);
+  border: 1px solid var(--bp-color-danger-border, #fecaca);
+  border-radius: var(--bp-radius-sm, 4px);
+}
