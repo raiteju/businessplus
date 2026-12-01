@@ -39,6 +39,14 @@
  *   `{ cityId, status, services }` on `provider_profiles`; the
  *   `location_2dsphere` index drives the geo sort.
  *
+ * VERIFICATION GATE
+ *
+ *   Only providers with `verificationStatus: 'verified'` are
+ *   candidates. Pending and rejected providers never receive leads,
+ *   whatever their `status`. The field is not in the compound index;
+ *   it is applied as a residual filter on the rows the index returns,
+ *   which is cheap at per-city candidate volumes.
+ *
  * CROSS-MODULE READS
  *
  *   This repository deliberately does NOT read `QuoteRequest` or
@@ -205,6 +213,7 @@ export async function findCandidates(
   const query: Record<string, unknown> = {
     cityId: input.cityId,
     status: 'active',
+    verificationStatus: 'verified',
     services: input.serviceId,
   };
 

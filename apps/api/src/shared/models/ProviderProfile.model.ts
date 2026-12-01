@@ -154,12 +154,11 @@
  *   it becomes a separate collection, not a repurposing of these
  *   fields.
  *
- *   The matching-engine gate ("only `verificationStatus: 'verified'`
- *   providers receive leads") is OUT OF SCOPE for this slice and is
- *   tracked as a deferred follow-up. Today, matching proceeds on
- *   `status` alone, exactly as it did before this slice. Adding the
- *   gate is a one-line change to the matching repository's filter
- *   and can ship independently.
+ *   The matching-engine gate is LIVE: `findCandidates` in
+ *   `modules/matching/matching.repository.ts` only returns providers
+ *   with `verificationStatus: 'verified'`. New profiles default to
+ *   `'pending'`, so an admin must verify a provider in
+ *   `/admin/providers` before it can receive leads.
  *
  * INDEXES
  *
