@@ -158,6 +158,11 @@
  *     Date     -> ISO str  (via .toISOString())
  *     null     -> null     (preserved on nullable fields)
  *
+ *   Nullable fields are checked with `!= null` / `?? null`, NOT
+ *   `!== null`: profiles created before a field was added to the
+ *   schema have it MISSING (undefined), and `!== null` let that
+ *   through to `.toISOString()` -- a 500 on the detail page.
+ *
  *   Never the other way. Handlers downstream of this file never see
  *   a Mongoose type.
  *
@@ -289,7 +294,7 @@ function toAdminProviderSummary(
     ratingCount: row.ratingCount,
     completedJobs: row.completedJobs,
     servicesCount: row.servicesCount,
-    lastLeadAt: row.lastLeadAt !== null
+    lastLeadAt: row.lastLeadAt != null
       ? row.lastLeadAt.toISOString()
       : null,
     createdAt: row.createdAt.toISOString(),
@@ -333,18 +338,18 @@ function toAdminProviderView(
     ratingCount: row.ratingCount,
     completedJobs: row.completedJobs,
     servicesCount: row.services.length,
-    lastLeadAt: row.lastLeadAt !== null
+    lastLeadAt: row.lastLeadAt != null
       ? row.lastLeadAt.toISOString()
       : null,
     createdAt: row.createdAt.toISOString(),
     services: row.services.map((s) => s.toString()),
     location,
-    serviceRadiusKm: row.serviceRadiusKm,
-    verificationRejectedReason: row.verificationRejectedReason,
-    verifiedAt: row.verifiedAt !== null
+    serviceRadiusKm: row.serviceRadiusKm ?? null,
+    verificationRejectedReason: row.verificationRejectedReason ?? null,
+    verifiedAt: row.verifiedAt != null
       ? row.verifiedAt.toISOString()
       : null,
-    verifiedByUserId: row.verifiedByUserId !== null
+    verifiedByUserId: row.verifiedByUserId != null
       ? row.verifiedByUserId.toString()
       : null,
     verifiedByName: row.verifierName ?? null,
