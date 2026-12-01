@@ -1,3 +1,5 @@
+'use server';
+
 /**
  * @businessplus/web — address Server Actions
  *
