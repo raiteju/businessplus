@@ -98,7 +98,12 @@
 
 import { Router } from 'express';
 
+import {
+  QUOTE_SUBMIT_RATE_LIMIT_MAX_ATTEMPTS,
+  QUOTE_SUBMIT_RATE_LIMIT_WINDOW_SECONDS,
+} from '@businessplus/shared-config';
 import { authenticate } from '../../shared/middleware/authenticate';
+import { rateLimit } from '../../shared/middleware/rateLimit';
 import {
   validateBody,
   validateParams,
@@ -121,6 +126,16 @@ import {
 
 export const quoteRequestRouter = Router();
 
+// Per authenticated user (mounted after `authenticate`). Submission fans
+// out into matching jobs, so spam here costs real worker time.
+const submitLimiter = rateLimit({
+  name: 'quote-submit',
+  windowSeconds: QUOTE_SUBMIT_RATE_LIMIT_WINDOW_SECONDS,
+  max: QUOTE_SUBMIT_RATE_LIMIT_MAX_ATTEMPTS,
+  keyBy: 'user',
+  message: 'You have submitted too many quote requests. Please try again later.',
+});
+
 // ── Collection root: submit and list ────────────────────────────────────────
 //
 // POST / — turn the caller's current cart into a durable quote request.
@@ -134,6 +149,7 @@ export const quoteRequestRouter = Router();
 quoteRequestRouter.post(
   '/',
   authenticate,
+  submitLimiter,
   validateBody(createQuoteRequestSchema),
   quoteRequestController.createQuoteRequest,
 );

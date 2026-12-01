@@ -62,7 +62,12 @@
 
 import { Router } from 'express';
 
+import {
+  AUTH_RATE_LIMIT_MAX_ATTEMPTS,
+  AUTH_RATE_LIMIT_WINDOW_SECONDS,
+} from '@businessplus/shared-config';
 import { authenticate } from '../../shared/middleware/authenticate';
+import { rateLimit } from '../../shared/middleware/rateLimit';
 import { validateBody } from '../../shared/middleware/validate';
 
 import * as authController from './auth.controller';
@@ -82,6 +87,25 @@ import {
 
 export const authRouter = Router();
 
+// Keyed by the normalized email in the validated body, NOT by IP: the web
+// app calls these routes from the Next.js server, so every user shares
+// one source IP. See shared/middleware/rateLimit.ts.
+const loginLimiter = rateLimit({
+  name: 'auth-login',
+  windowSeconds: AUTH_RATE_LIMIT_WINDOW_SECONDS,
+  max: AUTH_RATE_LIMIT_MAX_ATTEMPTS,
+  keyBy: 'email',
+  message: 'Too many sign-in attempts for this account. Please try again later.',
+});
+
+const forgotPasswordLimiter = rateLimit({
+  name: 'auth-forgot',
+  windowSeconds: AUTH_RATE_LIMIT_WINDOW_SECONDS,
+  max: AUTH_RATE_LIMIT_MAX_ATTEMPTS,
+  keyBy: 'email',
+  message: 'Too many reset requests for this email. Please try again later.',
+});
+
 // ── Public: registration and sign-in ────────────────────────────────────────
 
 authRouter.post(
@@ -93,6 +117,7 @@ authRouter.post(
 authRouter.post(
   '/login',
   validateBody(loginSchema),
+  loginLimiter,
   authController.login,
 );
 
@@ -140,6 +165,7 @@ authRouter.patch(
 authRouter.post(
   '/forgot-password',
   validateBody(forgotPasswordSchema),
+  forgotPasswordLimiter,
   authController.forgotPassword,
 );
 
