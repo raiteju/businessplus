@@ -726,7 +726,7 @@ import { homepageConfigRouter } from '../modules/homepage-config/homepage-config
 import { notificationRouter } from '../modules/notification/notification.routes';
 import { pageRouter } from '../modules/page/page.routes';
 import { paymentRouter } from '../modules/payment/payment.routes';
-import { providerRouter } from '../modules/provider/provider.routes';
+import { providerRouter, publicProviderRouter } from '../modules/provider/provider.routes';
 import { quotationCustomerRouter } from '../modules/quotation/quotation-customer.routes';
 import { quoteRequestRouter } from '../modules/quote-request/quote-request.routes';
 import { reviewRouter } from '../modules/review/review.routes';
@@ -780,6 +780,7 @@ routes.use('/quote-requests', quoteRequestRouter);
 // Phase 8.2 - Provider lead read endpoints (delegated from providerRouter)
 // Phase 9  - Provider-side quotation submission (delegated from providerRouter)
 routes.use('/provider', providerRouter);
+routes.use('/providers', publicProviderRouter);
 
 // Phase 8.3 - Admin matching surface (rerun endpoint)
 // Content CMS admin CRUD surface (list, detail, create, update,

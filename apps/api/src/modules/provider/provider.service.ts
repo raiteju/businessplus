@@ -124,11 +124,14 @@ import { Types } from 'mongoose';
 import { ApiError } from '../../shared/core/ApiError';
 import { findActiveCityById } from '../geo/geo.service';
 
+import { User } from '../../shared/models/User.model';
+
 import * as providerRepo from './provider.repository';
 
 import type {
   City,
   ProviderProfileView,
+  ProviderPublicView,
   ProviderStatus,
   SubscriptionTier,
   UpdateProviderProfileInput,
@@ -414,3 +417,63 @@ function assertValidServiceIds(ids: readonly string[]): readonly string[] {
 // Reference the helper so `noUnusedLocals` does not fire while the
 // admin bulk-import caller does not yet exist.
 void assertValidServiceIds;
+
+// -----------------------------------------------------------------------------
+// Public read
+// -----------------------------------------------------------------------------
+
+/**
+ * Public, unauthenticated provider profile for `/providers/[id]`.
+ *
+ * `id` is the provider's USER id -- the same id quotation snapshots
+ * carry as `provider.providerId`, so a quotation card can link here
+ * directly.
+ *
+ * 404 (never 403) when the id is malformed, the profile or user does
+ * not exist, the account is suspended/deleted, or the profile itself
+ * is suspended -- a hidden provider is indistinguishable from a
+ * missing one.
+ */
+export async function getPublicProfile(
+  userId: string,
+): Promise<ProviderPublicView> {
+  const notFound = (): ApiError =>
+    ApiError.notFound('Provider not found', { code: 'PROVIDER_NOT_FOUND' });
+
+  if (!Types.ObjectId.isValid(userId)) {
+    throw notFound();
+  }
+
+  const [user, profile] = await Promise.all([
+    User.findById(userId)
+      .select('_id name avatarUrl status')
+      .lean<{
+        _id: Types.ObjectId;
+        name: string;
+        avatarUrl: string | null;
+        status: string;
+      }>()
+      .exec(),
+    providerRepo.findProfileByUserId(userId),
+  ]);
+
+  if (
+    user === null ||
+    profile === null ||
+    user.status === 'suspended' ||
+    user.status === 'deleted' ||
+    profile.status === 'suspended'
+  ) {
+    throw notFound();
+  }
+
+  return {
+    id: user._id.toString(),
+    name: user.name,
+    avatarUrl: user.avatarUrl ?? null,
+    rating: profile.rating,
+    ratingCount: profile.ratingCount,
+    completedJobs: profile.completedJobs,
+    cityId: profile.cityId.toString(),
+  };
+}

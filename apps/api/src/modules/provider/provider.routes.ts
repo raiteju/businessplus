@@ -159,3 +159,13 @@ providerRouter.use('/leads', matchingLeadRouter);
 //   GET  /provider/quotations/:id
 
 providerRouter.use('/quotations', quotationProviderRouter);
+
+// ── Public profile ───────────────────────────────────────────────────────────
+//
+// Mounted separately at /providers (plural) in routes/index.ts. No
+// authenticate: customers and anonymous visitors can view a profile.
+//   GET /providers/:id   (:id = provider's user id)
+
+export const publicProviderRouter = Router();
+
+publicProviderRouter.get('/:id', providerController.getPublicProfile);

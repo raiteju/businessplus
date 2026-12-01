@@ -239,3 +239,14 @@ export const updateOwnProfile: RequestHandler = asyncHandler(
     sendSuccess(res, profile, 'Provider profile updated');
   },
 );
+
+/**
+ * GET /providers/:id -- PUBLIC (no authenticate). `:id` is the
+ * provider's user id. See `providerService.getPublicProfile`.
+ */
+export const getPublicProfile: RequestHandler = asyncHandler(
+  async (req, res) => {
+    const profile = await providerService.getPublicProfile(req.params.id ?? '');
+    sendSuccess(res, profile, 'Provider profile fetched');
+  },
+);
