@@ -257,6 +257,33 @@ const API_BASE_URL: string =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:5000/api/v1';
 
 /**
+ * Shared secret proving to the API that `x-bp-client-ip` came from this
+ * server. Server-only (no NEXT_PUBLIC_ prefix). Must equal the API's
+ * `INTERNAL_API_SECRET`. When unset, no client IP is forwarded.
+ */
+const INTERNAL_API_SECRET: string | undefined = process.env.INTERNAL_API_SECRET;
+
+/**
+ * Visitor IP from the incoming request, for the API's per-IP rate
+ * limits. Only called for non-GET requests (Server Actions), because
+ * reading `headers()` during a GET render would opt cached pages into
+ * dynamic rendering. Returns undefined outside a request scope.
+ */
+async function readClientIp(): Promise<string | undefined> {
+  try {
+    const store = await headers();
+    const forwardedFor = store.get('x-forwarded-for');
+    const first = forwardedFor?.split(',')[0]?.trim();
+    if (first) {
+      return first;
+    }
+    return store.get('x-real-ip')?.trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Cookie name for the access token. Must match the name the API's
  * `Set-Cookie` uses on `/auth/login` and `/auth/refresh`. Exported so
  * the session layer imports the same constant rather than duplicating
@@ -574,6 +601,13 @@ export async function apiFetch<T>(
   }
   if (options.token !== undefined && options.token.length > 0) {
     headersInit.set('Authorization', `Bearer ${options.token}`);
+  }
+  if (INTERNAL_API_SECRET !== undefined && method !== 'GET') {
+    const clientIp = await readClientIp();
+    if (clientIp !== undefined) {
+      headersInit.set('x-bp-client-ip', clientIp);
+      headersInit.set('x-bp-internal-secret', INTERNAL_API_SECRET);
+    }
   }
 
   // -- Timeout + caller signal --

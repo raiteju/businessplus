@@ -98,6 +98,15 @@ const loginLimiter = rateLimit({
   message: 'Too many sign-in attempts for this account. Please try again later.',
 });
 
+// Per visitor IP (web-forwarded, secret-verified). Caps account spam.
+const registerLimiter = rateLimit({
+  name: 'auth-register',
+  windowSeconds: AUTH_RATE_LIMIT_WINDOW_SECONDS,
+  max: AUTH_RATE_LIMIT_MAX_ATTEMPTS,
+  keyBy: 'ip',
+  message: 'Too many sign-ups from this network. Please try again later.',
+});
+
 const forgotPasswordLimiter = rateLimit({
   name: 'auth-forgot',
   windowSeconds: AUTH_RATE_LIMIT_WINDOW_SECONDS,
@@ -111,6 +120,7 @@ const forgotPasswordLimiter = rateLimit({
 authRouter.post(
   '/register',
   validateBody(registerSchema),
+  registerLimiter,
   authController.register,
 );
 

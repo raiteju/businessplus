@@ -15,11 +15,16 @@
  *                  reset-email bombing against one account.
  *     - 'user'  -- `req.user.userId`. Used on authenticated writes such
  *                  as quote-request submission.
- *     - 'ip'    -- `req.ip`. Only for routes the browser calls directly.
+ *     - 'ip'    -- the visitor IP (see CLIENT IP below). Used on register.
  *   If the chosen key is missing, the limiter falls back to the IP.
  *
- *   Per-IP limits on register become possible once the web server
- *   forwards the client IP with a shared secret. Tracked as follow-up.
+ * CLIENT IP
+ *
+ *   The web server sends the visitor's IP in `x-bp-client-ip` together
+ *   with `x-bp-internal-secret`. The header is trusted ONLY when the
+ *   secret matches `INTERNAL_API_SECRET` (constant-time compare);
+ *   otherwise anyone could spoof it to dodge limits. Without a valid
+ *   secret the limiter uses `req.ip`.
  *
  * ORDERING
  *
@@ -45,7 +50,9 @@
  *   is preserved.
  */
 
+import { timingSafeEqual } from 'node:crypto';
 import type { Request, RequestHandler } from 'express';
+import { env } from '../../config/env';
 import { tryGetRedisClient } from '../../config/redis';
 import { ApiError } from '../core/ApiError';
 
@@ -145,6 +152,29 @@ function readBodyEmail(req: Request): string | null {
   return normalized.length > 0 ? normalized : null;
 }
 
+export const CLIENT_IP_HEADER = 'x-bp-client-ip';
+export const INTERNAL_SECRET_HEADER = 'x-bp-internal-secret';
+
+function secretMatches(provided: string, expected: string): boolean {
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/**
+ * Visitor IP: the web-forwarded header when the shared secret checks
+ * out, otherwise the socket/proxy IP Express resolved.
+ */
+export function resolveClientIp(req: Request): string {
+  const expected = env.INTERNAL_API_SECRET;
+  const provided = req.get(INTERNAL_SECRET_HEADER);
+  const forwarded = req.get(CLIENT_IP_HEADER)?.trim();
+  if (expected && provided && forwarded && secretMatches(provided, expected)) {
+    return forwarded;
+  }
+  return req.ip ?? 'unknown';
+}
+
 function resolveSubject(req: Request, keyBy: RateLimitKeySource): string {
   if (keyBy === 'email') {
     const email = readBodyEmail(req);
@@ -157,7 +187,7 @@ function resolveSubject(req: Request, keyBy: RateLimitKeySource): string {
       return `user:${userId}`;
     }
   }
-  return `ip:${req.ip ?? 'unknown'}`;
+  return `ip:${resolveClientIp(req)}`;
 }
 
 // -----------------------------------------------------------------------------

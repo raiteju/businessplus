@@ -81,6 +81,9 @@ const envSchema = z.object({
   PORT: portFromEnv.default(5000),
   API_BASE_URL: z.string().url().default('http://localhost:5000'),
   WEB_BASE_URL: z.string().url().default('http://localhost:3000'),
+  // Shared secret the web server sends with `x-bp-client-ip`. When set,
+  // the API trusts that header as the real visitor IP (rate limiting).
+  INTERNAL_API_SECRET: z.string().min(16).optional(),
 
   // ── MongoDB ────────────────────────────────────────────────────────────
   MONGODB_URI: z.string().min(1, 'MONGODB_URI is required'),
