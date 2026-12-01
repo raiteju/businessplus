@@ -407,6 +407,12 @@ export interface Address {
   readonly cityId: string;
 
   /**
+   * Display name of `cityId`, joined on read so UIs never show a raw
+   * ObjectId. Empty string if the city row cannot be found.
+   */
+  readonly cityName: string;
+
+  /**
    * The exact geographic coordinates of this address.
    *
    * Obtained by geocoding the address string (Phase 3). This is what

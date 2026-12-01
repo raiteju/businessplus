@@ -99,7 +99,7 @@ export interface AddressPatchInput {
  * interface declares the tuple type. There is no path through the
  * repository that can produce a non-2-element array.
  */
-function toWireAddress(lean: LeanAddress): Address {
+function toWireAddress(lean: LeanAddress, cityName: string): Address {
   const [longitude, latitude] = lean.geoPoint.coordinates;
   return {
     id: lean._id.toString(),
@@ -109,12 +109,32 @@ function toWireAddress(lean: LeanAddress): Address {
     buildingName: lean.buildingName,
     aptNo: lean.aptNo,
     cityId: lean.cityId.toString(),
+    cityName,
     geoPoint: [longitude, latitude] as const,
     geocoded: lean.geocoded,
     isDefault: lean.isDefault,
     createdAt: lean.createdAt.toISOString(),
     updatedAt: lean.updatedAt.toISOString(),
   };
+}
+
+/**
+ * Map rows to the wire shape with `cityName` joined in ONE query for
+ * the whole batch (no per-row lookups).
+ */
+async function toWireAddresses(rows: readonly LeanAddress[]): Promise<Address[]> {
+  const names = await geoRepo.findCityNamesByIds(rows.map((row) => row.cityId));
+  return rows.map((row) =>
+    toWireAddress(row, names.get(row.cityId.toString()) ?? ''),
+  );
+}
+
+async function toWireOne(row: LeanAddress): Promise<Address> {
+  const [address] = await toWireAddresses([row]);
+  if (address === undefined) {
+    throw ApiError.internal('Address mapping produced no result');
+  }
+  return address;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -172,7 +192,7 @@ async function resolveGeoPointForCity(cityId: string): Promise<ResolvedGeoPoint>
  */
 export async function listAddresses(userId: string): Promise<Address[]> {
   const rows = await repo.listByUserId(userId);
-  return rows.map(toWireAddress);
+  return toWireAddresses(rows);
 }
 
 /**
@@ -187,7 +207,7 @@ export async function getAddress(id: string, userId: string): Promise<Address> {
   if (!row) {
     throw ApiError.notFound('Address not found');
   }
-  return toWireAddress(row);
+  return toWireOne(row);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -235,7 +255,7 @@ export async function createAddress(
     isDefault: shouldBeDefault,
   });
 
-  return toWireAddress(created);
+  return toWireOne(created);
 }
 
 /**
@@ -322,7 +342,7 @@ export async function updateAddress(
     if (!refreshed) {
       throw ApiError.notFound('Address not found');
     }
-    return toWireAddress(refreshed);
+    return toWireOne(refreshed);
   }
 
   if (patch.isDefault === false) {
@@ -334,10 +354,10 @@ export async function updateAddress(
     if (!refreshed) {
       throw ApiError.notFound('Address not found');
     }
-    return toWireAddress(refreshed);
+    return toWireOne(refreshed);
   }
 
-  return toWireAddress(updated);
+  return toWireOne(updated);
 }
 
 /**

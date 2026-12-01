@@ -119,6 +119,28 @@ export async function findActiveCityById(id: string): Promise<LeanCity | null> {
 }
 
 /**
+ * Map of city id -> display name for the given ids, active OR inactive.
+ * Used to label saved addresses: an address keeps its city even if the
+ * city is later deactivated, so the lookup must not filter on isActive.
+ * Invalid ids are skipped; missing ids are simply absent from the map.
+ */
+export async function findCityNamesByIds(
+  ids: readonly (Types.ObjectId | string)[],
+): Promise<Map<string, string>> {
+  const unique = [...new Set(ids.map((id) => id.toString()))].filter((id) =>
+    Types.ObjectId.isValid(id),
+  );
+  if (unique.length === 0) {
+    return new Map();
+  }
+  const rows = await City.find({ _id: { $in: unique } })
+    .select({ name: 1 })
+    .lean<{ _id: Types.ObjectId; name: string }[]>()
+    .exec();
+  return new Map(rows.map((row) => [row._id.toString(), row.name]));
+}
+
+/**
  * Find an active city by its slug, globally.
  *
  * Backs geo middleware steps 1 (`?city=<slug>`) and 4

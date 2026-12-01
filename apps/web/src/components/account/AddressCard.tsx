@@ -95,13 +95,8 @@ export function AddressCard({ address, onEdit }: AddressCardProps) {
             {[address.buildingName, address.aptNo].filter(Boolean).join(', ')}
           </div>
         )}
-        {/* 
-          We don't have the city name denormalized on the Address object yet.
-          In a future slice, the API should include city name in the response
-          to avoid showing raw ObjectIds.
-        */}
         <div className={styles.addressLineMuted}>
-          City ID: {address.cityId}
+          {address.cityName || 'Unknown city'}
         </div>
         {!address.geocoded && (
           <div className={styles.addressLineMuted}>
