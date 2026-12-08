@@ -123,6 +123,7 @@ import { Types } from 'mongoose';
 
 import { ApiError } from '../../shared/core/ApiError';
 import { findActiveCityById } from '../geo/geo.service';
+import { findCityNamesByIds } from '../geo/geo.repository';
 
 import { User } from '../../shared/models/User.model';
 
@@ -467,6 +468,8 @@ export async function getPublicProfile(
     throw notFound();
   }
 
+  const cityNames = await findCityNamesByIds([profile.cityId]);
+
   return {
     id: user._id.toString(),
     name: user.name,
@@ -475,5 +478,6 @@ export async function getPublicProfile(
     ratingCount: profile.ratingCount,
     completedJobs: profile.completedJobs,
     cityId: profile.cityId.toString(),
+    cityName: cityNames.get(profile.cityId.toString()) ?? '',
   };
 }

@@ -274,4 +274,6 @@ export interface ProviderPublicView {
   readonly ratingCount: number;
   readonly completedJobs: number;
   readonly cityId: string;
+  /** Display name of `cityId`; empty string if the city row is missing. */
+  readonly cityName: string;
 }

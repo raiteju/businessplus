@@ -18,6 +18,10 @@
  *     - Completed jobs count
  *     - Registered city
  *
+ *   There is NO response-time stat: nothing measures it yet, and a
+ *   hardcoded number would be a false trust signal. Add it back only
+ *   when the API computes it per provider.
+ *
  *   It deliberately omits operational details (tier, exact location,
  *   status) per the `ProviderPublicView` contract in
  *   `@businessplus/shared-types`.
@@ -106,17 +110,14 @@ export default async function ProviderProfilePage({
 
           <div className={styles.titleContainer}>
             <h1 className={styles.title}>{provider.name}</h1>
-            <div className={styles.location}>
-              <span className={styles.locationIcon} aria-hidden="true">
-                📍
-              </span>
-              {/* 
-                The public DTO only carries cityId. In a future slice, 
-                the API should denormalize the city name to avoid showing 
-                raw ObjectIds to customers. 
-              */}
-              Based in {provider.cityId}
-            </div>
+            {provider.cityName.length > 0 && (
+              <div className={styles.location}>
+                <span className={styles.locationIcon} aria-hidden="true">
+                  📍
+                </span>
+                Based in {provider.cityName}
+              </div>
+            )}
           </div>
         </div>
       </header>
@@ -148,13 +149,6 @@ export default async function ProviderProfilePage({
           <div className={styles.statLabel}>Jobs Completed</div>
         </div>
 
-        <div className={styles.statCard}>
-          <div className={styles.statValue}>
-            {/* Placeholder for response time, if we add it later */}
-            &lt; 2 hrs
-          </div>
-          <div className={styles.statLabel}>Avg. Response Time</div>
-        </div>
       </div>
 
       <div className={styles.section}>
