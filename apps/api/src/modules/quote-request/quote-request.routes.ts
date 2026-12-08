@@ -104,6 +104,7 @@ import {
 } from '@businessplus/shared-config';
 import { authenticate } from '../../shared/middleware/authenticate';
 import { rateLimit } from '../../shared/middleware/rateLimit';
+import { singleFlight } from '../../shared/middleware/singleFlight';
 import {
   validateBody,
   validateParams,
@@ -125,6 +126,15 @@ import {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const quoteRequestRouter = Router();
+
+// One submission per user at a time: the service reads the cart and
+// deletes it only at the end, so a double-click could otherwise create
+// two quote requests. See shared/middleware/singleFlight.ts.
+const submitSingleFlight = singleFlight({
+  name: 'quote-submit',
+  ttlSeconds: 30,
+  message: 'Your quote request is already being submitted. Please wait.',
+});
 
 // Per authenticated user (mounted after `authenticate`). Submission fans
 // out into matching jobs, so spam here costs real worker time.
@@ -150,6 +160,7 @@ quoteRequestRouter.post(
   '/',
   authenticate,
   submitLimiter,
+  submitSingleFlight,
   validateBody(createQuoteRequestSchema),
   quoteRequestController.createQuoteRequest,
 );

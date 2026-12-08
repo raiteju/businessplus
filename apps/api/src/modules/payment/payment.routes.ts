@@ -99,6 +99,7 @@ import { Router } from 'express';
 
 import { authenticate } from '../../shared/middleware/authenticate';
 import { authorize } from '../../shared/middleware/authorize';
+import { singleFlight } from '../../shared/middleware/singleFlight';
 import {
   validateBody,
   validateParams,
@@ -118,6 +119,14 @@ import {
 
 export const paymentRouter = Router();
 
+// One checkout per user at a time (shared by both checkout routes) so a
+// double-click cannot create two pending orders.
+const checkoutSingleFlight = singleFlight({
+  name: 'checkout',
+  ttlSeconds: 30,
+  message: 'A checkout is already in progress. Please wait.',
+});
+
 // ── Checkout initiation (provider-only) ─────────────────────────────────────
 //
 // Both endpoints return an `approvalUrl` the frontend redirects the
@@ -127,6 +136,7 @@ paymentRouter.post(
   '/credits/purchase',
   authenticate,
   authorize('provider'),
+  checkoutSingleFlight,
   validateBody(createCreditPurchaseBodySchema),
   paymentController.createCreditPurchaseCheckout,
 );
@@ -135,6 +145,7 @@ paymentRouter.post(
   '/subscriptions/checkout',
   authenticate,
   authorize('provider'),
+  checkoutSingleFlight,
   validateBody(createSubscriptionCheckoutBodySchema),
   paymentController.createSubscriptionCheckout,
 );
