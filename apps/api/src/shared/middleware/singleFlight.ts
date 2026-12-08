@@ -147,8 +147,12 @@ export function singleFlight(options: SingleFlightOptions): RequestHandler {
           released = true;
           void release(key, token);
         };
+        // Release ONLY when the response is actually sent. NOT on 'close':
+        // if the client disconnects (e.g. a browser timeout), the handler
+        // is still running, and releasing early would let a retry run
+        // concurrently -- exactly the duplicate this guard exists to stop.
+        // If 'finish' never fires, the TTL frees the lock.
         res.on('finish', releaseOnce);
-        res.on('close', releaseOnce);
 
         next();
       })

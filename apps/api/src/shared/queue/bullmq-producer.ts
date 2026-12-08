@@ -216,6 +216,35 @@ function getQueue(queueName: QueueName): Queue {
  * the BullMQ knobs we actually use. Adding more is a one-line change
  * to the mapping below.
  */
+/**
+ * Upper bound on one `queue.add`. The connection uses
+ * `maxRetriesPerRequest: null`, so when Redis is unreachable (DNS
+ * failure, deleted database, network down) `add` waits FOREVER --
+ * that froze quote submission past the web app's 10s timeout. Every
+ * caller already treats an enqueue failure as non-fatal and logs it,
+ * so failing fast here lets the request finish normally.
+ */
+const ENQUEUE_TIMEOUT_MS = 3000;
+
+function withTimeout<T>(promise: Promise<T>, jobName: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(
+        new Error(
+          `BullMQ producer: enqueue of '${jobName}' timed out after ` +
+            `${ENQUEUE_TIMEOUT_MS}ms -- is WORKER_REDIS_URL reachable?`,
+        ),
+      );
+    }, ENQUEUE_TIMEOUT_MS);
+  });
+  return Promise.race([promise, timeout]).finally(() => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  });
+}
+
 export interface EnqueueOptions {
   /**
    * Stable key used as BullMQ's `jobId`. Retrying an API call with
@@ -288,7 +317,7 @@ export async function enqueue<T extends JobName>(
     ...(options.attempts !== undefined ? { attempts: options.attempts } : {}),
   };
 
-  const job = await queue.add(name, payload, jobOpts);
+  const job = await withTimeout(queue.add(name, payload, jobOpts), name);
 
   // BullMQ always assigns an id when we supply `jobId`, so `job.id`
   // is non-null in practice. Falling back to the input key makes the
