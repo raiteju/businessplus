@@ -66,6 +66,8 @@ const REDACT_PATHS: readonly string[] = Object.freeze([
   'req.headers.authorization',
   'req.headers.cookie',
   'req.headers["x-api-key"]',
+  // Web -> API shared secret (see rateLimit.ts#resolveClientIp).
+  'req.headers["x-bp-internal-secret"]',
   'res.headers["set-cookie"]',
 
   // Request/response payload bodies

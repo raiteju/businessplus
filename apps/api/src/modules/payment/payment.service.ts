@@ -460,6 +460,7 @@ export async function createCreditPurchaseCheckout(
         metadata: {
           paypalErrorName: err.paypalErrorName,
           httpStatus: err.httpStatus,
+          ...paypalErrorDetail(err),
         },
       });
     }
@@ -673,6 +674,7 @@ export async function createSubscriptionCheckout(
         metadata: {
           paypalErrorName: err.paypalErrorName,
           httpStatus: err.httpStatus,
+          ...paypalErrorDetail(err),
         },
       });
     }
@@ -829,6 +831,33 @@ function resolvePaypalPlanId(
  * endpoint has different follow-up work for each). `orderId` is our
  * Order._id, used as the correlation key.
  */
+/**
+ * Pull PayPal's own explanation out of an API error body so it shows
+ * up in the API log. PayPal's `name` (e.g. UNPROCESSABLE_ENTITY) is
+ * generic; the real reason lives in `details[].issue` (e.g.
+ * CURRENCY_NOT_SUPPORTED) and `debug_id` is what PayPal support asks
+ * for. Neither contains credentials or buyer data.
+ */
+function paypalErrorDetail(err: paypal.PaypalApiError): {
+  paypalIssues: string[];
+  paypalDebugId: string | null;
+} {
+  const body = err.rawBody;
+  const details = Array.isArray(body.details) ? body.details : [];
+  const paypalIssues = details
+    .map((d: unknown) => {
+      if (typeof d !== 'object' || d === null) return null;
+      const rec = d as Record<string, unknown>;
+      const issue = typeof rec.issue === 'string' ? rec.issue : 'UNKNOWN';
+      const field = typeof rec.field === 'string' ? ` at ${rec.field}` : '';
+      const desc = typeof rec.description === 'string' ? ` - ${rec.description}` : '';
+      return `${issue}${field}${desc}`;
+    })
+    .filter((x): x is string => x !== null);
+  const paypalDebugId = typeof body.debug_id === 'string' ? body.debug_id : null;
+  return { paypalIssues, paypalDebugId };
+}
+
 function buildReturnUrl(flow: 'credit' | 'subscription', orderId: string): string {
   const base = process.env.API_BASE_URL ?? 'http://localhost:5000';
   return `${base}/api/v1/payments/return/${flow}/${orderId}`;
