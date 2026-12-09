@@ -419,6 +419,31 @@ export async function setTierByUserId(
   return updateProfileByUserId(userId, { tier });
 }
 
+/**
+ * Atomically add one to the provider's `completedJobs` counter.
+ *
+ * Called once per item transition `awarded -> completed`, from both
+ * completion paths: the customer's "mark as complete" action
+ * (`quote-request.service#markItemComplete`) and the worker's
+ * auto-complete sweep. Callers invoke it ONLY when
+ * `qrRepo.markItemComplete` returned a document, i.e. the transition
+ * actually happened, so an idempotent repeat never double-counts.
+ *
+ * `$inc` keeps it race-safe across concurrent completions. A missing
+ * profile (provider hard-deleted) is a silent no-op.
+ */
+export async function incrementCompletedJobsByUserId(
+  userId: string,
+): Promise<void> {
+  if (!Types.ObjectId.isValid(userId)) {
+    return;
+  }
+  await ProviderProfile.updateOne(
+    { userId: new Types.ObjectId(userId) },
+    { $inc: { completedJobs: 1 } },
+  ).exec();
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Delete
 // ─────────────────────────────────────────────────────────────────────────────

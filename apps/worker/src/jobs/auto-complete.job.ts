@@ -124,6 +124,7 @@ import type { Job } from 'bullmq';
 
 import { QuoteRequest } from '@businessplus/api/src/shared/models/QuoteRequest.model';
 import * as qrRepo from '@businessplus/api/src/modules/quote-request/quote-request.repository';
+import * as providerRepo from '@businessplus/api/src/modules/provider/provider.repository';
 
 import { logger } from '../lib/logger';
 
@@ -261,6 +262,19 @@ export async function handleAutoCompleteSweep(
           noopCount += 1;
         } else {
           itemsCompleted += 1;
+          // Credit the winning provider once per real transition.
+          if (item.awardedProviderId) {
+            try {
+              await providerRepo.incrementCompletedJobsByUserId(
+                String(item.awardedProviderId),
+              );
+            } catch (err) {
+              jobLog.warn(
+                { err, qrId, itemId: item.id },
+                'auto_complete.sweep.completed_jobs_increment_failed',
+              );
+            }
+          }
         }
       } catch (err) {
         errorCount += 1;

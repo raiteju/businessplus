@@ -138,6 +138,7 @@ import { enqueue } from '../../shared/queue/bullmq-producer';
 import * as addressRepo from '../address/address.repository';
 import * as cartRepo from '../cart/cart.repository';
 import * as catalogRepo from '../catalog/catalog.repository';
+import * as providerRepo from '../provider/provider.repository';
 import * as qrRepo from './quote-request.repository';
 
 import type {
@@ -704,6 +705,25 @@ export async function markItemComplete(
       throw ApiError.notFound('Quote request not found');
     }
     current = afterItemWrite;
+
+    // Credit the winning provider with one completed job. Only on the
+    // real transition (not the idempotent path), so it counts once.
+    // Non-fatal: the completion is already persisted; a missed +1 is
+    // a stats drift, not a reason to fail the customer's action.
+    if (item.awardedProviderId) {
+      try {
+        await providerRepo.incrementCompletedJobsByUserId(
+          String(item.awardedProviderId),
+        );
+      } catch (err) {
+        console.warn('quote-request: failed to increment provider completedJobs', {
+          quoteRequestId,
+          itemId,
+          providerId: String(item.awardedProviderId),
+          err,
+        });
+      }
+    }
   }
 
   // Step 5 — request-level rollup. Always attempted (see doc comment
