@@ -36,6 +36,11 @@
    * (a leads list with one row, or the coming-soon card on
    * /provider/subscription before the seed runs) would render the
    * footer mid-screen with a large empty gap below it.
+   *
+   * `padding-block` is the shared vertical rhythm for every provider
+   * page: space below the header and above the footer. Pages must
+   * NOT add their own top/bottom offset on the outer wrapper.
    */
   flex: 1;
+  padding-block: clamp(24px, 4vw, 40px) clamp(48px, 7vw, 80px);
 }

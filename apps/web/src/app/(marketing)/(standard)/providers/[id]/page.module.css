@@ -10,7 +10,6 @@
  * ───────────────────────────────────────────────────────────────── */
 
 .wrapper {
-  padding: 48px 0;
   max-width: 800px;
   margin: 0 auto;
   color: var(--bp-color-text-primary, #111827);

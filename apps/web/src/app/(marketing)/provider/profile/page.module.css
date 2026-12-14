@@ -34,7 +34,7 @@
  * --------------------------------------------------------------------- */
 
 .header {
-  margin: 32px 0 28px;
+  margin: 0 0 28px;
 }
 
 .title {
@@ -56,7 +56,7 @@
 
 @media (max-width: 640px) {
   .header {
-    margin: 24px 0 20px;
+    margin: 0 0 20px;
   }
 
   .title {

@@ -60,7 +60,7 @@
  * --------------------------------------------------------------------- */
 
 .header {
-  margin: 32px 0 24px;
+  margin: 0 0 24px;
 }
 
 .headerRow {
@@ -90,7 +90,7 @@
 
 @media (max-width: 640px) {
   .header {
-    margin: 24px 0 16px;
+    margin: 0 0 16px;
   }
 
   .title {
@@ -250,7 +250,7 @@
  * --------------------------------------------------------------------- */
 
 .backWrap {
-  margin: 32px 0 24px;
+  margin: 32px 0 0;
 }
 
 .backLink {

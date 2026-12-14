@@ -31,4 +31,8 @@
 
 .main {
   flex: 1;
+  /* Shared vertical rhythm for every page in this layout: space
+     below the header and above the footer. Pages must NOT add
+     their own top/bottom offset on the outer wrapper. */
+  padding-block: clamp(24px, 4vw, 40px) clamp(48px, 7vw, 80px);
 }

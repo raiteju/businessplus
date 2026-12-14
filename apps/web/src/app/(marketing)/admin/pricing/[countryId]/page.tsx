@@ -221,6 +221,15 @@ export default async function PricingDetailRoute({
     notFound();
   }
 
+  // Prices are entered and charged in the BILLING currency (USD for every
+  // market since 2026-12, see apps/api/.../payment/billing-currency.ts),
+  // not the country's local currency. Show the catalog's own currency;
+  // a country with no catalog yet will be created in USD.
+  const billingCountry = {
+    ...country,
+    currency: catalog?.currency ?? 'USD',
+  } as typeof country;
+
   // The key forces a remount of the panel whenever the resource
   // identity, its pricing state, or its content (via updatedAt)
   // changes. See "WHY <PricingDetailPanel> IS KEYED ON A COMPOSITE
@@ -241,14 +250,14 @@ export default async function PricingDetailRoute({
           <h1 className={styles.title}>{country.countryName}</h1>
           <div className={styles.identityMeta}>
             <span className={styles.codeBadge}>{country.countryCode}</span>
-            <span className={styles.currency}>{country.currency}</span>
+            <span className={styles.currency}>{billingCountry.currency}</span>
           </div>
         </div>
       </header>
 
       <PricingDetailPanel
         key={panelKey}
-        country={country}
+        country={billingCountry}
         catalog={catalog}
       />
     </div>

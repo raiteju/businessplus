@@ -39,7 +39,7 @@
 /* ── Page wrapper ── */
 
 .root {
-  padding: 40px 16px 80px;
+  padding: 0 16px;
 }
 
 /* ── Header (heading + subheading) ── */

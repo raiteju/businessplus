@@ -70,7 +70,7 @@
  * --------------------------------------------------------------------- */
 
 .header {
-  margin: 32px 0 20px;
+  margin: 0 0 20px;
 }
 
 .title {
@@ -91,7 +91,7 @@
 
 @media (max-width: 640px) {
   .header {
-    margin: 24px 0 16px;
+    margin: 0 0 16px;
   }
 
   .title {
