@@ -116,6 +116,7 @@ import {
 import { handleSendNotification } from './jobs/notification.job';
 import {
   handleCleanupAbandonedCarts,
+  handleExpireAbandonedCheckouts,
   handleExpireLeads,
   handleExpireQuotations,
   handleExpireQuoteRequests,
@@ -141,7 +142,8 @@ const EXPIRE_LEADS_CRON = '0 * * * *';        // hourly
 const EXPIRE_QUOTATIONS_CRON = '0 * * * *';   // hourly
 const EXPIRE_QR_CRON = '0 * * * *';           // hourly
 const CLEANUP_CARTS_CRON = '0 3 * * *';       // daily at 03:00 UTC
-const LEAD_DIGEST_CRON = '0 9 * * *';         // daily at 09:00 UTC
+const LEAD_DIGEST_CRON = '0 9 * * *';
+const EXPIRE_CHECKOUTS_CRON = '30 * * * *'; // hourly at :30         // daily at 09:00 UTC
 
 // ── Schedule scheduler-ids (dedup keys) ──
 
@@ -153,6 +155,7 @@ const EXPIRE_QR_CRON_JOB_ID = 'expire-quote-requests-cron';
 const CLEANUP_CARTS_CRON_JOB_ID = 'cleanup-abandoned-carts-cron';
 const LEAD_DIGEST_CRON_JOB_ID = 'lead-digest-cron';
 const LEAD_DIGEST_BOOT_JOB_ID = 'lead-digest-boot';
+const EXPIRE_CHECKOUTS_CRON_JOB_ID = 'expire-abandoned-checkouts-cron';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Processors
@@ -225,6 +228,11 @@ async function maintenanceProcessor(job: Job): Promise<unknown> {
     }
     case 'maintenance.send_lead_digests': {
       return handleSendLeadDigests(job);
+    }
+    // Payments housekeeping runs on the maintenance queue: there is no
+    // dedicated payments worker, and it is a periodic sweep like the rest.
+    case 'payments.expire_abandoned_checkouts': {
+      return handleExpireAbandonedCheckouts(job);
     }
     default: {
       throw new Error(
@@ -589,6 +597,20 @@ async function main(): Promise<void> {
       },
     );
 
+    // ── payments.expire_abandoned_checkouts ──
+    await maintenanceQueue.upsertJobScheduler(
+      EXPIRE_CHECKOUTS_CRON_JOB_ID,
+      { pattern: EXPIRE_CHECKOUTS_CRON },
+      {
+        name: 'payments.expire_abandoned_checkouts',
+        data: {},
+        opts: {
+          removeOnComplete: true,
+          removeOnFail: 100,
+        },
+      },
+    );
+
     logger.info(
       {
         queue: 'maintenance',
@@ -599,6 +621,7 @@ async function main(): Promise<void> {
           { name: 'maintenance.expire_quote_requests', cron: EXPIRE_QR_CRON },
           { name: 'maintenance.cleanup_abandoned_carts', cron: CLEANUP_CARTS_CRON },
           { name: 'maintenance.send_lead_digests', cron: LEAD_DIGEST_CRON },
+          { name: 'payments.expire_abandoned_checkouts', cron: EXPIRE_CHECKOUTS_CRON },
         ],
         bootSweeps: [
           'maintenance.auto_complete_sweep',

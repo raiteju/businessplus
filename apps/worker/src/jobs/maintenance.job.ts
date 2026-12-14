@@ -625,3 +625,190 @@ export async function handleSendLeadDigests(
   jobLog.info(result, 'maintenance.send_lead_digests.completed');
   return result;
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// payments.expire_abandoned_checkouts
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** A checkout still `pending` after this long is considered abandoned. */
+const ABANDONED_CHECKOUT_HOURS = 24;
+
+/**
+ * Without a PayPal answer (PayPal not configured for the worker, or
+ * PayPal down) only orders this old are cancelled blind.
+ */
+const BLIND_CANCEL_DAYS = 7;
+
+/** PayPal states meaning money moved or is about to: never auto-cancel. */
+const PAYPAL_ORDER_LIVE_STATES = new Set(['APPROVED', 'COMPLETED']);
+const PAYPAL_SUBSCRIPTION_LIVE_STATES = new Set([
+  'APPROVED',
+  'ACTIVE',
+  'SUSPENDED',
+]);
+
+export interface ExpireAbandonedCheckoutsResult {
+  readonly scannedCount: number;
+  readonly cancelledCount: number;
+  readonly needsAttentionCount: number;
+  readonly skippedCount: number;
+  readonly errorCount: number;
+  readonly ranAt: string;
+  readonly cutoffIso: string;
+}
+
+/**
+ * Cancel checkouts the provider never finished (closed the PayPal tab,
+ * clicked back, card declined...). They otherwise sit as "Pending" in
+ * Order History forever.
+ *
+ * Before cancelling, PayPal is asked what really happened:
+ *   - nothing paid / approval never given / unknown to PayPal -> cancel
+ *   - PayPal says paid or active -> leave it and log
+ *     `needs_attention`: the webhook was missed, so run
+ *     `npm run webhooks:replay` (or check the PayPal dashboard).
+ */
+export async function handleExpireAbandonedCheckouts(
+  job: Job,
+): Promise<ExpireAbandonedCheckoutsResult> {
+  const jobLog = logger.child({ jobId: job.id ?? null, jobName: job.name });
+
+  const payload = job.data as { olderThanHours?: number } | undefined;
+  const hours =
+    payload?.olderThanHours !== undefined &&
+    Number.isFinite(payload.olderThanHours) &&
+    payload.olderThanHours > 0
+      ? payload.olderThanHours
+      : ABANDONED_CHECKOUT_HOURS;
+
+  const now = new Date();
+  const cutoff = new Date(now.getTime() - hours * MS_PER_HOUR);
+  const blindCutoff = new Date(now.getTime() - BLIND_CANCEL_DAYS * MS_PER_DAY);
+
+  jobLog.info(
+    { cutoffIso: cutoff.toISOString(), hours },
+    'maintenance.expire_abandoned_checkouts.started',
+  );
+
+  const { Order } = await import(
+    '@businessplus/api/src/shared/models/Order.model'
+  );
+  const paymentRepo = await import(
+    '@businessplus/api/src/modules/payment/payment.repository'
+  );
+  // `paypal.client` loads the API's `config/env`, which requires API-only
+  // secrets (JWT_*). The worker must never fail to BOOT because of that
+  // (see handoff v42 §12), so it is imported lazily here and a failure
+  // only downgrades this sweep to "blind" mode: no PayPal check, cancel
+  // only orders older than BLIND_CANCEL_DAYS.
+  let paypal:
+    | typeof import('@businessplus/api/src/modules/payment/paypal.client')
+    | null = null;
+  try {
+    paypal = await import('@businessplus/api/src/modules/payment/paypal.client');
+  } catch (err) {
+    jobLog.warn(
+      { err },
+      'maintenance.expire_abandoned_checkouts.paypal_unavailable',
+    );
+  }
+
+  const candidates = await Order.find({
+    status: 'pending',
+    createdAt: { $lt: cutoff },
+  })
+    .sort({ createdAt: 1 })
+    .limit(BATCH_SIZE)
+    .lean()
+    .exec();
+
+  let cancelledCount = 0;
+  let needsAttentionCount = 0;
+  let skippedCount = 0;
+  let errorCount = 0;
+
+  for (const order of candidates) {
+    const orderId = order._id.toString();
+    try {
+      let paypalStatus: string | null = null;
+      let paypalUnknown = false;
+      let paypalUnreachable = false;
+
+      if (paypal === null) {
+        paypalUnreachable = true;
+      } else if (order.paypalOrderId) {
+        try {
+          const result =
+            order.kind === 'subscription'
+              ? await paypal.getSubscription(order.paypalOrderId)
+              : await paypal.getOrder(order.paypalOrderId);
+          paypalStatus = result.status;
+        } catch (err) {
+          if (err instanceof paypal.PaypalApiError && err.httpStatus === 404) {
+            paypalUnknown = true;
+          } else {
+            paypalUnreachable = true;
+          }
+        }
+      }
+
+      const live =
+        paypalStatus !== null &&
+        (order.kind === 'subscription'
+          ? PAYPAL_SUBSCRIPTION_LIVE_STATES
+          : PAYPAL_ORDER_LIVE_STATES
+        ).has(paypalStatus);
+
+      if (live) {
+        needsAttentionCount += 1;
+        jobLog.warn(
+          { orderId, kind: order.kind, paypalStatus },
+          'maintenance.expire_abandoned_checkouts.needs_attention',
+        );
+        continue;
+      }
+
+      if (paypalUnreachable && order.createdAt > blindCutoff) {
+        skippedCount += 1;
+        continue;
+      }
+
+      const updated = await paymentRepo.updateOrderStatus(orderId, {
+        status: 'cancelled',
+      });
+      if (updated !== null) {
+        cancelledCount += 1;
+        jobLog.info(
+          {
+            orderId,
+            kind: order.kind,
+            paypalStatus,
+            paypalUnknown,
+            ageHours: Math.round(
+              (now.getTime() - order.createdAt.getTime()) / MS_PER_HOUR,
+            ),
+          },
+          'maintenance.expire_abandoned_checkouts.cancelled',
+        );
+      }
+    } catch (err) {
+      errorCount += 1;
+      jobLog.error(
+        { err, orderId },
+        'maintenance.expire_abandoned_checkouts.item_failed',
+      );
+    }
+  }
+
+  const result: ExpireAbandonedCheckoutsResult = {
+    scannedCount: candidates.length,
+    cancelledCount,
+    needsAttentionCount,
+    skippedCount,
+    errorCount,
+    ranAt: now.toISOString(),
+    cutoffIso: cutoff.toISOString(),
+  };
+  jobLog.info(result, 'maintenance.expire_abandoned_checkouts.completed');
+  return result;
+}

@@ -70,6 +70,7 @@ import type { ReactNode } from 'react';
 import type { Notification } from '@businessplus/shared-types';
 
 import { MarketingHeader } from '../../../components/MarketingHeader';
+import { ProviderHeader } from '../../../components/provider/ProviderHeader';
 import { SiteFooter } from '../../../components/marketing/SiteFooter';
 import { getCurrentUser } from '../../../lib/auth';
 import { getCartItemCount } from '../../../lib/cart';
@@ -151,13 +152,26 @@ export default async function StandardLayout({
 
   return (
     <div className={styles.shell}>
-      <MarketingHeader
-        cityName={city.name}
-        currentUser={user}
-        cartCount={cartCount}
-        unreadCount={unreadCount}
-        recentNotifications={recentNotifications}
-      />
+      {/* Providers keep their own chrome (Dashboard / Leads / Quotations
+          / Reviews / Profile) on shared pages such as /account/orders,
+          /account/profile and /notifications, instead of the customer
+          header with its cart. */}
+      {user?.role === 'provider' ? (
+        <ProviderHeader
+          userName={user.name}
+          userAvatarUrl={user.avatarUrl}
+          unreadCount={unreadCount}
+          recentNotifications={recentNotifications}
+        />
+      ) : (
+        <MarketingHeader
+          cityName={city.name}
+          currentUser={user}
+          cartCount={cartCount}
+          unreadCount={unreadCount}
+          recentNotifications={recentNotifications}
+        />
+      )}
 
       <main id="main-content" className={styles.main}>
         {children}
