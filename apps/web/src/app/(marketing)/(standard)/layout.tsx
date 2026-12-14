@@ -71,6 +71,8 @@ import type { Notification } from '@businessplus/shared-types';
 
 import { MarketingHeader } from '../../../components/MarketingHeader';
 import { ProviderHeader } from '../../../components/provider/ProviderHeader';
+import type { CategoryLink } from '../../../components/marketing/CategoriesMenu';
+import { fetchCategories } from '../../../lib/catalog';
 import { SiteFooter } from '../../../components/marketing/SiteFooter';
 import { getCurrentUser } from '../../../lib/auth';
 import { getCartItemCount } from '../../../lib/cart';
@@ -138,11 +140,21 @@ export default async function StandardLayout({
         }).then((result) => result?.items ?? [])
       : Promise.resolve([]);
 
-  const [cartCount, unreadCountResult, recentNotifications] =
+  // "Categories" dropdown -- only the signed-out header shows that item.
+  // A failed read falls back to the plain link, never breaks the page.
+  const categoriesPromise: Promise<readonly CategoryLink[]> =
+    user === null
+      ? fetchCategories()
+          .then((list) => list.map((c) => ({ name: c.name, slug: c.slug })))
+          .catch(() => [])
+      : Promise.resolve([]);
+
+  const [cartCount, unreadCountResult, recentNotifications, categories] =
     await Promise.all([
       cartCountPromise,
       unreadCountPromise,
       recentNotificationsPromise,
+      categoriesPromise,
     ]);
 
   // Tolerate null from the count fetch - a signed-out mid-request
@@ -166,10 +178,12 @@ export default async function StandardLayout({
       ) : (
         <MarketingHeader
           cityName={city.name}
+          citySlug={city.slug}
           currentUser={user}
           cartCount={cartCount}
           unreadCount={unreadCount}
           recentNotifications={recentNotifications}
+          categories={categories}
         />
       )}
 

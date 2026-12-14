@@ -99,11 +99,13 @@
 
 import { getCurrentUser } from '../../lib/auth';
 import { getCartItemCount } from '../../lib/cart';
+import { fetchCategories } from '../../lib/catalog';
 import { getResolvedCity } from '../../lib/city';
 import { findCityBySlug } from '../../lib/cities';
 import { fetchCountries } from '../../lib/geo';
 
 import { HeroNav } from './HeroNav';
+import type { CategoryLink } from './CategoriesMenu';
 import { HeroSkyline } from './HeroSkyline';
 import { PopularSearches } from './PopularSearches';
 
@@ -194,10 +196,17 @@ export async function HeroBanner({
   signupBandCtaLabel,
 }: HeroBannerProps) {
   // Phase 1 — independent Server-side reads, run in parallel.
-  const [city, user, countries] = await Promise.all([
+  const [city, user, countries, categories] = await Promise.all([
     getResolvedCity(),
     getCurrentUser(),
     fetchCountries(),
+    // Header "Categories" dropdown. A failed read only costs the
+    // dropdown (the item falls back to a plain link), never the page.
+    fetchCategories()
+      .then((list): readonly CategoryLink[] =>
+        list.map((c) => ({ name: c.name, slug: c.slug })),
+      )
+      .catch((): readonly CategoryLink[] => []),
   ]);
 
   // Phase 2 — conditional read, gated on role.
@@ -246,8 +255,10 @@ export async function HeroBanner({
         <div className="container">
           <HeroNav
             cityName={city.name}
+            citySlug={city.slug}
             currentUser={user}
             cartCount={cartCount}
+            categories={categories}
           />
         </div>
 

@@ -316,3 +316,15 @@ export async function setCity(slug: string): Promise<void> {
   // file header for why this is not optional.
   redirect('/');
 }
+
+/**
+ * "Detect my city": forget the saved choice so the proxy resolves the
+ * city from the visitor's IP again (x-vercel-ip-city / -country, then
+ * the default city). Same exit as `setCity`: revalidate and go home.
+ */
+export async function detectCity(): Promise<void> {
+  const cookieStore = await cookies();
+  cookieStore.delete(CITY_COOKIE);
+  revalidatePath('/', 'layout');
+  redirect('/');
+}

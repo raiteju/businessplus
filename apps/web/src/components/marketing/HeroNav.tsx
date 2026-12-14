@@ -80,6 +80,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
 } from 'react';
 import { useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
@@ -89,6 +90,7 @@ import type { OwnProfile } from '@businessplus/shared-types';
 import { signOut } from '../../lib/actions/auth.action';
 
 import { useAuthModal } from './AuthModalProvider';
+import { CategoriesMenu, type CategoryLink } from './CategoriesMenu';
 import { CityPickerModal } from './CityPickerModal';
 import { UserMenu } from './UserMenu';
 
@@ -102,6 +104,10 @@ export interface HeroNavProps {
   readonly cityName: string;
   readonly currentUser: OwnProfile | null;
   readonly cartCount?: number;
+  /** Categories for the "Categories" dropdown. Empty = plain link. */
+  readonly categories?: readonly CategoryLink[];
+  /** Slug of the city the page shows -- tells the picker which to tick. */
+  readonly citySlug?: string;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -181,6 +187,8 @@ export function HeroNav({
   cityName,
   currentUser,
   cartCount = 0,
+  categories = [],
+  citySlug,
 }: HeroNavProps) {
   const router = useRouter();
 
@@ -188,6 +196,7 @@ export function HeroNav({
 
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isCityPickerOpen, setIsCityPickerOpen] = useState(false);
+  const [cityAnchor, setCityAnchor] = useState<HTMLElement | null>(null);
   const [mounted, setMounted] = useState(false);
 
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -214,10 +223,16 @@ export function HeroNav({
 
   // ── City picker: open / close ──
 
-  const openCityPicker = useCallback(() => {
-    setIsDrawerOpen(false);
-    setIsCityPickerOpen(true);
-  }, []);
+  // Desktop: the clicked button anchors the popover. From the mobile
+  // drawer there is no anchor, so the picker opens as a bottom sheet.
+  const openCityPicker = useCallback(
+    (event?: ReactMouseEvent<HTMLElement>) => {
+      setIsDrawerOpen(false);
+      setCityAnchor(event?.currentTarget ?? null);
+      setIsCityPickerOpen(true);
+    },
+    [],
+  );
 
   const setCityPickerOpen = useCallback((open: boolean) => {
     setIsCityPickerOpen(open);
@@ -333,11 +348,20 @@ export function HeroNav({
             <ChevronDownIcon className={styles.chevron} />
           </button>
 
-          {PRIMARY_LINKS.map((link) => (
-            <a key={link.href} href={link.href} className={styles.link}>
-              {link.label}
-            </a>
-          ))}
+          {PRIMARY_LINKS.map((link) =>
+            link.label === 'Categories' && categories.length > 0 ? (
+              <CategoriesMenu
+                key={link.href}
+                categories={categories}
+                triggerClassName={styles.link}
+                chevronClassName={styles.chevron}
+              />
+            ) : (
+              <a key={link.href} href={link.href} className={styles.link}>
+                {link.label}
+              </a>
+            ),
+          )}
         </nav>
 
         <div className={styles.actions}>
@@ -472,7 +496,7 @@ export function HeroNav({
                 <button
                   type="button"
                   className={styles.drawerLink}
-                  onClick={openCityPicker}
+                  onClick={() => openCityPicker()}
                 >
                   Change City
                   <ChevronDownIcon className={styles.drawerChevron} />
@@ -537,6 +561,8 @@ export function HeroNav({
       <CityPickerModal
         open={isCityPickerOpen}
         onOpenChange={setCityPickerOpen}
+        anchor={cityAnchor}
+        currentCitySlug={citySlug ?? null}
       />
     </>
   );

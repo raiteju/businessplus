@@ -219,6 +219,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
 } from 'react';
 import { useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
@@ -232,6 +233,7 @@ import { signOut } from '../lib/actions/auth.action';
 
 import { Logo } from './brand/Logo';
 import { useAuthModal } from './marketing/AuthModalProvider';
+import { CategoriesMenu, type CategoryLink } from './marketing/CategoriesMenu';
 import { CityPickerModal } from './marketing/CityPickerModal';
 import { UserMenu } from './marketing/UserMenu';
 import { NotificationBell } from './shared/NotificationBell';
@@ -277,6 +279,12 @@ export interface MarketingHeaderProps {
    * empty array.
    */
   readonly recentNotifications?: readonly Notification[];
+
+  /** Categories for the "Categories" dropdown. Empty = plain link. */
+  readonly categories?: readonly CategoryLink[];
+
+  /** Slug of the city the page shows -- tells the picker which to tick. */
+  readonly citySlug?: string;
 }
 
 // -----------------------------------------------------------------------------
@@ -415,6 +423,8 @@ export function MarketingHeader({
   cartCount = 0,
   unreadCount = 0,
   recentNotifications = [],
+  categories = [],
+  citySlug,
 }: MarketingHeaderProps) {
   const router = useRouter();
 
@@ -422,6 +432,7 @@ export function MarketingHeader({
 
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isCityPickerOpen, setIsCityPickerOpen] = useState(false);
+  const [cityAnchor, setCityAnchor] = useState<HTMLElement | null>(null);
   const [isBellOpen, setIsBellOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
 
@@ -450,10 +461,16 @@ export function MarketingHeader({
 
   // -- City picker: open / close --
 
-  const openCityPicker = useCallback(() => {
-    setIsDrawerOpen(false);
-    setIsCityPickerOpen(true);
-  }, []);
+  // Desktop: the clicked button anchors the popover. From the mobile
+  // drawer there is no anchor, so the picker opens as a bottom sheet.
+  const openCityPicker = useCallback(
+    (event?: ReactMouseEvent<HTMLElement>) => {
+      setIsDrawerOpen(false);
+      setCityAnchor(event?.currentTarget ?? null);
+      setIsCityPickerOpen(true);
+    },
+    [],
+  );
 
   const setCityPickerOpen = useCallback((open: boolean) => {
     setIsCityPickerOpen(open);
@@ -590,15 +607,24 @@ export function MarketingHeader({
                 Change City
                 <ChevronDownIcon className={styles.chevron} />
               </button>
-              {navLinks.map((link) => (
-                <a
-                  key={link.href}
-                  href={link.href}
-                  className={styles.utilityLink}
-                >
-                  {link.label}
-                </a>
-              ))}
+              {navLinks.map((link) =>
+                link.label === 'Categories' && categories.length > 0 ? (
+                  <CategoriesMenu
+                    key={link.href}
+                    categories={categories}
+                    triggerClassName={styles.utilityLink}
+                    chevronClassName={styles.chevron}
+                  />
+                ) : (
+                  <a
+                    key={link.href}
+                    href={link.href}
+                    className={styles.utilityLink}
+                  >
+                    {link.label}
+                  </a>
+                ),
+              )}
             </nav>
 
             <div className={styles.utilityRight}>
@@ -798,7 +824,7 @@ export function MarketingHeader({
                 <button
                   type="button"
                   className={styles.drawerLink}
-                  onClick={openCityPicker}
+                  onClick={() => openCityPicker()}
                 >
                   Change City
                   <ChevronDownIcon className={styles.drawerChevron} />
@@ -863,6 +889,8 @@ export function MarketingHeader({
       <CityPickerModal
         open={isCityPickerOpen}
         onOpenChange={setCityPickerOpen}
+        anchor={cityAnchor}
+        currentCitySlug={citySlug ?? null}
       />
     </>
   );

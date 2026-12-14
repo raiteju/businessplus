@@ -1,381 +1,375 @@
-/**
- * @businessplus/web — CityPickerModal styles
- *
- * Layout, visual, and responsive rules for the city picker modal.
- * Same conventions as the rest of the marketing CSS modules: every
- * value reads through `var(--bp-*)`, no hard-coded hex.
- *
- * ═════════════════════════════════════════════════════════════════════
- * LAYER — FIXED FULL-VIEWPORT CONTAINER
- * ═════════════════════════════════════════════════════════════════════
- *
- *   `.layer` is the outer container that holds the backdrop and the
- *   dialog. It's `position: fixed` covering the whole viewport, and
- *   the dialog is centered inside it with flex.
- *
- *   Why a separate layer element instead of putting `position: fixed`
- *   directly on the dialog:
- *
- *     - The backdrop needs its own click handler that closes the
- *       modal, and the dialog needs a click handler that STOPS
- *       propagation (so clicks inside the dialog don't close it).
- *       Two elements with distinct roles make that separation clean.
- *
- *     - Flex centering on the layer (`align-items: center;
- *       justify-content: center`) means the dialog grows to its
- *       natural height and stays vertically centered — no transform
- *       trickery, no `top: 50%` math.
- *
- * ═════════════════════════════════════════════════════════════════════
- * RESPONSIVE — DESKTOP CARD / MOBILE BOTTOM SHEET
- * ═════════════════════════════════════════════════════════════════════
- *
- *   Desktop (>= 640px):
- *     Centered card, max-width 440px, rounded corners on all sides,
- *     generous padding. Standard dialog presentation.
- *
- *   Mobile (< 640px):
- *     Anchored to the bottom edge, full viewport width, rounded on
- *     top only. The "bottom sheet" pattern — reachable with a thumb,
- *     familiar from iOS/Android system dialogs, and gives the option
- *     list more vertical room than a centered card.
- *
- *   The switch is a single media query that flips four properties:
- *   `align-items`, `margin`, `border-radius`, and `max-height`.
- *   Everything else (colors, typography, list behavior) is shared.
- *
- * ═════════════════════════════════════════════════════════════════════
- * STACKING — ABOVE THE HERO, BELOW NOTHING
- * ═════════════════════════════════════════════════════════════════════
- *
- *   `z-index: var(--bp-z-index-modal, 1000)` puts the modal above the
- *   sticky hero (`--bp-z-index-sticky`) and above the mobile drawer
- *   (which uses the same modal z-index — but the two are never open
- *   at once, so no conflict). Nothing in the marketing app currently
- *   needs to render above a modal.
- */
+/* CityPickerModal -- desktop popover / mobile bottom sheet.
+   Colours use the design tokens with literal fallbacks. */
 
-/* ═════════════════════════════════════════════════════════════════════
-   Layer — fixed viewport-covering container
-   ═════════════════════════════════════════════════════════════════════ */
+/* ── Layers ── */
 
-.layer {
+.popoverLayer {
   position: fixed;
   inset: 0;
-  z-index: var(--bp-z-index-modal, 1000);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--bp-space-4);
+  z-index: 1000;
+  pointer-events: none; /* only the panel takes clicks; outside clicks are caught on window */
 }
 
-/* ═════════════════════════════════════════════════════════════════════
-   Backdrop — dimmed click-to-close overlay
-   ═════════════════════════════════════════════════════════════════════ */
+.sheetLayer {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
 
 .backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, 0.5);
-  /* Subtle fade-in so the modal doesn't pop into existence on open.
-     `prefers-reduced-motion` disables this below. */
-  animation: backdropIn var(--bp-duration-fast, 150ms)
-    var(--bp-easing-ease-out) both;
+  background: rgba(15, 23, 42, 0.45);
+  animation: fadeIn 160ms ease-out;
 }
 
-@keyframes backdropIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
+/* ── Panels ── */
 
-/* ═════════════════════════════════════════════════════════════════════
-   Dialog — the visible surface
-   ═════════════════════════════════════════════════════════════════════ */
-
-.dialog {
-  position: relative;
-  background: var(--bp-color-surface-default);
-  border-radius: var(--bp-radius-lg);
-  width: 100%;
-  max-width: 440px;
-  max-height: calc(100vh - var(--bp-space-8));
+.popover,
+.sheet {
+  pointer-events: auto;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
+  gap: 10px;
+  background: var(--bp-color-surface-default, #ffffff);
+  color: var(--bp-color-text-primary, #0f172a);
+  font-family: inherit;
+  outline: none;
+}
+
+.popover {
+  position: fixed;
+  max-height: min(560px, calc(100vh - 120px));
   overflow-y: auto;
-  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.18),
-    0 8px 16px rgba(0, 0, 0, 0.1);
-  /* Same entrance discipline as the backdrop — a small scale + fade
-     reads as "settling in" rather than "abruptly appearing". */
-  animation: dialogIn var(--bp-duration-normal, 250ms)
-    var(--bp-easing-ease-out) both;
+  padding: 16px;
+  border: 1px solid var(--bp-color-border-subtle, #e5e7eb);
+  border-radius: 16px;
+  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.16);
+  animation: popIn 140ms ease-out;
 }
 
-@keyframes dialogIn {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
+.sheet {
+  position: relative;
+  max-height: 85vh;
+  overflow-y: auto;
+  padding: 10px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+  border-radius: 20px 20px 0 0;
+  animation: slideUp 200ms ease-out;
 }
 
-/* ═════════════════════════════════════════════════════════════════════
-   Header — title + close button
-   ═════════════════════════════════════════════════════════════════════ */
+.handle {
+  align-self: center;
+  width: 40px;
+  height: 4px;
+  border-radius: 4px;
+  background: #cbd5e1;
+  margin-bottom: 4px;
+}
 
-.header {
+/* ── Header row ── */
+
+.viewHeader {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--bp-space-4);
-  padding: var(--bp-space-5) var(--bp-space-5) var(--bp-space-2);
+  gap: 8px;
+  min-height: 32px;
 }
 
-.title {
+.viewTitle {
+  flex: 1;
   margin: 0;
-  font-size: var(--bp-font-size-lg, 18px);
-  font-weight: var(--bp-font-weight-bold);
-  color: var(--bp-color-text-primary);
-  letter-spacing: var(--bp-letter-spacing-tight);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
 }
 
-.close {
+.iconButton {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--bp-radius-md, 6px);
-  background: transparent;
-  color: var(--bp-color-text-secondary);
-  cursor: pointer;
+  width: 40px;
+  height: 40px;
   flex-shrink: 0;
-  transition:
-    background-color var(--bp-duration-fast, 150ms)
-      var(--bp-easing-ease-out),
-    color var(--bp-duration-fast, 150ms) var(--bp-easing-ease-out);
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--bp-color-text-secondary, #334155);
+  cursor: pointer;
 }
 
-.close:hover:not(:disabled) {
-  background: var(--bp-color-surface-subtle, rgba(0, 0, 0, 0.04));
-  color: var(--bp-color-text-primary);
+.iconButton:hover {
+  background: #f1f5f9;
 }
 
-.close:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
+/* ── Search ── */
+
+.searchWrap {
+  position: relative;
+  display: block;
 }
 
-.close:focus-visible {
-  outline: 2px solid var(--bp-color-border-focus);
-  outline-offset: 2px;
+.searchIcon {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #64748b;
+  pointer-events: none;
 }
 
-/* ═════════════════════════════════════════════════════════════════════
-   Subtitle — one-line explainer under the title
-   ═════════════════════════════════════════════════════════════════════ */
+.search {
+  width: 100%;
+  height: 44px;
+  box-sizing: border-box;
+  padding: 0 14px 0 42px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #ffffff;
+  font: inherit;
+  font-size: 15px;
+  color: inherit;
+}
 
-.subtitle {
+.search:focus {
+  outline: none;
+  border-color: var(--bp-color-primary, #1d4ed8);
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.15);
+}
+
+/* ── Detect / labels ── */
+
+.detect {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: #f1f5f9;
+  color: var(--bp-color-primary, #1d4ed8);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.detect:hover:not(:disabled) {
+  background: #e2e8f0;
+}
+
+.sectionLabel {
+  margin: 4px 4px 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #475569;
+}
+
+.empty {
   margin: 0;
-  padding: 0 var(--bp-space-5) var(--bp-space-4);
-  font-size: var(--bp-font-size-sm);
-  line-height: var(--bp-line-height-normal, 1.5);
-  color: var(--bp-color-text-tertiary);
+  padding: 4px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #64748b;
 }
 
-/* ═════════════════════════════════════════════════════════════════════
-   Options list
-   ═════════════════════════════════════════════════════════════════════ */
+/* ── Options ── */
 
 .list {
   list-style: none;
   margin: 0;
-  padding: 0 var(--bp-space-3) var(--bp-space-3);
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--bp-space-1);
+  gap: 2px;
 }
 
-/* ── One option row ── */
-
 .option {
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--bp-space-3);
-  width: 100%;
-  padding: var(--bp-space-3) var(--bp-space-3);
+  gap: 12px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 10px;
   background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--bp-radius-md, 6px);
+  color: inherit;
   font: inherit;
-  color: var(--bp-color-text-primary);
+  font-size: 15px;
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
-  transition:
-    background-color var(--bp-duration-fast, 150ms)
-      var(--bp-easing-ease-out),
-    border-color var(--bp-duration-fast, 150ms) var(--bp-easing-ease-out);
-}
-
-.option:hover:not(:disabled) {
-  background: var(--bp-color-surface-subtle, rgba(0, 0, 0, 0.04));
-}
-
-.option:focus-visible {
-  outline: 2px solid var(--bp-color-border-focus);
-  outline-offset: -2px;
 }
 
 .option:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
+  cursor: default;
 }
 
-/* Current selection — a subtle blue tint and a visible border make
-   the "already selected" state unambiguous even for users who can't
-   see the check mark's color. */
-.optionCurrent {
-  background: var(--bp-color-primary-50, #eef4ff);
-  border-color: var(--bp-color-primary-200, #c7d8ff);
+.optionActive,
+.option:hover:not(:disabled) {
+  background: #f1f5f9;
 }
 
+.optionCurrent,
 .optionCurrent:hover:not(:disabled) {
-  background: var(--bp-color-primary-100, #dbe7ff);
+  background: #eff6ff;
+  color: #1e3a8a;
+  font-weight: 600;
 }
-
-/* ── Option text block ── */
 
 .optionText {
   display: flex;
-  align-items: baseline;
-  gap: var(--bp-space-2);
+  flex-direction: column;
+  gap: 2px;
   min-width: 0;
 }
 
 .optionName {
-  font-size: var(--bp-font-size-base, 16px);
-  font-weight: var(--bp-font-weight-medium, 500);
-  color: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.optionCountry {
-  font-size: var(--bp-font-size-xs, 12px);
-  font-weight: var(--bp-font-weight-medium, 500);
-  color: var(--bp-color-text-tertiary);
-  letter-spacing: 0.04em;
+.optionSub {
+  font-size: 12px;
+  font-weight: 400;
+  color: #64748b;
 }
 
-/* ── Option indicator (checkmark / spinner) ── */
+.match {
+  font-weight: 700;
+}
 
 .optionIndicator {
   display: inline-flex;
+  flex-shrink: 0;
+  color: var(--bp-color-primary, #1d4ed8);
+}
+
+.switching {
+  margin-right: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--bp-color-primary, #1d4ed8);
+}
+
+.optionIndicator {
   align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  color: var(--bp-color-interactive-primary-bg);
+}
+
+.countryMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: #64748b;
+}
+
+.optionCurrent .countryMeta {
+  color: #1e3a8a;
+}
+
+/* ── Footer ── */
+
+.divider {
+  height: 1px;
+  background: var(--bp-color-border-subtle, #e5e7eb);
+  margin: 2px 0;
+}
+
+.changeCountry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.changeCountry:hover {
+  background: #f1f5f9;
+}
+
+.changeCountry svg {
+  color: #64748b;
   flex-shrink: 0;
 }
 
-/* Spinner rotation — see `SpinnerIcon` in the TSX for the arc
-   structure. `linear` timing keeps the rotation uniform; an eased
-   rotation reads as pulsing, which isn't what a loading indicator
-   should communicate. */
+.error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fee2e2;
+  color: #7f1d1d;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 .spinner {
   animation: spin 800ms linear infinite;
-  transform-origin: center;
 }
 
 @keyframes spin {
-  from {
-    transform: rotate(0deg);
-  }
   to {
     transform: rotate(360deg);
   }
 }
 
-/* ═════════════════════════════════════════════════════════════════════
-   Error message
-   ═════════════════════════════════════════════════════════════════════ */
-
-.error {
-  margin: 0;
-  padding: var(--bp-space-3) var(--bp-space-5) var(--bp-space-4);
-  font-size: var(--bp-font-size-sm);
-  color: var(--bp-color-status-danger, #b91c1c);
-  /* A thin left border reads as "flagged inline" without needing a
-     background tint — quieter than a full-color alert box, which is
-     what a picker-modal error should be. */
-  border-left: 3px solid var(--bp-color-status-danger, #b91c1c);
-  background: var(--bp-color-status-danger-subtle, rgba(185, 28, 28, 0.06));
-  border-radius: var(--bp-radius-sm, 4px);
-  margin-inline: var(--bp-space-5);
-  padding-inline: var(--bp-space-3);
-}
-
-/* ═════════════════════════════════════════════════════════════════════
-   Responsive — mobile becomes a bottom sheet
-   ═════════════════════════════════════════════════════════════════════ */
-
-@media (max-width: 640px) {
-  .layer {
-    align-items: flex-end;
-    padding: 0;
-  }
-
-  .dialog {
-    max-width: none;
-    border-radius: var(--bp-radius-lg) var(--bp-radius-lg) 0 0;
-    /* Cap at 85vh so a sliver of the page stays visible behind the
-       sheet — a full-height sheet with a matching-color backdrop
-       would look like a full-page takeover, which it isn't. */
-    max-height: 85vh;
-    animation: sheetIn var(--bp-duration-normal, 250ms)
-      var(--bp-easing-ease-out) both;
-  }
-
-  @keyframes sheetIn {
-    from {
-      opacity: 0;
-      transform: translateY(24px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
+@keyframes fadeIn {
+  from {
+    opacity: 0;
   }
 }
 
-/* ═════════════════════════════════════════════════════════════════════
-   Reduced motion — no animation, behavior unchanged
-   ═════════════════════════════════════════════════════════════════════ */
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes slideUp {
+  from {
+    transform: translateY(100%);
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .backdrop,
-  .dialog,
-  .option,
-  .close,
+  .popover,
+  .sheet,
   .spinner {
     animation: none;
-    transition: none;
-  }
-
-  /* The spinner's rotation is its whole point — removing it entirely
-     would make the loading state invisible. Keep the arc shape but
-     freeze rotation; the pending option is still distinguishable by
-     the disabled state on every other option. */
-  .spinner {
-    animation: none;
-    opacity: 0.7;
   }
 }
