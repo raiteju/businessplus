@@ -306,6 +306,7 @@
  */
 
 import { ApiError } from '../../shared/core/ApiError';
+import { billingCurrencyFor } from '../payment/billing-currency';
 
 import type {
   AdminPricingCatalogView,
@@ -609,7 +610,9 @@ export async function enablePricingForCountry(
 
   const written = await upsertCatalog({
     countryId: country._id.toString(),
-    currency: country.currency,
+    // Charged currency, not the display currency: PayPal cannot take
+    // AED/NPR, so those markets are priced in USD. See billing-currency.ts.
+    currency: billingCurrencyFor(country.currency),
     creditPurchaseEnabled: false,
     subscriptionEnabled: false,
     creditPacks: [],

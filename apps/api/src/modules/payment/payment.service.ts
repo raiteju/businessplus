@@ -289,7 +289,9 @@ const PAYPAL_PLAN_IDS: Record<
  * (the read path). When NPR/USD plans ship, both constants broaden
  * together.
  */
-const SUBSCRIPTION_SUPPORTED_CURRENCY: CurrencyCode = 'AED';
+// USD since 2026-12: PayPal rejects AED (CURRENCY_NOT_SUPPORTED), so
+// UAE is billed in USD -- see billing-currency.ts.
+const SUBSCRIPTION_SUPPORTED_CURRENCY: CurrencyCode = 'USD';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Public API -- credit purchase checkout
@@ -831,6 +833,57 @@ function resolvePaypalPlanId(
  * endpoint has different follow-up work for each). `orderId` is our
  * Order._id, used as the correlation key.
  */
+/**
+ * Capture an approved credit-pack order. Called from the PayPal
+ * `return_url` handler once the provider has approved on PayPal.
+ *
+ * WHY THIS IS NEEDED
+ *
+ *   Credit orders are created with intent CAPTURE. PayPal only takes
+ *   the money -- and only then sends PAYMENT.CAPTURE.COMPLETED, the
+ *   webhook that grants the credits -- after the merchant calls
+ *   POST /v2/checkout/orders/{id}/capture. Without this call an
+ *   approved order sits in `pending` forever.
+ *
+ * Fulfilment still happens ONLY on the webhook; this function just
+ * triggers the capture. It never throws: a failure is logged and the
+ * browser still lands on the "confirming" page, where the order shows
+ * as pending (the reconciliation sweep can retry later).
+ *
+ * Idempotent: the PayPal-Request-Id is derived from our order id, so a
+ * refresh of the return URL re-sends the same request and PayPal
+ * returns the original result instead of capturing twice. Orders that
+ * are no longer `pending` are skipped.
+ */
+export async function captureApprovedCreditOrder(orderId: string): Promise<void> {
+  try {
+    const order = await repo.findOrderById(orderId);
+    if (
+      order === null ||
+      order.kind !== 'credit_purchase' ||
+      order.status !== 'pending' ||
+      !order.paypalOrderId
+    ) {
+      return;
+    }
+    const result = await paypal.captureOrder({
+      orderId: order.paypalOrderId,
+      requestId: `capture-${orderId}`,
+    });
+    console.info('[payment] credit order captured', {
+      orderId,
+      paypalStatus: result.status,
+      captureId: result.captureId,
+    });
+  } catch (err) {
+    console.warn('[payment] capture on return failed -- order stays pending', {
+      orderId,
+      ...(err instanceof paypal.PaypalApiError ? paypalErrorDetail(err) : {}),
+      message: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
 /**
  * Pull PayPal's own explanation out of an API error body so it shows
  * up in the API log. PayPal's `name` (e.g. UNPROCESSABLE_ENTITY) is

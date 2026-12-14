@@ -194,8 +194,10 @@ import type { LeanPricingCatalog } from './pricing.repository';
 //   simply haven't been created yet. Putting the list on the wire
 //   contract would conflate "what currencies exist" with "what
 //   currencies are billing-enabled today".
+// USD since 2026-12: PayPal rejects AED, so UAE is billed in USD
+// (see billing-currency.ts). PayPal plans must be created in USD.
 const SUBSCRIPTION_SUPPORTED_CURRENCIES: readonly CurrencyCode[] = [
-  'AED',
+  'USD',
 ];
 
 // ─────────────────────────────────────────────────────────────────

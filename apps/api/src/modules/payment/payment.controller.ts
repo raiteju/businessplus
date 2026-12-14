@@ -524,8 +524,9 @@ export const receiveWebhook: RequestHandler = asyncHandler(async (req, res) => {
  * `GET /api/v1/payments/return/:flow/:orderId`
  *
  * PayPal redirects the user's browser here after they approve.
- * Redirects the browser to the frontend with `flow` + `orderId` query
- * params. Does NOT touch state -- fulfillment happens on the webhook.
+ * For credit orders it first CAPTURES the approved PayPal order (see
+ * `captureApprovedCreditOrder`), then redirects the browser to the
+ * frontend. Fulfillment (granting credits) still happens on the webhook.
  *
  * PUBLIC -- see the file header for why. The final ownership check
  * happens on the frontend via `GET /payments/orders/:id`.
@@ -533,6 +534,12 @@ export const receiveWebhook: RequestHandler = asyncHandler(async (req, res) => {
 export const handlePaypalReturn: RequestHandler = asyncHandler(
   async (req, res) => {
     const { flow, orderId } = readFlowParams(req);
+    // Credit packs: the buyer has approved, now take the payment so
+    // PayPal sends PAYMENT.CAPTURE.COMPLETED (which grants the credits).
+    // Never throws -- see captureApprovedCreditOrder.
+    if (flow === 'credit') {
+      await paymentService.captureApprovedCreditOrder(orderId);
+    }
     const url = buildFrontendRedirectUrl('return', flow, orderId);
     res.redirect(302, url);
   },

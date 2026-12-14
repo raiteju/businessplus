@@ -19,6 +19,7 @@
     "seed:config": "tsx --env-file=../../.env src/scripts/seed-config.ts",
     "seed:pages": "tsx --env-file=../../.env src/scripts/seed-pages.ts",
     "diagnose:matching": "tsx --env-file=../../.env src/scripts/diagnose-matching.ts",
+    "migrate:pricing-usd": "tsx --env-file=../../.env src/scripts/migrate-pricing-to-usd.ts",
     "typecheck": "tsc --noEmit",
     "clean": "node -e \"const fs=require('fs');['dist','.turbo','.vercel','node_modules/.cache'].forEach(d=>fs.rmSync(d,{recursive:true,force:true}))\""
   },
