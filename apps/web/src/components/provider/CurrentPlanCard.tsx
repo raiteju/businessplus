@@ -74,6 +74,8 @@ export function CurrentPlanCard({ subscription }: CurrentPlanCardProps) {
       }
       setConfirming(false);
       setBusy(false);
+      // Drop any old ?change=... banner from the URL, then re-render.
+      router.replace('/provider/subscription');
       router.refresh();
     } catch {
       setErrorMessage(

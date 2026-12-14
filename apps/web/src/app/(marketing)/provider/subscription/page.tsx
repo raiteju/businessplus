@@ -217,6 +217,21 @@ export default async function ProviderSubscriptionPage({
                 : {
                     tier: currentSubscription.tier,
                     billingPeriod: currentSubscription.billingPeriod,
+                    scheduledChange:
+                      currentSubscription.pendingChange?.status === 'scheduled'
+                        ? {
+                            tier: currentSubscription.pendingChange.tier,
+                            billingPeriod:
+                              currentSubscription.pendingChange.billingPeriod,
+                            startsOn: new Date(
+                              currentSubscription.currentPeriodEndsAt,
+                            ).toLocaleDateString('en-US', {
+                              year: 'numeric',
+                              month: 'short',
+                              day: 'numeric',
+                            }),
+                          }
+                        : null,
                   }
             }
           />

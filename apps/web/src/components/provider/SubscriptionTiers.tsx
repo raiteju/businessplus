@@ -153,6 +153,18 @@ import styles from './SubscriptionTiers.module.css';
 export interface CurrentPlanSelection {
   readonly tier: PayableSubscriptionTier;
   readonly billingPeriod: BillingPeriod;
+  /**
+   * A change PayPal already approved that starts at the next renewal
+   * (downgrade / period change). Its card shows "Scheduled for <date>";
+   * the current plan's card becomes "Keep <tier>" so the provider can
+   * undo it.
+   */
+  readonly scheduledChange?: {
+    readonly tier: PayableSubscriptionTier;
+    readonly billingPeriod: BillingPeriod;
+    /** Human-readable date the change starts (e.g. "Jan 14, 2027"). */
+    readonly startsOn: string;
+  } | null;
 }
 
 export interface SubscriptionTiersProps {
@@ -436,15 +448,27 @@ export function SubscriptionTiers({
           };
 
           const isPending = pendingTier === tierPricing.tier;
-          const isCurrent =
+          const scheduled = currentPlan?.scheduledChange ?? null;
+          const isScheduledTarget =
+            scheduled !== null &&
+            scheduled.tier === tierPricing.tier &&
+            scheduled.billingPeriod === period;
+          const matchesCurrent =
             currentPlan !== null &&
             currentPlan.tier === tierPricing.tier &&
             currentPlan.billingPeriod === period;
+          // With a scheduled change, the current plan's button undoes it.
+          const isCurrent = matchesCurrent && scheduled === null;
+          const isInert = isCurrent || isScheduledTarget;
           const idleLabel =
             currentPlan === null
               ? `Subscribe to ${display.name}`
-              : isCurrent
+              : isScheduledTarget
+                ? `Scheduled for ${scheduled?.startsOn ?? 'next renewal'}`
+                : isCurrent
                 ? 'Current plan'
+                : matchesCurrent
+                  ? `Keep ${display.name}`
                 : currentPlan.tier === tierPricing.tier
                   ? `Switch to ${PERIODS.find((p) => p.id === period)?.label ?? period} billing`
                   : tierPricing.tier === 'full'
@@ -478,10 +502,10 @@ export function SubscriptionTiers({
                 onClick={() => {
                   void handleSubscribe(tierPricing.tier);
                 }}
-                disabled={anyPending || isCurrent}
+                disabled={anyPending || isInert}
                 aria-busy={isPending}
                 className={
-                  isCurrent
+                  isInert
                     ? `${styles.tierButton} ${styles.tierButtonCurrent}`
                     : styles.tierButton
                 }
