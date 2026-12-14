@@ -112,6 +112,11 @@ import {
   paymentOrderIdParamSchema,
   paypalFlowParamsSchema,
 } from './payment.controller';
+import * as billingController from './subscription-billing.controller';
+import {
+  changeSubscriptionPlanBodySchema,
+  subscriptionIdParamSchema,
+} from './subscription-billing.controller';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Router
@@ -148,6 +153,48 @@ paymentRouter.post(
   checkoutSingleFlight,
   validateBody(createSubscriptionCheckoutBodySchema),
   paymentController.createSubscriptionCheckout,
+);
+
+// ── Subscription management (provider-only) ────────────────────────────────
+//
+// Current plan, cancel (access continues to the period end), and plan
+// change via PayPal's revise API. See subscription-billing.service.ts.
+
+paymentRouter.get(
+  '/subscriptions/current',
+  authenticate,
+  authorize('provider'),
+  billingController.getCurrentSubscription,
+);
+
+paymentRouter.post(
+  '/subscriptions/cancel',
+  authenticate,
+  authorize('provider'),
+  checkoutSingleFlight,
+  billingController.cancelSubscription,
+);
+
+paymentRouter.post(
+  '/subscriptions/change',
+  authenticate,
+  authorize('provider'),
+  checkoutSingleFlight,
+  validateBody(changeSubscriptionPlanBodySchema),
+  billingController.changeSubscriptionPlan,
+);
+
+// PayPal browser redirects after the plan-change consent page (public).
+paymentRouter.get(
+  '/subscriptions/change/return/:subscriptionId',
+  validateParams(subscriptionIdParamSchema),
+  billingController.handlePlanChangeReturn,
+);
+
+paymentRouter.get(
+  '/subscriptions/change/cancel/:subscriptionId',
+  validateParams(subscriptionIdParamSchema),
+  billingController.handlePlanChangeCancel,
 );
 
 // ── Pricing catalog (auth, any role) ────────────────────────────────────────

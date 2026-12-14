@@ -77,9 +77,13 @@ import { redirect } from 'next/navigation';
 
 import { isCatalogResolved } from '@businessplus/shared-types';
 
+import { CurrentPlanCard } from '../../../../components/provider/CurrentPlanCard';
 import { SubscriptionTiers } from '../../../../components/provider/SubscriptionTiers';
 import { getCurrentUser } from '../../../../lib/auth';
-import { fetchPricingCatalog } from '../../../../lib/payments';
+import {
+  fetchCurrentSubscription,
+  fetchPricingCatalog,
+} from '../../../../lib/payments';
 import { requireSession } from '../../../../lib/session';
 
 import styles from './page.module.css';
@@ -98,15 +102,60 @@ export const metadata: Metadata = {
 // Page
 // ─────────────────────────────────────────────────────────────
 
-export default async function ProviderSubscriptionPage() {
+/**
+ * Messages for `?change=<outcome>` -- set by the API after PayPal
+ * redirects back from the plan-change consent page.
+ */
+const CHANGE_MESSAGES: Readonly<
+  Record<string, { readonly tone: 'success' | 'info'; readonly text: string }>
+> = {
+  applied: {
+    tone: 'success',
+    text: 'Your plan was upgraded. The new features are active now; the new price is billed from your next renewal.',
+  },
+  scheduled: {
+    tone: 'success',
+    text: 'Plan change confirmed. It starts at your next renewal -- until then your current plan stays as it is.',
+  },
+  reverted: {
+    tone: 'info',
+    text: 'You are staying on your current plan. The pending change was removed.',
+  },
+  pending: {
+    tone: 'info',
+    text: 'PayPal has not confirmed the change yet. Refresh this page in a minute.',
+  },
+  cancelled: {
+    tone: 'info',
+    text: 'Plan change cancelled. Nothing was changed.',
+  },
+};
+
+interface ProviderSubscriptionPageProps {
+  readonly searchParams: Promise<{
+    readonly change?: string | readonly string[];
+  }>;
+}
+
+export default async function ProviderSubscriptionPage({
+  searchParams,
+}: ProviderSubscriptionPageProps) {
   // Auth gate. Redirects to /login when signed out.
   await requireSession();
 
   // Parallel reads. See the sibling credits page for the rationale.
-  const [user, catalog] = await Promise.all([
+  const [user, catalog, currentSubscription, params] = await Promise.all([
     getCurrentUser(),
     fetchPricingCatalog(),
+    fetchCurrentSubscription(),
+    searchParams,
   ]);
+
+  const changeKey = Array.isArray(params.change)
+    ? params.change[0]
+    : params.change;
+  const changeMessage =
+    typeof changeKey === 'string' ? CHANGE_MESSAGES[changeKey] : undefined;
 
   // Role gate. Non-providers get bounced to the customer home base.
   if (user !== null && user.role !== 'provider') {
@@ -127,19 +176,52 @@ export default async function ProviderSubscriptionPage() {
       <header className={styles.header}>
         <h1 className={styles.title}>Subscription</h1>
         <p className={styles.subtitle}>
-          Subscribe to respond to more customer leads. Pick a tier
-          and billing period below.
+          {currentSubscription === null
+            ? 'Subscribe to respond to more customer leads. Pick a tier and billing period below.'
+            : 'Manage your plan: see when it renews, change tier or billing period, or cancel.'}
         </p>
       </header>
 
-      {canSubscribe && catalog.subscription.enabled ? (
+      {changeMessage !== undefined && (
+        <div
+          className={
+            changeMessage.tone === 'success'
+              ? `${styles.banner} ${styles.bannerSuccess}`
+              : styles.banner
+          }
+          role="status"
+        >
+          {changeMessage.text}
+        </div>
+      )}
+
+      {currentSubscription !== null && (
+        <section className={styles.currentSection}>
+          <CurrentPlanCard subscription={currentSubscription} />
+        </section>
+      )}
+
+      {/* Plan picker: hidden while a cancelled plan runs out. */}
+      {currentSubscription?.cancelAtPeriodEnd === true ? null : canSubscribe &&
+        catalog.subscription.enabled ? (
         <section className={styles.tiersSection}>
+          {currentSubscription !== null && (
+            <h2 className={styles.sectionHeading}>Change plan</h2>
+          )}
           <SubscriptionTiers
             tiers={catalog.subscription.tiers}
             currency={catalog.currency}
+            currentPlan={
+              currentSubscription === null
+                ? null
+                : {
+                    tier: currentSubscription.tier,
+                    billingPeriod: currentSubscription.billingPeriod,
+                  }
+            }
           />
         </section>
-      ) : (
+      ) : currentSubscription !== null ? null : (
         <section className={styles.tiersSection}>
           <UnavailableState
             countryName={catalog.countryName}
@@ -165,9 +247,15 @@ export default async function ProviderSubscriptionPage() {
         <ul className={styles.noteList}>
           <li className={styles.noteItem}>
             Subscriptions are billed automatically through PayPal on
-            the period you select. You can cancel any time from your
-            PayPal account -- your plan stays active until the end of
-            the current period.
+            the period you select. You can cancel any time from this
+            page -- PayPal stops billing straight away and your plan
+            stays active until the end of the period you paid for.
+          </li>
+          <li className={styles.noteItem}>
+            <strong>Upgrading</strong> to Full applies immediately; the
+            new price is billed from your next renewal.{' '}
+            <strong>Downgrades</strong> and billing-period changes start
+            at your next renewal.
           </li>
           <li className={styles.noteItem}>
             <strong>Limited</strong> allows three lead responses per

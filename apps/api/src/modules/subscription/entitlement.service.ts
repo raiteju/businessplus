@@ -133,6 +133,7 @@ import {
 } from '../../shared/models/PlatformConfig.model';
 
 import * as providerRepo from '../provider/provider.repository';
+import { resolveActiveSubscription } from './subscription-lifecycle';
 import * as subscriptionRepo from './subscription.repository';
 
 import type { Entitlement } from '@businessplus/shared-types';
@@ -167,7 +168,8 @@ export async function computeEntitlement(
     await Promise.all([
       loadPlatformConfig(),
       providerRepo.findProfileByUserId(providerId),
-      subscriptionRepo.findActiveSubscription(providerId),
+      // Expires a cancelled plan whose paid period has ended.
+      resolveActiveSubscription(providerId),
       subscriptionRepo.findWalletByProviderId(providerId),
     ]);
 

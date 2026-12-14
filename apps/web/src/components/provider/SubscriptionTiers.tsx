@@ -121,6 +121,7 @@
  */
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 
 import type {
   BillingPeriod,
@@ -131,7 +132,10 @@ import type {
   SubscriptionTierPricing,
 } from '@businessplus/shared-types';
 
-import { createSubscriptionCheckout } from '../../lib/actions/payment.action';
+import {
+  changeSubscriptionPlan,
+  createSubscriptionCheckout,
+} from '../../lib/actions/payment.action';
 import { formatMoney } from '../../lib/currency';
 
 import styles from './SubscriptionTiers.module.css';
@@ -139,6 +143,17 @@ import styles from './SubscriptionTiers.module.css';
 // ─────────────────────────────────────────────────────────────
 // Public props
 // ─────────────────────────────────────────────────────────────
+
+/**
+ * The plan the provider is on now. When set, the cards switch from
+ * "Subscribe" to "Change plan" mode: the current tier + period is
+ * shown as "Current plan" and every other option calls the
+ * plan-change endpoint instead of starting a new checkout.
+ */
+export interface CurrentPlanSelection {
+  readonly tier: PayableSubscriptionTier;
+  readonly billingPeriod: BillingPeriod;
+}
 
 export interface SubscriptionTiersProps {
   /**
@@ -164,6 +179,9 @@ export interface SubscriptionTiersProps {
    * GUARD" in the file header.
    */
   readonly currency: CurrencyCode;
+
+  /** Set when the provider already has a plan (change-plan mode). */
+  readonly currentPlan?: CurrentPlanSelection | null;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -261,10 +279,14 @@ const PERIODS: readonly PeriodMeta[] = [
 export function SubscriptionTiers({
   tiers,
   currency,
+  currentPlan = null,
 }: SubscriptionTiersProps) {
   // ALL hooks must be called unconditionally, before any early
   // return. See "EMPTY TIERS -- DEFENSIVE BRANCH (HOOKS-AWARE)".
-  const [period, setPeriod] = useState<BillingPeriod>(DEFAULT_PERIOD);
+  const router = useRouter();
+  const [period, setPeriod] = useState<BillingPeriod>(
+    currentPlan?.billingPeriod ?? DEFAULT_PERIOD,
+  );
   const [pendingTier, setPendingTier] = useState<PayableSubscriptionTier | null>(
     null,
   );
@@ -291,6 +313,32 @@ export function SubscriptionTiers({
       tier,
       billingPeriod: period,
     };
+
+    // Change-plan mode: switch the existing subscription (PayPal revise).
+    if (currentPlan !== null) {
+      let change: Awaited<ReturnType<typeof changeSubscriptionPlan>>;
+      try {
+        change = await changeSubscriptionPlan(input);
+      } catch {
+        setErrorMessage(
+          'Could not reach the server. Please check your connection and try again.',
+        );
+        setPendingTier(null);
+        return;
+      }
+      if (!change.success) {
+        setErrorMessage(change.message);
+        setPendingTier(null);
+        return;
+      }
+      if (change.approvalUrl !== null) {
+        window.location.href = change.approvalUrl;
+        return;
+      }
+      setPendingTier(null);
+      router.refresh();
+      return;
+    }
 
     // The Server Action wraps its own errors and always resolves to
     // a result union. The outer try/catch guards against
@@ -388,6 +436,20 @@ export function SubscriptionTiers({
           };
 
           const isPending = pendingTier === tierPricing.tier;
+          const isCurrent =
+            currentPlan !== null &&
+            currentPlan.tier === tierPricing.tier &&
+            currentPlan.billingPeriod === period;
+          const idleLabel =
+            currentPlan === null
+              ? `Subscribe to ${display.name}`
+              : isCurrent
+                ? 'Current plan'
+                : currentPlan.tier === tierPricing.tier
+                  ? `Switch to ${PERIODS.find((p) => p.id === period)?.label ?? period} billing`
+                  : tierPricing.tier === 'full'
+                    ? `Upgrade to ${display.name}`
+                    : `Downgrade to ${display.name}`;
 
           return (
             <article key={tierPricing.tier} className={styles.tierCard}>
@@ -416,13 +478,15 @@ export function SubscriptionTiers({
                 onClick={() => {
                   void handleSubscribe(tierPricing.tier);
                 }}
-                disabled={anyPending}
+                disabled={anyPending || isCurrent}
                 aria-busy={isPending}
-                className={styles.tierButton}
+                className={
+                  isCurrent
+                    ? `${styles.tierButton} ${styles.tierButtonCurrent}`
+                    : styles.tierButton
+                }
               >
-                {isPending
-                  ? 'Redirecting to PayPal...'
-                  : `Subscribe to ${display.name}`}
+                {isPending ? 'Redirecting to PayPal...' : idleLabel}
               </button>
             </article>
           );
@@ -430,9 +494,9 @@ export function SubscriptionTiers({
       </div>
 
       <p className={styles.termsNote}>
-        Your subscription renews automatically on the period you
-        selected. You can cancel any time from your PayPal account --
-        your plan stays active until the end of the current period.
+        {currentPlan === null
+          ? 'Your subscription renews automatically on the period you selected. You can cancel any time from this page -- your plan stays active until the end of the current period.'
+          : 'Upgrades apply immediately; the new price is billed from your next renewal. Downgrades and billing-period changes start at your next renewal. PayPal will ask you to confirm the change.'}
       </p>
     </div>
   );

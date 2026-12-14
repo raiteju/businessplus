@@ -184,6 +184,7 @@ import { Types } from 'mongoose';
 import { env } from '../../config/env';
 import { ApiError } from '../../shared/core/ApiError';
 
+import { responseLimitForTier } from '../subscription/subscription-lifecycle';
 import * as subscriptionRepo from '../subscription/subscription.repository';
 import { grantCredits } from '../subscription/subscription.service';
 
@@ -192,6 +193,7 @@ import * as paypal from './paypal.client';
 
 import type {
   BillingPeriod,
+  CurrencyCode,
   SubscriptionTier,
 } from '@businessplus/shared-types';
 import type {
@@ -222,6 +224,7 @@ const HANDLED_EVENT_TYPES = {
   SUBSCRIPTION_EXPIRED: 'BILLING.SUBSCRIPTION.EXPIRED',
   SUBSCRIPTION_SUSPENDED: 'BILLING.SUBSCRIPTION.SUSPENDED',
   SUBSCRIPTION_PAYMENT_FAILED: 'BILLING.SUBSCRIPTION.PAYMENT.FAILED',
+  SALE_COMPLETED: 'PAYMENT.SALE.COMPLETED',
 } as const;
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -506,6 +509,8 @@ async function dispatchEvent(event: LeanWebhookEvent): Promise<DispatchResult> {
       return handleSubscriptionStatusChange(event, 'expired');
     case HANDLED_EVENT_TYPES.SUBSCRIPTION_PAYMENT_FAILED:
       return handleSubscriptionStatusChange(event, 'past_due');
+    case HANDLED_EVENT_TYPES.SALE_COMPLETED:
+      return handleSaleCompleted(event);
     default: {
       console.warn('[payment] unhandled webhook event type', {
         eventType: event.eventType,
@@ -782,6 +787,41 @@ async function handleSubscriptionActivated(
     };
   }
 
+  // ── Duplicate-plan safety net ──
+  //
+  // The provider already has a DIFFERENT active subscription. Checkout
+  // blocks this up front, but a second PayPal subscription can still
+  // slip through (two tabs, a checkout started before the guard
+  // existed). Storing it is impossible (`active_provider_unique`), and
+  // leaving it would bill the provider twice -- so cancel it on PayPal
+  // and cancel the Order.
+  if (existing !== null) {
+    try {
+      await paypal.cancelSubscription(
+        subscriptionId,
+        'Duplicate subscription -- provider already has an active plan',
+      );
+    } catch (err) {
+      const alreadyCancelled =
+        err instanceof paypal.PaypalApiError && err.httpStatus === 422;
+      if (!alreadyCancelled) {
+        throw err;
+      }
+    }
+    await repo.updateOrderStatus(order._id.toString(), {
+      status: 'cancelled',
+    });
+    console.warn('[payment] duplicate subscription cancelled', {
+      orderId: order._id.toString(),
+      paypalSubscriptionId: subscriptionId,
+      keptSubscriptionId: existing._id.toString(),
+    });
+    return {
+      relatedOrderId: order._id.toString(),
+      relatedSubscriptionId: existing._id.toString(),
+    };
+  }
+
   if (order.status === 'fulfilled') {
     throw new Error(
       `subscription.activated for order ${order._id.toString()} already fulfilled but no matching active subscription found.`,
@@ -854,6 +894,28 @@ async function handleSubscriptionStatusChange(
     };
   }
 
+  // CANCELLED: PayPal stopped billing, but the provider already paid
+  // for the current period -- keep access until it ends. The row is
+  // expired lazily by `resolveActiveSubscription` after that.
+  if (newStatus === 'cancelled') {
+    const current = await subscriptionRepo.findSubscriptionById(
+      fulfillmentRef.toString(),
+    );
+    if (current !== null && current.status === 'active') {
+      await subscriptionRepo.patchSubscription(fulfillmentRef.toString(), {
+        cancelAtPeriodEnd: true,
+        cancelledAt: current.cancelledAt ?? new Date(),
+        pendingTier: null,
+        pendingBillingPeriod: null,
+        pendingChangeStatus: null,
+      });
+      return {
+        relatedOrderId: order._id.toString(),
+        relatedSubscriptionId: fulfillmentRef.toString(),
+      };
+    }
+  }
+
   const patch: subscriptionRepo.UpdateSubscriptionStatusPatch = {
     status: newStatus,
     ...(newStatus === 'cancelled' ? { cancelledAt: new Date() } : {}),
@@ -869,6 +931,119 @@ async function handleSubscriptionStatusChange(
     relatedOrderId: order._id.toString(),
     relatedSubscriptionId: fulfillmentRef.toString(),
   };
+}
+
+/**
+ * `PAYMENT.SALE.COMPLETED` -- PayPal charged a subscription.
+ *
+ * The FIRST charge arrives right after activation; the activation
+ * handler already set up that period, so it is ignored here. Every
+ * later charge is a RENEWAL:
+ *   - the period moves forward by one billing period,
+ *   - `responsesUsed` resets (fresh Limited quota),
+ *   - a `scheduled` plan change (downgrade / period change) goes live,
+ *   - an unapproved (`awaiting_approval`) change is dropped,
+ *   - a `past_due` subscription becomes active again.
+ *
+ * Idempotency: the webhook event row is unique per PayPal event ID, so
+ * each charge is applied once.
+ */
+async function handleSaleCompleted(
+  event: LeanWebhookEvent,
+): Promise<DispatchResult> {
+  const paypalSubscriptionId = extractString(
+    event.payload,
+    'resource',
+    'billing_agreement_id',
+  );
+  if (paypalSubscriptionId === null) {
+    // A one-time sale, not a subscription charge.
+    return { relatedOrderId: null, relatedSubscriptionId: null };
+  }
+
+  const sub = await subscriptionRepo.findSubscriptionByPaypalId(
+    paypalSubscriptionId,
+  );
+  if (sub === null) {
+    // First charge arrived before BILLING.SUBSCRIPTION.ACTIVATED --
+    // activation sets up the period, nothing to renew.
+    return { relatedOrderId: null, relatedSubscriptionId: null };
+  }
+  const subscriptionId = sub._id.toString();
+
+  if (sub.status !== 'active' && sub.status !== 'past_due') {
+    return { relatedOrderId: null, relatedSubscriptionId: subscriptionId };
+  }
+
+  const createTime = extractString(event.payload, 'resource', 'create_time');
+  const chargedAt = createTime !== null ? new Date(createTime) : new Date();
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  // Charge well before the period end = the initial payment.
+  if (chargedAt.getTime() < sub.currentPeriodEndsAt.getTime() - 3 * DAY_MS) {
+    return { relatedOrderId: null, relatedSubscriptionId: subscriptionId };
+  }
+
+  // A past_due row can only come back if no other plan took its place.
+  if (sub.status === 'past_due') {
+    const other = await subscriptionRepo.findActiveSubscription(
+      sub.providerId.toString(),
+    );
+    if (other !== null) {
+      return { relatedOrderId: null, relatedSubscriptionId: subscriptionId };
+    }
+  }
+
+  const applyScheduled =
+    sub.pendingChangeStatus === 'scheduled' &&
+    (sub.pendingTier === 'limited' || sub.pendingTier === 'full') &&
+    sub.pendingBillingPeriod != null;
+
+  const tier: SubscriptionTier = applyScheduled ? sub.pendingTier! : sub.tier;
+  const billingPeriod: BillingPeriod = applyScheduled
+    ? sub.pendingBillingPeriod!
+    : sub.billingPeriod;
+
+  // Anchor on the old period end so renewal dates do not drift; if
+  // the charge is very late (missed cycles), restart from the charge.
+  const anchor =
+    chargedAt.getTime() - sub.currentPeriodEndsAt.getTime() > 7 * DAY_MS
+      ? chargedAt
+      : sub.currentPeriodEndsAt;
+
+  const amountValue = extractString(event.payload, 'resource', 'amount', 'total');
+  const amountCurrency = extractString(
+    event.payload,
+    'resource',
+    'amount',
+    'currency',
+  );
+  let chargedPrice: { amountMinor: number; currency: CurrencyCode } | null = null;
+  if (amountValue !== null && amountCurrency !== null) {
+    try {
+      chargedPrice = {
+        amountMinor: decimalStringToMinor(amountValue),
+        currency: amountCurrency as CurrencyCode,
+      };
+    } catch {
+      chargedPrice = null;
+    }
+  }
+
+  await subscriptionRepo.patchSubscription(subscriptionId, {
+    status: 'active',
+    tier,
+    billingPeriod,
+    responseLimit: responseLimitForTier(tier),
+    responsesUsed: 0,
+    currentPeriodEndsAt: computePeriodEnd(anchor, billingPeriod),
+    ...(chargedPrice !== null ? { pricePerPeriod: chargedPrice } : {}),
+    ...(sub.pendingChangeStatus
+      ? { pendingTier: null, pendingBillingPeriod: null, pendingChangeStatus: null }
+      : {}),
+  });
+
+  return { relatedOrderId: null, relatedSubscriptionId: subscriptionId };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

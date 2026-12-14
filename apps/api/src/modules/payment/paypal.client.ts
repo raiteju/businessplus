@@ -750,6 +750,70 @@ export async function getSubscription(
   };
 }
 
+/**
+ * Input for switching an existing subscription to another plan.
+ */
+export interface RevisePaypalSubscriptionInput {
+  readonly subscriptionId: string;
+  readonly planId: string;
+  readonly returnUrl: string;
+  readonly cancelUrl: string;
+}
+
+/**
+ * Switch a subscription to another plan (upgrade or downgrade).
+ *
+ * PayPal bills the new price from the NEXT billing cycle -- there is
+ * no automatic proration. For PayPal-wallet subscribers the change
+ * only takes effect after the subscriber re-consents at the returned
+ * `approvalUrl`; if they never do, billing continues on the old plan.
+ * `approvalUrl` is null when no consent is needed (card subscribers).
+ */
+export async function reviseSubscription(
+  input: RevisePaypalSubscriptionInput,
+): Promise<{ approvalUrl: string | null; rawResponse: Record<string, unknown> }> {
+  requireCredentials();
+
+  const response = await paypalFetch({
+    method: 'POST',
+    path: `/v1/billing/subscriptions/${encodeURIComponent(input.subscriptionId)}/revise`,
+    body: {
+      plan_id: input.planId,
+      application_context: {
+        return_url: input.returnUrl,
+        cancel_url: input.cancelUrl,
+        user_action: 'CONTINUE',
+        shipping_preference: 'NO_SHIPPING',
+      },
+    },
+  });
+
+  return {
+    approvalUrl: extractApprovalUrl(response),
+    rawResponse: response,
+  };
+}
+
+/**
+ * Cancel a subscription. PayPal stops all future billing immediately
+ * and sends `BILLING.SUBSCRIPTION.CANCELLED`. Returns nothing (PayPal
+ * answers 204). Cancelling an already-cancelled subscription is
+ * rejected by PayPal with `SUBSCRIPTION_STATUS_INVALID` -- callers
+ * that want idempotency should catch that name.
+ */
+export async function cancelSubscription(
+  subscriptionId: string,
+  reason: string,
+): Promise<void> {
+  requireCredentials();
+
+  await paypalFetch({
+    method: 'POST',
+    path: `/v1/billing/subscriptions/${encodeURIComponent(subscriptionId)}/cancel`,
+    body: { reason: reason.slice(0, 127) },
+  });
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Public API — Webhooks
 // ─────────────────────────────────────────────────────────────────────────────

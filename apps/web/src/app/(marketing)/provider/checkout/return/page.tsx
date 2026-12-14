@@ -129,6 +129,7 @@ import type { Order } from '@businessplus/shared-types';
 import { fetchOrder } from '../../../../../lib/payments';
 import { requireSession } from '../../../../../lib/session';
 
+import { AutoRefresh } from './AutoRefresh';
 import styles from './page.module.css';
 
 // -----------------------------------------------------------------------------
@@ -197,6 +198,10 @@ function OrderStatusState({ order }: { readonly order: Order }) {
 
   return (
     <div className="container">
+      {/* Pending/paid orders settle via the PayPal webhook a few
+          seconds after the redirect -- re-fetch automatically so the
+          user never has to click "Check again". */}
+      {view.showRetryLink && <AutoRefresh />}
       <div className={styles.card}>
         <div className={iconClass} aria-hidden="true">
           {view.icon}
@@ -315,7 +320,7 @@ function describeStatus(order: Order): StatusView {
       return {
         title: 'Payment received',
         body:
-          'We received your payment and are applying it to your account right now. This usually takes a few seconds. Refresh in a moment to see the update.',
+          'We received your payment and are applying it to your account right now. This usually takes a few seconds -- this page updates automatically.',
         statusLabel: 'Paid',
         icon: <ClockIcon />,
         iconClass: styles.iconProcessing,
@@ -326,7 +331,7 @@ function describeStatus(order: Order): StatusView {
       return {
         title: 'Confirming your payment',
         body:
-          'PayPal is finalizing your payment. This usually takes a few seconds. Refresh in a moment to see the update.',
+          'PayPal is finalizing your payment. This usually takes a few seconds -- this page updates automatically.',
         statusLabel: 'Pending',
         icon: <ClockIcon />,
         iconClass: styles.iconProcessing,

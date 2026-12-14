@@ -137,3 +137,33 @@
 .noteLink:hover {
   color: var(--color-primary-hover, #1d4ed8);
 }
+
+/* -- Current plan + plan-change feedback -- */
+
+.currentSection {
+  margin-bottom: 32px;
+}
+
+.sectionHeading {
+  margin: 0 0 16px;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--color-text, #111827);
+}
+
+.banner {
+  margin-bottom: 24px;
+  padding: 12px 16px;
+  border: 1px solid #bfdbfe;
+  border-radius: 10px;
+  background: #eff6ff;
+  color: #1e3a8a;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.bannerSuccess {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+  color: #166534;
+}

@@ -89,6 +89,8 @@
  */
 
 import type {
+  CurrentSubscriptionResponse,
+  CurrentSubscriptionView,
   Order,
   Paginated,
   PricingCatalogResponse,
@@ -295,6 +297,24 @@ export async function fetchOrder(id: string): Promise<Order | null> {
       err instanceof ApiError &&
       (err.status === 401 || err.status === 404)
     ) {
+      return null;
+    }
+    throw err;
+  }
+}
+
+/**
+ * The provider's live subscription, or null when they have none (or
+ * are signed out). Server-side only (uses the session cookie).
+ */
+export async function fetchCurrentSubscription(): Promise<CurrentSubscriptionView | null> {
+  try {
+    const payload = await authedApiFetch<CurrentSubscriptionResponse>(
+      `${PAYMENTS_PATH}/subscriptions/current`,
+    );
+    return payload.subscription;
+  } catch (err) {
+    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
       return null;
     }
     throw err;

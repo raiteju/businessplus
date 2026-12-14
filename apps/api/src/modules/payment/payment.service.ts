@@ -204,6 +204,7 @@
 import { Types } from 'mongoose';
 
 import { ApiError } from '../../shared/core/ApiError';
+import { resolveActiveSubscription } from '../subscription/subscription-lifecycle';
 
 import * as repo from './payment.repository';
 import * as paypal from './paypal.client';
@@ -551,6 +552,22 @@ export async function createSubscriptionCheckout(
     });
   }
 
+  // ── 0. One plan per provider ──
+  //
+  // A provider can hold only one active subscription (enforced by the
+  // `active_provider_unique` index). Without this check PayPal would
+  // happily bill a second plan whose activation we then cannot store.
+  // Plan changes go through `POST /subscriptions/change` instead.
+  const existing = await resolveActiveSubscription(userId);
+  if (existing !== null) {
+    throw ApiError.conflict(
+      existing.cancelAtPeriodEnd === true
+        ? `Your current plan is cancelled and stays active until ${existing.currentPeriodEndsAt.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}. You can subscribe again after that date.`
+        : 'You already have an active plan. Use "Change plan" to upgrade or downgrade.',
+      { code: 'SUBSCRIPTION_ALREADY_ACTIVE' },
+    );
+  }
+
   // ── 1. Resolve the caller's pricing catalog ──
   const { catalog, currency } =
     await pricingService.getActiveCatalogForProviderOrThrow(userId);
@@ -808,7 +825,7 @@ export async function listOrdersForUser(
  * function gains a currency parameter and the `PAYPAL_PLAN_IDS`
  * map is restructured -- see the constant's comment for the plan.
  */
-function resolvePaypalPlanId(
+export function resolvePaypalPlanId(
   tier: SubscriptionTier,
   billingPeriod: BillingPeriod,
 ): string {

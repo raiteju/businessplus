@@ -269,6 +269,16 @@
   cursor: not-allowed;
 }
 
+/* The provider's current tier + period: shown as a muted, inert label. */
+.tierButtonCurrent,
+.tierButtonCurrent:disabled {
+  background: var(--color-surface-subtle, #f9fafb);
+  border-color: var(--color-border-subtle, #e5e7eb);
+  color: var(--color-text-muted, #6b7280);
+  opacity: 1;
+  cursor: default;
+}
+
 /* -- Terms note -- */
 
 .termsNote {

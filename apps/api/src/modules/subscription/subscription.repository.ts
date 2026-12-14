@@ -300,6 +300,69 @@ export async function updateSubscriptionStatus(
 }
 
 /**
+ * Look up a subscription by PayPal's subscription ID (`I-...`). Used
+ * by the renewal webhook (`PAYMENT.SALE.COMPLETED` carries only the
+ * billing agreement ID). Any status -- the caller decides.
+ */
+export async function findSubscriptionByPaypalId(
+  paypalSubscriptionId: string,
+): Promise<LeanSubscription | null> {
+  return Subscription.findOne({ paypalSubscriptionId })
+    .lean<LeanSubscription>()
+    .exec();
+}
+
+/**
+ * Fields the subscription-management flows (cancel, plan change,
+ * renewal) are allowed to set. Every key is optional; only the keys
+ * present are written.
+ */
+export interface SubscriptionPatch {
+  readonly status?: SubscriptionStatus;
+  readonly tier?: SubscriptionTier;
+  readonly billingPeriod?: BillingPeriod;
+  readonly pricePerPeriod?: MoneySubdoc | null;
+  readonly responseLimit?: number | null;
+  readonly responsesUsed?: number;
+  readonly currentPeriodEndsAt?: Date;
+  readonly cancelAtPeriodEnd?: boolean;
+  readonly cancelledAt?: Date | null;
+  readonly expiresAt?: Date | null;
+  readonly pendingTier?: SubscriptionTier | null;
+  readonly pendingBillingPeriod?: BillingPeriod | null;
+  readonly pendingChangeStatus?: 'awaiting_approval' | 'scheduled' | null;
+}
+
+/**
+ * Apply a partial update to a subscription. Single atomic `$set`.
+ * The caller has already decided the transition is legal.
+ */
+export async function patchSubscription(
+  subscriptionId: string,
+  patch: SubscriptionPatch,
+): Promise<LeanSubscription | null> {
+  if (!Types.ObjectId.isValid(subscriptionId)) {
+    return null;
+  }
+  const $set: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(patch)) {
+    if (value !== undefined) {
+      $set[key] = value;
+    }
+  }
+  if (Object.keys($set).length === 0) {
+    return findSubscriptionById(subscriptionId);
+  }
+  return Subscription.findByIdAndUpdate(
+    subscriptionId,
+    { $set },
+    { new: true },
+  )
+    .lean<LeanSubscription>()
+    .exec();
+}
+
+/**
  * Extend a subscription's current period. Called by the renewal path.
  * Also resets `responsesUsed` to 0 — a new billing period starts with
  * a fresh quota. Atomic with the period extension.

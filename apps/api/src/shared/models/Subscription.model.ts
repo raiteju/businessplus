@@ -114,6 +114,7 @@ import { moneySchema, type MoneySubdoc } from './money.schema';
 
 import type {
   BillingPeriod,
+  PendingPlanChangeStatus,
   SubscriptionStatus,
   SubscriptionTier,
 } from '@businessplus/shared-types';
@@ -238,6 +239,24 @@ export interface SubscriptionSchema {
    */
   expiresAt: Date | null;
 
+  /**
+   * Set when the provider (or PayPal) cancels. PayPal stops billing
+   * immediately, but the provider keeps access until
+   * `currentPeriodEndsAt`; after that the plan is expired lazily by
+   * `resolveActiveSubscription`. Absent on rows created before this
+   * field existed -- read it as `=== true`.
+   */
+  cancelAtPeriodEnd?: boolean;
+
+  /**
+   * A requested plan change that is not live yet (see
+   * `PendingPlanChangeStatus` in shared-types). All three are null
+   * when there is no pending change.
+   */
+  pendingTier?: SubscriptionTier | null;
+  pendingBillingPeriod?: BillingPeriod | null;
+  pendingChangeStatus?: PendingPlanChangeStatus | null;
+
   /** Auto-populated by Mongoose `timestamps: true`. */
   createdAt: Date;
 
@@ -327,6 +346,25 @@ const subscriptionSchema = new Schema<SubscriptionSchema>(
     },
     expiresAt: {
       type: Date,
+      default: null,
+    },
+    cancelAtPeriodEnd: {
+      type: Boolean,
+      default: false,
+    },
+    pendingTier: {
+      type: String,
+      enum: [...SUBSCRIPTION_TIERS, null],
+      default: null,
+    },
+    pendingBillingPeriod: {
+      type: String,
+      enum: [...BILLING_PERIODS, null],
+      default: null,
+    },
+    pendingChangeStatus: {
+      type: String,
+      enum: ['awaiting_approval', 'scheduled', null],
       default: null,
     },
   },

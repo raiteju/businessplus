@@ -111,6 +111,8 @@
 'use server';
 
 import type {
+  ChangeSubscriptionPlanInput,
+  ChangeSubscriptionPlanResult,
   CheckoutResult,
   CreateSubscriptionCheckoutInput,
 } from '@businessplus/shared-types';
@@ -301,6 +303,53 @@ export async function createSubscriptionCheckout(
     );
 
     return toCheckoutSuccess(result);
+  } catch (err) {
+    return toFailure(err);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Subscription management
+// ---------------------------------------------------------------------------
+
+type SimpleSuccess = { readonly success: true };
+
+type ChangePlanSuccess = {
+  readonly success: true;
+  /** PayPal consent page; null when the change applied without one. */
+  readonly approvalUrl: string | null;
+};
+
+/**
+ * Cancel the provider's plan. PayPal stops billing now; the plan stays
+ * active until the end of the current period.
+ */
+export async function cancelSubscription(): Promise<
+  SimpleSuccess | PaymentActionResultFailure
+> {
+  try {
+    await authedApiFetch<unknown>('/payments/subscriptions/cancel', {
+      method: 'POST',
+    });
+    return { success: true };
+  } catch (err) {
+    return toFailure(err);
+  }
+}
+
+/**
+ * Switch to another tier and/or billing period. The caller must send
+ * the browser to `approvalUrl` (PayPal re-consent) when it is set.
+ */
+export async function changeSubscriptionPlan(
+  input: ChangeSubscriptionPlanInput,
+): Promise<ChangePlanSuccess | PaymentActionResultFailure> {
+  try {
+    const result = await authedApiFetch<ChangeSubscriptionPlanResult>(
+      '/payments/subscriptions/change',
+      { method: 'POST', body: input },
+    );
+    return { success: true, approvalUrl: result.approvalUrl };
   } catch (err) {
     return toFailure(err);
   }

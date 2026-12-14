@@ -253,3 +253,66 @@ export interface PurchaseCreditsResult {
   readonly amount: Money;
   readonly credits: number;
 }
+
+// ---------------------------------------------------------------------------
+// Subscription management (current plan, cancel, change plan)
+// ---------------------------------------------------------------------------
+
+/**
+ * A plan change the provider requested but that is not live yet.
+ *
+ *   awaiting_approval -- we asked PayPal to switch plans; the provider
+ *                        has not re-consented on PayPal yet.
+ *   scheduled         -- PayPal approved; the change applies at the
+ *                        next renewal (downgrades and period changes).
+ *
+ * Upgrades (Limited -> Full) never sit in `scheduled`: they apply the
+ * moment PayPal confirms, and the new price bills from the next renewal.
+ */
+export type PendingPlanChangeStatus = 'awaiting_approval' | 'scheduled';
+
+export interface PendingPlanChange {
+  readonly tier: Exclude<SubscriptionTier, 'inactive'>;
+  readonly billingPeriod: BillingPeriod;
+  readonly status: PendingPlanChangeStatus;
+}
+
+/**
+ * The provider's live subscription, shaped for the subscription page.
+ * Returned by `GET /payments/subscriptions/current`.
+ */
+export interface CurrentSubscriptionView {
+  readonly id: string;
+  readonly tier: Exclude<SubscriptionTier, 'inactive'>;
+  readonly status: SubscriptionStatus;
+  readonly billingPeriod: BillingPeriod;
+  readonly pricePerPeriod: Money | null;
+  readonly responsesUsed: number;
+  readonly responseLimit: number | null;
+  readonly startedAt: string;
+  readonly currentPeriodEndsAt: string;
+  /** True once the provider cancelled: access continues until `currentPeriodEndsAt`, then the plan expires. */
+  readonly cancelAtPeriodEnd: boolean;
+  readonly cancelledAt: string | null;
+  readonly pendingChange: PendingPlanChange | null;
+}
+
+export interface CurrentSubscriptionResponse {
+  readonly subscription: CurrentSubscriptionView | null;
+}
+
+/** Body of `POST /payments/subscriptions/change`. */
+export interface ChangeSubscriptionPlanInput {
+  readonly tier: Exclude<SubscriptionTier, 'inactive'>;
+  readonly billingPeriod: BillingPeriod;
+}
+
+/**
+ * Result of a plan-change request. PayPal requires the subscriber to
+ * re-consent, so `approvalUrl` is normally set and the browser must be
+ * sent there. It is null only when PayPal applied the change without
+ * a consent step.
+ */
+export interface ChangeSubscriptionPlanResult {
+  readonly approvalUrl: string | null;
+}
