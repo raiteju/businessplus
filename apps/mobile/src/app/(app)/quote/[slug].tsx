@@ -3,6 +3,10 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
+import type { MediaAsset } from '@businessplus/shared-types';
+
+import { AttachmentPicker } from '@/components/AttachmentPicker';
+
 import { FormFieldInput, initialValue, validateField, type FieldValue } from '@/components/form/FormFieldInput';
 import { Button } from '@/components/ui/Button';
 import { FormError } from '@/components/ui/FormError';
@@ -18,8 +22,10 @@ import { colors } from '@/theme';
 /**
  * The service's questions (from Admin → Services) → "Add to quote cart".
  * Same flow as the form on the website's service page.
- * Photos/attachments are added in a later step (needs the photo picker).
+ * Up to 5 photos can be attached, the same limit the API uses for cart items.
  */
+const MAX_QUOTE_PHOTOS = 5;
+
 export default function QuoteFormScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const { city } = useCity();
@@ -32,6 +38,8 @@ export default function QuoteFormScreen() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [added, setAdded] = useState(false);
+  const [photos, setPhotos] = useState<MediaAsset[]>([]);
+  const [uploading, setUploading] = useState(false);
 
   // Fill in each field's default once the form loads.
   useEffect(() => {
@@ -41,6 +49,10 @@ export default function QuoteFormScreen() {
 
   const submit = async () => {
     if (!service || busy) return;
+    if (uploading) {
+      setError('Please wait until your photos finish uploading.');
+      return;
+    }
     const errors: Record<string, string> = {};
     for (const f of fields) {
       const message = validateField(f, values[f.id] ?? initialValue(f));
@@ -54,7 +66,14 @@ export default function QuoteFormScreen() {
     setError(null);
     setBusy(true);
     try {
-      await addToCart({ serviceId: service.id, formData: values }, city.slug);
+      await addToCart(
+        {
+          serviceId: service.id,
+          formData: values,
+          ...(photos.length ? { attachmentPublicIds: photos.map((p) => p.publicId) } : {}),
+        },
+        city.slug,
+      );
       setAdded(true);
     } catch (err) {
       if (err instanceof ApiError && err.details.length > 1) setError(err.details.join('\n'));
@@ -118,9 +137,18 @@ export default function QuoteFormScreen() {
             ))}
           </View>
 
+          <AttachmentPicker
+            value={photos}
+            onChange={setPhotos}
+            onBusyChange={setUploading}
+            max={MAX_QUOTE_PHOTOS}
+            label="Photos (optional)"
+            help={`Add up to ${MAX_QUOTE_PHOTOS} photos so providers can see the job and quote accurately.`}
+          />
+
           <View style={styles.actions}>
             <FormError message={error} />
-            <Button title="Add to quote cart" onPress={() => void submit()} loading={busy} />
+            <Button title="Add to quote cart" onPress={() => void submit()} loading={busy} disabled={uploading} />
           </View>
         </>
       ) : null}
