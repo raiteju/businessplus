@@ -1,8 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Alert, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CartButton } from '@/components/CartButton';
 import { BackButton } from '@/components/ui/BackButton';
 import { Button } from '@/components/ui/Button';
 import { useCity } from '@/context/city';
@@ -36,6 +37,7 @@ export default function ServiceScreen() {
           )}
           <SafeAreaView edges={['top']} style={styles.heroBar}>
             <BackButton fallback="/" />
+            <CartButton tone="onLight" />
           </SafeAreaView>
         </View>
 
@@ -82,9 +84,7 @@ export default function ServiceScreen() {
         <SafeAreaView edges={['bottom']} style={styles.footer}>
           <Button
             title="Request a quote"
-            onPress={() =>
-              Alert.alert('Coming next', 'The quote request form is the next screen we build in the app.')
-            }
+            onPress={() => router.push({ pathname: '/quote/[slug]', params: { slug } })}
           />
         </SafeAreaView>
       )}
@@ -115,7 +115,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  heroBar: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: 20, paddingTop: 8 },
+  heroBar: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
   loader: { paddingTop: 32 },
   body: { padding: 20, gap: 12 },
   category: { fontSize: 13, fontWeight: '600', color: colors.primary, textTransform: 'uppercase' },

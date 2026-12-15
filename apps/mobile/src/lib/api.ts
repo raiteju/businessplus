@@ -40,6 +40,8 @@ export type RequestOptions = {
   json?: unknown;
   /** Attach the signed-in user's token (default true). */
   auth?: boolean;
+  /** City slug for city-scoped endpoints (cart, quote requests). Sent as ?city=. */
+  city?: string;
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -77,7 +79,10 @@ async function send<T>(path: string, options: RequestOptions, token: string | nu
 
   let response: Response;
   try {
-    response = await fetch(`${API_ORIGIN}${path}`, {
+    const url = options.city
+      ? `${API_ORIGIN}${path}${path.includes('?') ? '&' : '?'}city=${encodeURIComponent(options.city)}`
+      : `${API_ORIGIN}${path}`;
+    response = await fetch(url, {
       method: options.method ?? 'GET',
       headers,
       body: options.json === undefined ? undefined : JSON.stringify(options.json),

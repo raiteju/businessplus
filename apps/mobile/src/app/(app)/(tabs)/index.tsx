@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Category, ServiceCardData } from '@businessplus/shared-types';
 
+import { CartButton } from '@/components/CartButton';
 import { CategoryIcon } from '@/components/CategoryIcon';
 import { Button } from '@/components/ui/Button';
 import { ComingSoon } from '@/components/ui/ComingSoon';
@@ -74,6 +75,7 @@ function CustomerHome({ firstName }: { firstName: string }) {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.white} />}>
       {/* Blue header */}
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+        <View style={styles.headerRow}>
         <Pressable
           onPress={() => router.push('/city-picker')}
           style={({ pressed }) => [styles.cityButton, pressed && styles.pressed]}
@@ -83,6 +85,8 @@ function CustomerHome({ firstName }: { firstName: string }) {
           <Text style={styles.cityText}>{city.name}</Text>
           <Ionicons name="chevron-down" size={14} color={colors.white} />
         </Pressable>
+        <CartButton />
+        </View>
 
         <View style={styles.greeting}>
           {!!firstName && <Text style={styles.hi}>Hi, {firstName}</Text>}
@@ -262,8 +266,8 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 24,
     borderBottomRightRadius: 24,
   },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   cityButton: {
-    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
