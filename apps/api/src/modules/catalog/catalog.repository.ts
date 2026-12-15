@@ -44,7 +44,7 @@
  *   `slot_city_priority` index, so the cost is one extra round-trip
  *   in the common case (city-specific hit) and two only on fallback.
  *
- * WHY providerCount IS STUBBED
+ * providerCount (was a stub until the mobile app needed it)
  *
  *   `ServiceCardData.providerCount` is in the wire contract but has
  *   no data source until providers can be matched to services — a
@@ -60,6 +60,7 @@ import { Types } from 'mongoose';
 
 import { Banner } from '../../shared/models/Banner.model';
 import { Category } from '../../shared/models/Category.model';
+import { ProviderProfile } from '../../shared/models/ProviderProfile.model';
 import { Service } from '../../shared/models/Service.model';
 import { ServiceArea } from '../../shared/models/ServiceArea.model';
 
@@ -372,19 +373,52 @@ export async function resolveBannerForSlot(
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * How many providers currently serve this service.
+ * How many providers can take work for each service in a city.
  *
- * PHASE 4 STUB — no provider data exists yet. Returns `0` so the service
- * layer's `ServiceCardData` mapper has a single call site to update when
- * the real implementation lands (Phase 7 matching, or wherever the
- * provider-service relationship is first established).
+ * Counts the same providers the lead matcher would consider
+ * (see matching.repository.ts): the provider is based in the city,
+ * offers the service, is available (`status: 'active'`) and has been
+ * verified by an admin. One aggregate query for the whole list.
  *
- * Deliberately NOT deleted after Phase 4 despite being dead weight — a
- * stub with a documented purpose is better than a `0` literal embedded
- * in a mapper that a future developer has to grep for.
+ * Returns a map of serviceId -> count; services with no providers are
+ * absent from the map (read them as 0).
  */
+export async function countProvidersByService(
+  serviceIds: readonly string[],
+  cityId: string,
+): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  const validIds = serviceIds.filter((id) => Types.ObjectId.isValid(id));
+  if (validIds.length === 0 || !Types.ObjectId.isValid(cityId)) {
+    return counts;
+  }
+  const objectIds = validIds.map((id) => new Types.ObjectId(id));
+
+  const rows = await ProviderProfile.aggregate<{ _id: Types.ObjectId; count: number }>([
+    {
+      $match: {
+        cityId: new Types.ObjectId(cityId),
+        status: 'active',
+        verificationStatus: 'verified',
+        services: { $in: objectIds },
+      },
+    },
+    { $unwind: '$services' },
+    { $match: { services: { $in: objectIds } } },
+    { $group: { _id: '$services', count: { $sum: 1 } } },
+  ]);
+
+  for (const row of rows) {
+    counts.set(row._id.toString(), row.count);
+  }
+  return counts;
+}
+
+/** Single-service version of `countProvidersByService`. */
 export async function countProvidersForService(
-  _serviceId: string,
+  serviceId: string,
+  cityId: string,
 ): Promise<number> {
-  return 0;
+  const counts = await countProvidersByService([serviceId], cityId);
+  return counts.get(serviceId) ?? 0;
 }

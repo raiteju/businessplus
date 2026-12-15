@@ -23,7 +23,12 @@ export default function AppLayout() {
     );
   }
   if (state.status === 'signedOut') return <Redirect href="/welcome" />;
-  return <Stack screenOptions={{ headerShown: false }} />;
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="city-picker" options={{ presentation: 'modal' }} />
+    </Stack>
+  );
 }
 
 const styles = StyleSheet.create({

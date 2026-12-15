@@ -389,7 +389,12 @@ export async function listServicesInCity(
     categories.map((c) => [c._id.toString(), toWireCategory(c)]),
   );
 
-  // Step 5 — assemble. providerCount is a Phase 4 stub (always 0).
+  // Step 5 — assemble. Provider counts are live (one aggregate query),
+  // not cached, so a newly verified provider shows up immediately.
+  const providerCounts = await repo.countProvidersByService(
+    services.map((s) => s.id),
+    city.id,
+  );
   const cards: ServiceCardData[] = [];
   for (const service of services) {
     const category = categoryById.get(service.categoryId);
@@ -400,7 +405,7 @@ export async function listServicesInCity(
       continue;
     }
 
-    const providerCount = await repo.countProvidersForService(service.id);
+    const providerCount = providerCounts.get(service.id) ?? 0;
 
     // First media asset becomes the card thumbnail. `undefined` when
     // the service has no media; `buildCloudinaryUrl` additionally
