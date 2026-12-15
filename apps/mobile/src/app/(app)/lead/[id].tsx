@@ -2,8 +2,9 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import type { DateFormField, DurationUnit, ProviderLeadView } from '@businessplus/shared-types';
+import type { DateFormField, DurationUnit, MediaAsset, ProviderLeadView } from '@businessplus/shared-types';
 
+import { AttachmentPicker } from '@/components/AttachmentPicker';
 import { FormFieldInput } from '@/components/form/FormFieldInput';
 import { Button } from '@/components/ui/Button';
 import { FormError } from '@/components/ui/FormError';
@@ -248,6 +249,8 @@ function QuotationForm({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [declining, setDeclining] = useState(false);
+  const [attachments, setAttachments] = useState<MediaAsset[]>([]);
+  const [uploading, setUploading] = useState(false);
 
   const validate = (): string | null => {
     const amount = Number.parseFloat(price.replace(',', '.').trim());
@@ -275,6 +278,10 @@ function QuotationForm({
 
   const send = async () => {
     if (busy) return;
+    if (uploading) {
+      setError('Please wait until your photos finish uploading.');
+      return;
+    }
     const problem = validate();
     setError(problem);
     if (problem) return;
@@ -291,6 +298,7 @@ function QuotationForm({
         ...(duration.trim() ? { estimatedDuration: { value: Number(duration.trim()), unit } } : {}),
         ...(inc.length ? { inclusions: inc } : {}),
         ...(exc.length ? { exclusions: exc } : {}),
+        ...(attachments.length ? { attachmentPublicIds: attachments.map((a) => a.publicId) } : {}),
       });
       Alert.alert('Quotation sent', 'The customer has been notified.');
       onChanged();
@@ -405,8 +413,16 @@ function QuotationForm({
       <ListField label="What’s included (optional)" value={included} onChange={setIncluded} placeholder="All supplies included" />
       <ListField label="Not included (optional)" value={excluded} onChange={setExcluded} placeholder="Heavy furniture moving" />
 
+      <AttachmentPicker
+        value={attachments}
+        onChange={setAttachments}
+        onBusyChange={setUploading}
+        label="Attachments (optional)"
+        help="Add up to 10 site photos or sketches. Take a photo, choose from your phone, or reuse your uploads."
+      />
+
       <FormError message={error} />
-      <Button title="Send quotation" onPress={() => void send()} loading={busy} disabled={declining} />
+      <Button title="Send quotation" onPress={() => void send()} loading={busy} disabled={declining || uploading} />
       <Pressable
         onPress={decline}
         disabled={busy || declining}

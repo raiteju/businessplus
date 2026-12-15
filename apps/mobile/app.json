@@ -32,6 +32,13 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 100
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "BusinessPlus lets you attach photos to your quote requests and quotations.",
+          "cameraPermission": "BusinessPlus lets you take photos to attach to your quote requests and quotations."
+        }
       ]
     ],
     "experiments": {
