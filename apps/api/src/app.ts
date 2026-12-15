@@ -77,7 +77,7 @@
 import cookieParser from 'cookie-parser';
 import express, { type Express, type RequestHandler } from 'express';
 
-import { env } from './config/env';
+import { env, isProduction } from './config/env';
 import { routes } from './routes';
 import { sendSuccess } from './shared/core/ApiResponse';
 import { errorHandler } from './shared/middleware/errorHandler';
@@ -114,6 +114,39 @@ export function createApp(): Express {
   // ── 1. Request context (FIRST) ──────────────────────────────────────────
 
   app.use(...requestContext);
+
+  // ── 1b. Dev-only CORS for the mobile app's browser preview ──────────────
+  //
+  // The website calls this API from its own server, so the API sends no
+  // CORS headers. The Expo app previewed in a desktop browser
+  // (localhost:8081/8082) calls it from the browser, which needs them.
+  // Development only: production never sends these headers.
+
+  if (!isProduction) {
+    const devOrigins = new Set([
+      'http://localhost:8081',
+      'http://localhost:8082',
+      'http://127.0.0.1:8081',
+      'http://127.0.0.1:8082',
+    ]);
+    app.use((req, res, next) => {
+      const origin = req.headers.origin;
+      if (origin && devOrigins.has(origin)) {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Vary', 'Origin');
+        res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+        res.setHeader(
+          'Access-Control-Allow-Headers',
+          'Content-Type, Authorization, ngrok-skip-browser-warning',
+        );
+        if (req.method === 'OPTIONS') {
+          res.status(204).end();
+          return;
+        }
+      }
+      next();
+    });
+  }
 
   // ── 2. Cookie parser ────────────────────────────────────────────────────
 
