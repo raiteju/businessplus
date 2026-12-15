@@ -364,7 +364,13 @@ function QuotationForm({
                   style={[styles.segmentItem, on && styles.segmentOn]}
                   accessibilityRole="radio"
                   accessibilityState={{ selected: on }}>
-                  <Text style={[styles.segmentText, on && styles.segmentTextOn]}>{u.label}</Text>
+                  <Text
+                    style={[styles.segmentText, on && styles.segmentTextOn]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.85}>
+                    {u.label}
+                  </Text>
                 </Pressable>
               );
             })}
@@ -510,17 +516,19 @@ const styles = StyleSheet.create({
     borderRightColor: colors.border,
   },
   priceInput: { flex: 1, height: '100%', paddingHorizontal: 14, fontSize: 16, color: colors.text },
-  durationRow: { flexDirection: 'row', gap: 8 },
-  durationInput: { width: 84 },
+  durationRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  durationInput: { width: 72, height: 48 },
   segment: {
     flex: 1,
+    height: 48,
     flexDirection: 'row',
+    alignItems: 'center',
     padding: 3,
     gap: 2,
     borderRadius: radius.field,
     backgroundColor: colors.surfaceSubtle,
   },
-  segmentItem: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 9 },
+  segmentItem: { flex: 1, height: 42, paddingHorizontal: 2, alignItems: 'center', justifyContent: 'center', borderRadius: 9 },
   segmentOn: {
     backgroundColor: colors.surface,
     shadowColor: '#000',
@@ -529,7 +537,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 },
     elevation: 1,
   },
-  segmentText: { fontSize: 13, fontWeight: '600', color: colors.textSecondary },
+  segmentText: { fontSize: 13, lineHeight: 16, fontWeight: '600', color: colors.textSecondary, textAlign: 'center' },
   segmentTextOn: { color: colors.text },
   textarea: { minHeight: 110, paddingTop: 12, paddingBottom: 12 },
   listInput: { minHeight: 84, paddingTop: 12, paddingBottom: 12 },
