@@ -9,10 +9,8 @@ import type { Category, ServiceCardData } from '@businessplus/shared-types';
 
 import { CartButton } from '@/components/CartButton';
 import { CategoryIcon } from '@/components/CategoryIcon';
+import { ProviderDashboard } from '@/components/provider/ProviderDashboard';
 import { Button } from '@/components/ui/Button';
-import { ComingSoon } from '@/components/ui/ComingSoon';
-import { Screen } from '@/components/ui/Screen';
-import { ScreenTitle } from '@/components/ui/ScreenTitle';
 import { useCity } from '@/context/city';
 import { useSession } from '@/context/session';
 import { useApiData } from '@/hooks/useApiData';
@@ -235,23 +233,6 @@ function ServiceRow(props: {
         </Pressable>
       ))}
     </ScrollView>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Provider dashboard (built in M3)
-// ─────────────────────────────────────────────────────────────────────────────
-
-function ProviderDashboard({ firstName }: { firstName: string }) {
-  return (
-    <Screen edges={['top']}>
-      <ScreenTitle title={`Hi, ${firstName}`} subtitle="Your leads, credits and plan at a glance." />
-      <ComingSoon
-        icon="grid-outline"
-        title="Dashboard"
-        text="Your lead stats, credit balance and subscription will show here, like the website dashboard."
-      />
-    </Screen>
   );
 }
 

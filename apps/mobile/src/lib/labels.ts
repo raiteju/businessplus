@@ -1,4 +1,4 @@
-import type { DurationUnit, QuoteRequestItemStatus, QuoteRequestStatus } from '@businessplus/shared-types';
+import type { DurationUnit, LeadState, QuoteRequestItemStatus, QuoteRequestStatus } from '@businessplus/shared-types';
 
 import { colors } from '@/theme';
 
@@ -30,3 +30,16 @@ export function formatDateTime(iso: string): string {
   if (Number.isNaN(d.getTime())) return '';
   return d.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
+
+/** Lead states — same labels as the website's LeadRow. */
+export const LEAD_STATE: Record<LeadState, { label: string; color: string; background: string }> = {
+  assigned: { label: 'New', color: '#1d5dff', background: '#eef4ff' },
+  notified: { label: 'New', color: '#1d5dff', background: '#eef4ff' },
+  viewed: { label: 'Viewed', color: '#4b5563', background: '#f1f5f9' },
+  quoted: { label: 'Quoted', color: '#15803d', background: '#dcfce7' },
+  shortlisted: { label: 'Shortlisted', color: '#7c3aed', background: '#f3e8ff' },
+  won: { label: 'Won', color: '#ffffff', background: '#15803d' },
+  lost: { label: 'Lost', color: '#b91c1c', background: '#fee2e2' },
+  expired: { label: 'Expired', color: '#6b7280', background: '#f1f5f9' },
+  declined: { label: 'Declined', color: '#6b7280', background: '#f1f5f9' },
+};

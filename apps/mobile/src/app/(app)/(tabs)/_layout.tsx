@@ -30,7 +30,6 @@ export default function TabsLayout() {
 
   // Keep the Notifications badge current: on open, every minute, and when the app returns to the foreground.
   useEffect(() => {
-    if (isProvider) return;
     void refreshUnreadCount();
     const timer = setInterval(() => {
       if (AppState.currentState === 'active') void refreshUnreadCount();
@@ -43,7 +42,7 @@ export default function TabsLayout() {
       sub.remove();
       setUnreadCount(0); // never show one account's count to the next account
     };
-  }, [isProvider, user?.id]);
+  }, [user?.id]);
 
   return (
     <Tabs
@@ -57,7 +56,7 @@ export default function TabsLayout() {
       }}
       screenListeners={{
         focus: () => {
-          if (!isProvider) void refreshUnreadCount();
+          void refreshUnreadCount();
         },
       }}>
       <Tabs.Screen
@@ -72,15 +71,6 @@ export default function TabsLayout() {
         options={{ title: 'My jobs', href: customerOnly, tabBarIcon: tabIcon('briefcase-outline', 'briefcase') }}
       />
       <Tabs.Screen
-        name="notifications"
-        options={{
-          title: 'Notifications',
-          href: customerOnly,
-          tabBarBadge: unread > 0 ? (unread > 99 ? '99+' : unread) : undefined,
-          tabBarIcon: tabIcon('notifications-outline', 'notifications'),
-        }}
-      />
-      <Tabs.Screen
         name="leads"
         options={{ title: 'Leads', href: providerOnly, tabBarIcon: tabIcon('flash-outline', 'flash') }}
       />
@@ -90,6 +80,14 @@ export default function TabsLayout() {
           title: 'Quotations',
           href: providerOnly,
           tabBarIcon: tabIcon('document-text-outline', 'document-text'),
+        }}
+      />
+      <Tabs.Screen
+        name="notifications"
+        options={{
+          title: isProvider ? 'Alerts' : 'Notifications',
+          tabBarBadge: unread > 0 ? (unread > 99 ? '99+' : unread) : undefined,
+          tabBarIcon: tabIcon('notifications-outline', 'notifications'),
         }}
       />
       <Tabs.Screen
