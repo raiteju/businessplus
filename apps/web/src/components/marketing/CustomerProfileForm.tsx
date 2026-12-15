@@ -130,6 +130,7 @@ import { useRouter } from 'next/navigation';
 import type { MediaAsset } from '@businessplus/shared-types';
 
 import { updateAvatar } from '../../lib/actions/auth.action';
+import { DisplayNameField } from '../shared/DisplayNameField';
 import { MediaPicker } from '../shared/MediaPicker';
 import { UserAvatar } from '../shared/UserAvatar';
 
@@ -141,10 +142,10 @@ import styles from './CustomerProfileForm.module.css';
 
 interface CustomerProfileFormProps {
   /**
-   * The customer's display name. Used only as the initials / alt
-   * source for the avatar preview. Not stored anywhere by this
-   * component -- it comes from the layout's `getCurrentUser()` and
-   * never changes here.
+   * The customer's display name: the initials / alt source for the
+   * avatar preview and the starting value of `<DisplayNameField>`.
+   * After a rename, `router.refresh()` re-renders the page with the
+   * new value from the layout's `getCurrentUser()`.
    */
   readonly userName: string;
 
@@ -307,7 +308,21 @@ export function CustomerProfileForm({
         )}
       </section>
 
-      {/* -- Account details (read-only in this slice) -- */}
+      {/* -- Display name -- */}
+      <section
+        className={styles.section}
+        aria-labelledby="profile-name-heading"
+      >
+        <h2 id="profile-name-heading" className={styles.sectionTitle}>
+          Display name
+        </h2>
+        <p className={styles.help}>
+          Shown in the header and on the reviews you write.
+        </p>
+        <DisplayNameField initialName={userName} />
+      </section>
+
+      {/* -- Account details (email is read-only) -- */}
       <section
         className={styles.section}
         aria-labelledby="profile-details-heading"
@@ -316,14 +331,9 @@ export function CustomerProfileForm({
           Account details
         </h2>
         <p className={styles.help}>
-          Your display name and email. Contact support to change
-          these.
+          Your sign-in email. Contact support to change it.
         </p>
         <dl className={styles.readonlyList}>
-          <div className={styles.readonlyRow}>
-            <dt className={styles.readonlyLabel}>Display name</dt>
-            <dd className={styles.readonlyValue}>{userName}</dd>
-          </div>
           <div className={styles.readonlyRow}>
             <dt className={styles.readonlyLabel}>Email</dt>
             <dd className={styles.readonlyValue}>{userEmail}</dd>

@@ -124,6 +124,7 @@ export default function AccountTab() {
       </View>
 
       <View style={styles.menu}>
+        <MenuRow icon="person-outline" label="Your name" href="/edit-name" />
         {isCustomer && <MenuRow icon="location-outline" label="Saved addresses" href="/addresses" />}
         {user.role === 'provider' && (
           <>

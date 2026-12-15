@@ -557,6 +557,33 @@ export async function updateAvatar(
 }
 
 // -----------------------------------------------------------------------------
+// updateName
+// -----------------------------------------------------------------------------
+
+/**
+ * Change the signed-in user's display name (`PATCH /auth/me`). The API
+ * trims it and enforces 1-120 characters. Revalidates the layout so the
+ * header shows the new name.
+ */
+export async function updateName(name: string): Promise<UpdateAvatarResult> {
+  try {
+    const profile = await authedApiFetch<OwnProfile>('/auth/me', {
+      method: 'PATCH',
+      body: { name },
+    });
+
+    revalidatePath('/', 'layout');
+
+    return { success: true, profile };
+  } catch (err) {
+    if (err instanceof ApiError) {
+      return { success: false, error: err.message, code: err.code };
+    }
+    throw err;
+  }
+}
+
+// -----------------------------------------------------------------------------
 // signOut
 // -----------------------------------------------------------------------------
 

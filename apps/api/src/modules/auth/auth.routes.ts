@@ -79,6 +79,7 @@ import {
   registerSchema,
   resetPasswordSchema,
   updateAvatarSchema,
+  updateProfileSchema,
 } from './validators/auth.validators';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -157,6 +158,15 @@ authRouter.get(
   '/me',
   authenticate,
   authController.me,
+);
+
+// Self-scoped name change. Only `name` is accepted (strict schema).
+
+authRouter.patch(
+  '/me',
+  authenticate,
+  validateBody(updateProfileSchema),
+  authController.updateProfile,
 );
 
 // Self-scoped avatar write. PATCH because it is a partial update to a

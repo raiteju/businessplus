@@ -35,3 +35,8 @@ export function changePassword(currentPassword: string, newPassword: string): Pr
 export function updateAvatar(publicId: string | null): Promise<OwnProfile> {
   return apiRequest<OwnProfile>('/api/v1/auth/me/avatar', { method: 'PATCH', json: { avatarUrl: publicId } });
 }
+
+/** Changes the display name (1–120 characters). Same endpoint as the website. */
+export function updateName(name: string): Promise<OwnProfile> {
+  return apiRequest<OwnProfile>('/api/v1/auth/me', { method: 'PATCH', json: { name } });
+}

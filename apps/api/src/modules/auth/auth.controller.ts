@@ -92,6 +92,7 @@ import type {
   RegisterBody,
   ResetPasswordBody,
   UpdateAvatarBody,
+  UpdateProfileBody,
 } from './validators/auth.validators';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -280,6 +281,21 @@ export const me = asyncHandler(async (req, res) => {
  * Does NOT touch the refresh cookie. An avatar change is not a
  * credential change and does not invalidate the session.
  */
+/**
+ * `PATCH /auth/me` -- change the caller's display name.
+ *
+ * Returns the refreshed `OwnProfile`. Not a credential change, so the
+ * session and refresh cookie are left alone.
+ */
+export const updateProfile = asyncHandler(async (req, res) => {
+  const user = requireAuth(req);
+  const body = req.body as UpdateProfileBody;
+
+  const profile = await authService.updateName(user.userId, body.name);
+
+  sendSuccess(res, profile, 'Profile updated');
+});
+
 export const updateAvatar = asyncHandler(async (req, res) => {
   const user = requireAuth(req);
   const body = req.body as UpdateAvatarBody;

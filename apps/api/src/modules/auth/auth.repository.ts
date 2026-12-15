@@ -252,6 +252,18 @@ export async function updatePasswordHash(
  * pre-checks user existence via `findById`, so a missing-user case
  * surfaces as a 404 there rather than a silent no-op here.
  */
+/**
+ * Set the user's display name. The name is read live wherever it is
+ * shown (headers, provider cards), so no copies need updating; names
+ * already stored on past quotations and reviews stay as they were.
+ */
+export async function setName(userId: string, name: string): Promise<void> {
+  if (!Types.ObjectId.isValid(userId)) {
+    return;
+  }
+  await User.updateOne({ _id: userId }, { $set: { name } }).exec();
+}
+
 export async function setAvatarUrl(
   userId: string,
   avatarUrl: string | null,

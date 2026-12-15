@@ -238,6 +238,7 @@ import { fetchServicesForCityAction } from '../../lib/actions/catalog.action';
 import { updateAvatar } from '../../lib/actions/auth.action';
 import { updateProviderProfile } from '../../lib/actions/provider.action';
 import type { CityGroup } from '../../lib/geo';
+import { DisplayNameField } from '../shared/DisplayNameField';
 import { MediaPicker } from '../shared/MediaPicker';
 import { UserAvatar } from '../shared/UserAvatar';
 
@@ -581,6 +582,15 @@ export function ProviderProfileForm({
             {avatarError}
           </p>
         )}
+      </section>
+
+      {/* -- Display name (saves on its own, like the photo) -- */}
+      <section className={styles.section}>
+        <span className={styles.label}>Your name</span>
+        <p className={styles.help}>
+          Shown to customers on your quotations and public profile.
+        </p>
+        <DisplayNameField initialName={userName} />
       </section>
 
       {/* -- City picker -- */}

@@ -889,6 +889,27 @@ export async function changePassword(
  * anyway -- but doing it up-front avoids a wasted write in the
  * (unlikely) race where the user was deleted mid-request.
  */
+/**
+ * Change the authenticated user's display name and return the
+ * refreshed `OwnProfile`. Validation (trim, 1-120 chars) happens in
+ * `updateProfileSchema`; the session is not affected.
+ */
+export async function updateName(
+  userId: string,
+  name: string,
+): Promise<OwnProfile> {
+  const existing = await authRepo.findById(userId);
+  if (!existing) {
+    throw ApiError.notFound('Account not found', {
+      code: 'AUTH_USER_NOT_FOUND',
+    });
+  }
+
+  await authRepo.setName(userId, name);
+
+  return getOwnProfile(userId);
+}
+
 export async function updateAvatar(
   userId: string,
   avatarUrl: string | null,

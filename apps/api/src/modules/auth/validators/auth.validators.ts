@@ -269,6 +269,21 @@ export const updateAvatarSchema = z
 
 export type UpdateAvatarBody = z.infer<typeof updateAvatarSchema>;
 
+/**
+ * Body for `PATCH /auth/me` -- change the caller's display name.
+ *
+ * Same rules as at registration (`nameSchema`: trimmed, 1-120 chars).
+ * `.strict()` rejects any other key, so this endpoint can never be used
+ * to change email, role, status or anything else on the account.
+ */
+export const updateProfileSchema = z
+  .object({
+    name: nameSchema,
+  })
+  .strict();
+
+export type UpdateProfileBody = z.infer<typeof updateProfileSchema>;
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Aggregate export for convenient imports
 // ─────────────────────────────────────────────────────────────────────────────
@@ -293,4 +308,5 @@ export const authSchemas = {
   resetPassword: resetPasswordSchema,
   changePassword: changePasswordSchema,
   updateAvatar: updateAvatarSchema,
+  updateProfile: updateProfileSchema,
 } as const;
