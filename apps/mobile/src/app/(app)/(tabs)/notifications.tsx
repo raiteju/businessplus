@@ -12,6 +12,7 @@ import { formatDateTime } from '@/lib/labels';
 import {
   fetchNotifications,
   markNotificationsRead,
+  notificationPreview,
   notificationTarget,
   refreshUnreadCount,
   setUnreadCount,
@@ -175,12 +176,13 @@ export default function NotificationsTab() {
 function NotificationRow({ notification: n, onPress }: { notification: Notification; onPress: () => void }) {
   const isUnread = n.readAt === null;
   const hasTarget = notificationTarget(n.deepLink) !== null;
+  const preview = notificationPreview(n.body);
   return (
     <Pressable
       onPress={onPress}
       style={({ pressed }) => [styles.row, isUnread && styles.rowUnread, pressed && styles.pressed]}
       accessibilityRole="button"
-      accessibilityLabel={`${isUnread ? 'Unread. ' : ''}${n.title}. ${n.body}`}>
+      accessibilityLabel={`${isUnread ? 'Unread. ' : ''}${n.title}. ${preview}`}>
       <View style={styles.rowTop}>
         {isUnread && <View style={styles.dot} />}
         <Text style={[styles.rowTitle, isUnread && styles.rowTitleUnread]} numberOfLines={2}>
@@ -189,7 +191,7 @@ function NotificationRow({ notification: n, onPress }: { notification: Notificat
         {hasTarget && <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />}
       </View>
       <Text style={styles.body} numberOfLines={3}>
-        {n.body}
+        {preview}
       </Text>
       <Text style={styles.time}>{formatDateTime(n.createdAt)}</Text>
     </Pressable>

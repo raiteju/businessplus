@@ -87,6 +87,16 @@ export function useUnreadCount(): number {
   );
 }
 
+/**
+ * The stored body is written like an email ("Hi Name,", blank line, message).
+ * For the list, drop the greeting line and fold line breaks into single spaces.
+ */
+export function notificationPreview(body: string): string {
+  const lines = body.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (lines.length > 1 && /^(hi|hello|dear)\b[^.!?]{0,60},$/i.test(lines[0] ?? '')) lines.shift();
+  return lines.join(' ');
+}
+
 // ── Where a notification opens in the app ──
 
 export type NotificationTarget =
