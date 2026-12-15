@@ -413,7 +413,7 @@ function getTransporter(): Transporter | null {
 async function sendEmail(
   to: string,
   rendered: RenderedNotification,
-): Promise<'email' | 'console-fallback'> {
+): Promise<'email' | 'console-fallback' | 'rejected'> {
   const transporter = getTransporter();
 
   if (transporter === null) {
@@ -427,15 +427,52 @@ async function sendEmail(
     return 'console-fallback';
   }
 
-  await transporter.sendMail({
-    from: env.MAIL_FROM,
-    to,
-    subject: rendered.subject,
-    text: rendered.body,
-    html: rendered.html,
-  });
+  try {
+    await transporter.sendMail({
+      from: env.MAIL_FROM,
+      to,
+      subject: rendered.subject,
+      text: rendered.body,
+      html: rendered.html,
+    });
+  } catch (err) {
+    // PERMANENT REJECTIONS DO NOT BLOCK THE BELL.
+    //
+    // A 5xx SMTP reply (bad recipient, unverified sender domain, the
+    // provider's sandbox limit) will fail identically on every retry.
+    // Throwing it would burn all BullMQ attempts and -- because the
+    // in-app row is written AFTER email -- the recipient would get no
+    // notification at all, on web or mobile. Return 'rejected' so the
+    // caller still persists the in-app row. Transient failures (4xx,
+    // network, timeout) still throw and retry as before.
+    if (isPermanentSmtpRejection(err)) {
+      console.warn('[notification] email permanently rejected; in-app row still created', {
+        subject: rendered.subject,
+        responseCode: (err as { responseCode?: unknown }).responseCode ?? null,
+        err: err instanceof Error ? err.message : String(err),
+      });
+      return 'rejected';
+    }
+    throw err;
+  }
 
   return 'email';
+}
+
+/**
+ * True for SMTP failures that a retry cannot fix: a 5xx reply code, or
+ * nodemailer's EENVELOPE (no valid recipient). 4xx codes are temporary
+ * by definition (RFC 5321) and are NOT treated as permanent.
+ */
+function isPermanentSmtpRejection(err: unknown): boolean {
+  if (err === null || typeof err !== 'object') {
+    return false;
+  }
+  const { responseCode, code } = err as { responseCode?: unknown; code?: unknown };
+  if (typeof responseCode === 'number' && responseCode >= 500 && responseCode < 600) {
+    return true;
+  }
+  return code === 'EENVELOPE';
 }
 
 // -----------------------------------------------------------------------------
@@ -1131,7 +1168,10 @@ async function dispatch(
   //    retries -> no in-app row yet, so the retry is clean.
   let emailChannel: 'email' | 'console-fallback' | null = null;
   if (emailAllowed) {
-    emailChannel = await sendEmail(resolved.to, resolved.rendered);
+    const outcome = await sendEmail(resolved.to, resolved.rendered);
+    // 'rejected' = permanent SMTP failure: no email went out, but the
+    // in-app row below is still written (see sendEmail).
+    emailChannel = outcome === 'rejected' ? null : outcome;
   }
 
   // -- In-app row (if allowed). Failure is non-fatal: the email
