@@ -1,98 +1,114 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { ApiError, fetchHealth, type HealthInfo } from '@/lib/api';
+import { API_ORIGIN } from '@/lib/config';
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
-  return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
-}
+type CheckState =
+  | { kind: 'loading' }
+  | { kind: 'ok'; info: HealthInfo; ms: number }
+  | { kind: 'error'; message: string };
 
+/**
+ * Temporary start screen (M1): confirms the phone can reach the API.
+ * It will be replaced by the real home screen.
+ */
 export default function HomeScreen() {
+  const [state, setState] = useState<CheckState>({ kind: 'loading' });
+
+  const runCheck = useCallback(async () => {
+    setState({ kind: 'loading' });
+    const started = Date.now();
+    try {
+      const info = await fetchHealth();
+      setState({ kind: 'ok', info, ms: Date.now() - started });
+    } catch (err) {
+      const message = err instanceof ApiError || err instanceof Error ? err.message : 'Unknown error';
+      setState({ kind: 'error', message });
+    }
+  }, []);
+
+  useEffect(() => {
+    void runCheck();
+  }, [runCheck]);
+
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
+    <SafeAreaView style={styles.screen}>
+      <View style={styles.content}>
+        <Text style={styles.brand}>BusinessPlus</Text>
+        <Text style={styles.subtitle}>Mobile app · connection check</Text>
 
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
+        <View style={styles.card}>
+          <Text style={styles.label}>API address</Text>
+          <Text style={styles.value} selectable>
+            {API_ORIGIN || 'Not set'}
+          </Text>
 
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
+          <View style={styles.divider} />
 
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
+          {state.kind === 'loading' && (
+            <View style={styles.row}>
+              <ActivityIndicator />
+              <Text style={styles.value}>Checking…</Text>
+            </View>
+          )}
+
+          {state.kind === 'ok' && (
+            <>
+              <Text style={[styles.status, styles.ok]}>● Connected</Text>
+              <Text style={styles.detail}>
+                Server {state.info.version} · {state.info.env} · {state.ms} ms
+              </Text>
+            </>
+          )}
+
+          {state.kind === 'error' && (
+            <>
+              <Text style={[styles.status, styles.error]}>● Not connected</Text>
+              <Text style={styles.detail}>{state.message}</Text>
+            </>
+          )}
+        </View>
+
+        <Pressable
+          onPress={() => void runCheck()}
+          style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
+          accessibilityRole="button">
+          <Text style={styles.buttonText}>Check again</Text>
+        </Pressable>
+      </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
+  screen: { flex: 1, backgroundColor: '#F6F7F9' },
+  content: { flex: 1, justifyContent: 'center', paddingHorizontal: 24, gap: 16 },
+  brand: { fontSize: 32, fontWeight: '700', color: '#111827', textAlign: 'center' },
+  subtitle: { fontSize: 15, color: '#6B7280', textAlign: 'center', marginBottom: 8 },
+  card: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 20,
+    gap: 6,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
   },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
+  label: { fontSize: 13, color: '#6B7280' },
+  value: { fontSize: 15, color: '#111827' },
+  divider: { height: 1, backgroundColor: '#E5E7EB', marginVertical: 10 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  status: { fontSize: 17, fontWeight: '600' },
+  ok: { color: '#15803D' },
+  error: { color: '#B91C1C' },
+  detail: { fontSize: 14, color: '#4B5563' },
+  button: {
+    backgroundColor: '#111827',
+    borderRadius: 12,
+    paddingVertical: 14,
     alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
   },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
-  },
+  buttonPressed: { opacity: 0.8 },
+  buttonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
 });
