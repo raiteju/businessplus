@@ -1,4 +1,4 @@
-import type { AuthResult, LoginInput, RegisterInput } from '@businessplus/shared-types';
+import type { AuthResult, LoginInput, OwnProfile, RegisterInput } from '@businessplus/shared-types';
 
 import { apiRequest } from '@/lib/api';
 
@@ -26,4 +26,12 @@ export function changePassword(currentPassword: string, newPassword: string): Pr
     method: 'POST',
     json: { currentPassword, newPassword },
   });
+}
+
+/**
+ * Sets the profile photo to an image from the user's own media library
+ * (its publicId), or removes it with `null`. Same endpoint as the website.
+ */
+export function updateAvatar(publicId: string | null): Promise<OwnProfile> {
+  return apiRequest<OwnProfile>('/api/v1/auth/me/avatar', { method: 'PATCH', json: { avatarUrl: publicId } });
 }

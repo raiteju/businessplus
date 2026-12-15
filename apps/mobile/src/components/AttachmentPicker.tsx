@@ -167,28 +167,30 @@ function mergeUnique(current: readonly MediaAsset[], added: readonly MediaAsset[
 }
 
 /** A small bottom menu that looks the same on iPhone and Android. */
-function ChoiceSheet({
+export function ChoiceSheet({
   visible,
   onClose,
   options,
+  title = 'Add photos',
 }: {
   visible: boolean;
   onClose: () => void;
-  options: readonly { label: string; onPress: () => void }[];
+  options: readonly { label: string; onPress: () => void; destructive?: boolean }[];
+  title?: string;
 }) {
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close menu">
         <Pressable style={[styles.menu, { paddingBottom: insets.bottom + 12 }]} onPress={() => undefined}>
-          <Text style={styles.menuTitle}>Add photos</Text>
+          <Text style={styles.menuTitle}>{title}</Text>
           {options.map((option) => (
             <Pressable
               key={option.label}
               onPress={option.onPress}
               style={({ pressed }) => [styles.menuItem, pressed && styles.menuItemPressed]}
               accessibilityRole="button">
-              <Text style={styles.menuText}>{option.label}</Text>
+              <Text style={[styles.menuText, option.destructive && styles.menuDestructive]}>{option.label}</Text>
             </Pressable>
           ))}
           <Pressable
@@ -203,7 +205,7 @@ function ChoiceSheet({
   );
 }
 
-function LibrarySheet({
+export function LibrarySheet({
   visible,
   selected,
   max,
@@ -242,6 +244,8 @@ function LibrarySheet({
       if (current.some((a) => a.publicId === asset.publicId)) {
         return current.filter((a) => a.publicId !== asset.publicId);
       }
+      // Choosing a single photo (e.g. a profile photo) simply replaces it.
+      if (max === 1) return [asset];
       if (current.length >= max) {
         Alert.alert('Limit reached', `You can attach up to ${max} photos.`);
         return current;
@@ -368,6 +372,7 @@ const styles = StyleSheet.create({
   },
   menuItemPressed: { opacity: 0.7 },
   menuText: { fontSize: 16, fontWeight: '500', color: colors.text },
+  menuDestructive: { color: colors.danger },
   menuCancel: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   menuCancelText: { fontSize: 16, fontWeight: '600', color: colors.textSecondary },
   sheet: { flex: 1, backgroundColor: colors.surface },

@@ -1,30 +1,71 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, type Href } from 'expo-router';
 import { useState, type ComponentProps } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import type { MediaAsset } from '@businessplus/shared-types';
+
+import { ChoiceSheet, LibrarySheet } from '@/components/AttachmentPicker';
+import { Avatar } from '@/components/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Screen } from '@/components/ui/Screen';
 import { ScreenTitle } from '@/components/ui/ScreenTitle';
 import { useSession } from '@/context/session';
+import { updateAvatar } from '@/lib/auth';
+import { pickPhotos, uploadPhoto, type PhotoSource } from '@/lib/uploads';
 import { colors } from '@/theme';
+
+const NO_SELECTION: readonly MediaAsset[] = [];
 
 const ROLE_LABEL = { customer: 'Customer', provider: 'Service provider', admin: 'Admin' } as const;
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  const first = parts[0] ?? '?';
-  const last = parts.length > 1 ? parts[parts.length - 1] : undefined;
-  return (last ? `${first.charAt(0)}${last.charAt(0)}` : first.slice(0, 2)).toUpperCase();
-}
-
 export default function AccountTab() {
-  const { user, signOut } = useSession();
+  const { user, signOut, updateUser } = useSession();
   const [busy, setBusy] = useState(false);
+  const [photoMenu, setPhotoMenu] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [savingPhoto, setSavingPhoto] = useState(false);
 
   if (!user) return null;
+
+  const savePhoto = async (publicId: string | null) => {
+    setSavingPhoto(true);
+    try {
+      updateUser(await updateAvatar(publicId));
+    } catch (err) {
+      Alert.alert('Photo not saved', err instanceof Error ? err.message : 'Please try again.');
+    } finally {
+      setSavingPhoto(false);
+    }
+  };
+
+  const fromPhone = async (source: PhotoSource) => {
+    try {
+      const [picked] = await pickPhotos(source, 1);
+      if (!picked) return;
+      setSavingPhoto(true);
+      const asset = await uploadPhoto(picked);
+      await savePhoto(asset.publicId);
+    } catch (err) {
+      setSavingPhoto(false);
+      Alert.alert('Photo not saved', err instanceof Error ? err.message : 'Please try again.');
+    }
+  };
+
+  // The menu closes first; the picker or sheet opens once it has gone.
+  const choose = (action: () => void) => {
+    setPhotoMenu(false);
+    setTimeout(action, 350);
+  };
+
+  const confirmRemove = () => {
+    Alert.alert('Remove profile photo?', 'Your initials will be shown instead.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: () => void savePhoto(null) },
+    ]);
+  };
   const isCustomer = user.role === 'customer';
 
   const confirmSignOut = () => {
@@ -46,9 +87,23 @@ export default function AccountTab() {
       <ScreenTitle title="Account" />
 
       <View style={styles.profile}>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{initials(user.name)}</Text>
-        </View>
+        <Pressable
+          onPress={() => setPhotoMenu(true)}
+          disabled={savingPhoto}
+          style={({ pressed }) => pressed && styles.pressed}
+          accessibilityRole="button"
+          accessibilityLabel="Change profile photo">
+          <Avatar name={user.name} avatarUrl={user.avatarUrl} size={64} />
+          {savingPhoto ? (
+            <View style={styles.avatarBusy}>
+              <ActivityIndicator color={colors.white} />
+            </View>
+          ) : (
+            <View style={styles.cameraBadge}>
+              <Ionicons name="camera" size={13} color={colors.white} />
+            </View>
+          )}
+        </Pressable>
         <View style={styles.profileText}>
           <Text style={styles.name} numberOfLines={1}>
             {user.name}
@@ -81,6 +136,28 @@ export default function AccountTab() {
       </View>
 
       <Button title="Sign out" variant="outline" loading={busy} style={styles.signOut} onPress={confirmSignOut} />
+
+      <ChoiceSheet
+        visible={photoMenu}
+        title="Profile photo"
+        onClose={() => setPhotoMenu(false)}
+        options={[
+          { label: 'Take photo', onPress: () => choose(() => void fromPhone('camera')) },
+          { label: 'Choose from phone', onPress: () => choose(() => void fromPhone('library')) },
+          { label: 'From my uploads', onPress: () => choose(() => setLibraryOpen(true)) },
+          ...(user.avatarUrl ? [{ label: 'Remove photo', destructive: true, onPress: () => choose(confirmRemove) }] : []),
+        ]}
+      />
+      <LibrarySheet
+        visible={libraryOpen}
+        selected={NO_SELECTION}
+        max={1}
+        onClose={() => setLibraryOpen(false)}
+        onDone={(picked) => {
+          setLibraryOpen(false);
+          if (picked[0]) void savePhoto(picked[0].publicId);
+        }}
+      />
     </Screen>
   );
 }
@@ -111,15 +188,30 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSubtle,
     backgroundColor: colors.surface,
   },
-  avatar: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+  cameraBadge: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.primarySoft,
+    backgroundColor: colors.primary,
+    borderWidth: 2,
+    borderColor: colors.surface,
   },
-  avatarText: { fontSize: 20, fontWeight: '700', color: colors.primary },
+  avatarBusy: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(17, 24, 39, 0.45)',
+  },
   profileText: { flex: 1, gap: 2 },
   name: { fontSize: 17, fontWeight: '700', color: colors.text },
   email: { fontSize: 14, color: colors.textSecondary },

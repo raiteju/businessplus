@@ -171,6 +171,7 @@ import {
 
 import * as authRepo from './auth.repository';
 import * as providerService from '../provider/provider.service';
+import * as mediaRepo from '../upload/media.repository';
 
 import type { LeanUser } from './auth.repository';
 import type {
@@ -870,9 +871,14 @@ export async function changePassword(
  * gate, why no moderation, why no notification, and why the session
  * is not revoked.
  *
- * `avatarUrl` is a Cloudinary public_id, an absolute URL, or null
- * (clear). The Web-side renderer normalizes both string shapes at
- * display time -- see `apps/web/src/lib/cloudinary-url.ts`.
+ * `avatarUrl` is a Cloudinary public_id or null (clear). Older rows
+ * may hold an absolute URL; the Web-side renderer normalizes both
+ * string shapes at display time -- see `apps/web/src/lib/cloudinary-url.ts`.
+ *
+ * SECURITY: a new avatar must be a live IMAGE in the caller's own
+ * media library. The avatar is shown publicly (provider profiles,
+ * reviews), so accepting any string would let a caller display
+ * someone else's private photo or an arbitrary external link.
  *
  * Returns the refreshed `OwnProfile` so the caller can render the new
  * state without a follow-up GET. Same posture as `getOwnProfile`, just
@@ -892,6 +898,21 @@ export async function updateAvatar(
     throw ApiError.notFound('Account not found', {
       code: 'AUTH_USER_NOT_FOUND',
     });
+  }
+
+  if (avatarUrl !== null) {
+    const asset = await mediaRepo.findLiveByPublicId(avatarUrl);
+    if (
+      asset === null ||
+      asset.ownerId.toString() !== userId ||
+      asset.resourceType !== 'image'
+    ) {
+      throw ApiError.unprocessableEntity(
+        'This photo could not be found in your library',
+        ['Upload the photo again and choose it as your profile photo.'],
+        { code: 'AVATAR_NOT_OWNED' },
+      );
+    }
   }
 
   await authRepo.setAvatarUrl(userId, avatarUrl);

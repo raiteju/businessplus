@@ -19,6 +19,8 @@ type SessionContextValue = {
   signIn: (input: LoginInput) => Promise<void>;
   signUp: (input: RegisterInput) => Promise<void>;
   signOut: () => Promise<void>;
+  /** Replaces the signed-in user's details after a profile change (e.g. a new photo). */
+  updateUser: (user: PublicUser) => void;
   /** Tries to restore the saved session again (used by the offline screen). */
   retry: () => void;
 };
@@ -81,6 +83,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setState({ status: 'signedOut' });
   }, []);
 
+  const updateUser = useCallback((user: PublicUser) => {
+    setState((current) => (current.status === 'signedIn' ? { status: 'signedIn', user } : current));
+  }, []);
+
   const value = useMemo<SessionContextValue>(
     () => ({
       state,
@@ -88,9 +94,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       signIn,
       signUp,
       signOut,
+      updateUser,
       retry: () => void restore(),
     }),
-    [state, signIn, signUp, signOut, restore],
+    [state, signIn, signUp, signOut, updateUser, restore],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
