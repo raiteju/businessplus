@@ -54,15 +54,15 @@
  *   All four mean "the provider paid" -- the quotation is committed.
  *
  * ---------------------------------------------------------------------
- * CURRENCY - PLATFORM DEFAULT (PHASE 9 LIMITATION)
+ * CURRENCY - FROM THE JOB'S COUNTRY
  * ---------------------------------------------------------------------
  *
- *   The service derives the currency from
- *   `PlatformConfig.defaultCurrency`. INCORRECT for a
- *   non-default-currency city (NYC USD while the platform default is
- *   AED). The correct fix -- a `currency` field on QuoteRequest
- *   populated from the City at submit time -- is a Phase 10
- *   refinement.
+ *   `resolveJobCurrency` reads the quote request's City -> Country and
+ *   stores that country's currency on the quotation (NYC -> USD, Dubai
+ *   -> AED). The provider's price form shows the same currency because
+ *   matching only sends a provider leads in their own city.
+ *   `PlatformConfig.defaultCurrency` is used only if the city or
+ *   country no longer exists.
  *
  * ---------------------------------------------------------------------
  * PROVIDER QUOTATION LIST - OPTIONAL STATUS FILTER
@@ -135,6 +135,8 @@ import {
   PLATFORM_CONFIG_SINGLETON_ID,
   PlatformConfig,
 } from '../../shared/models/PlatformConfig.model';
+import { City } from '../../shared/models/City.model';
+import { Country } from '../../shared/models/Country.model';
 import { QuoteRequest } from '../../shared/models/QuoteRequest.model';
 import { User } from '../../shared/models/User.model';
 import { enqueue } from '../../shared/queue/bullmq-producer';
@@ -413,8 +415,10 @@ export async function createQuotation(
   const snapshot = await buildProviderSnapshot(providerId);
 
   // -- 12. Resolve currency --
-  const platformConfig = await loadPlatformConfigOrThrow();
-  const currency = platformConfig.defaultCurrency as CurrencyCode;
+  // The job's country decides the currency (a job in London is quoted
+  // in GBP, Dubai in AED). The price form shows the same currency,
+  // because providers only receive leads in their own city.
+  const currency = await resolveJobCurrency(qr.cityId.toString());
 
   // -- 13. Insert the quotation --
   const inserted = await repo.insertQuotation({
@@ -645,6 +649,31 @@ async function buildProviderSnapshot(
     completedJobCount: profile.completedJobs,
     verified: false,
   };
+}
+
+/**
+ * Currency of the country the job is in, read from City -> Country.
+ *
+ * Falls back to the platform default currency only if the city or its
+ * country can no longer be found (e.g. removed by an admin), so a
+ * provider can still respond to an existing lead.
+ */
+async function resolveJobCurrency(cityId: string): Promise<CurrencyCode> {
+  const city = await City.findById(cityId)
+    .select({ countryId: 1 })
+    .lean<{ countryId: Types.ObjectId } | null>()
+    .exec();
+  if (city !== null) {
+    const country = await Country.findById(city.countryId)
+      .select({ currency: 1 })
+      .lean<{ currency: CurrencyCode } | null>()
+      .exec();
+    if (country !== null) {
+      return country.currency;
+    }
+  }
+  const platformConfig = await loadPlatformConfigOrThrow();
+  return platformConfig.defaultCurrency as CurrencyCode;
 }
 
 async function loadPlatformConfigOrThrow(): Promise<PlatformConfigSchema> {
