@@ -1,10 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router';
-import type { ComponentProps } from 'react';
-import type { ColorValue } from 'react-native';
+import { useEffect, type ComponentProps } from 'react';
+import { AppState, type ColorValue } from 'react-native';
 
 import { useSession } from '@/context/session';
+import { refreshUnreadCount, setUnreadCount, useUnreadCount } from '@/lib/notifications';
 import { colors } from '@/theme';
+
+const UNREAD_POLL_MS = 60_000;
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -23,6 +26,24 @@ export default function TabsLayout() {
   const isProvider = user?.role === 'provider';
   const customerOnly = isProvider ? null : undefined;
   const providerOnly = isProvider ? undefined : null;
+  const unread = useUnreadCount();
+
+  // Keep the Notifications badge current: on open, every minute, and when the app returns to the foreground.
+  useEffect(() => {
+    if (isProvider) return;
+    void refreshUnreadCount();
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active') void refreshUnreadCount();
+    }, UNREAD_POLL_MS);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void refreshUnreadCount();
+    });
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+      setUnreadCount(0); // never show one account's count to the next account
+    };
+  }, [isProvider, user?.id]);
 
   return (
     <Tabs
@@ -32,6 +53,12 @@ export default function TabsLayout() {
         tabBarInactiveTintColor: colors.textTertiary,
         tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
         tabBarStyle: { borderTopColor: colors.borderSubtle, backgroundColor: colors.surface },
+        tabBarBadgeStyle: { backgroundColor: colors.danger, color: colors.white, fontSize: 11, fontWeight: '700' },
+      }}
+      screenListeners={{
+        focus: () => {
+          if (!isProvider) void refreshUnreadCount();
+        },
       }}>
       <Tabs.Screen
         name="index"
@@ -49,6 +76,7 @@ export default function TabsLayout() {
         options={{
           title: 'Notifications',
           href: customerOnly,
+          tabBarBadge: unread > 0 ? (unread > 99 ? '99+' : unread) : undefined,
           tabBarIcon: tabIcon('notifications-outline', 'notifications'),
         }}
       />
