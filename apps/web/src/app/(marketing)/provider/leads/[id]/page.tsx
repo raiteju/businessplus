@@ -105,6 +105,7 @@ import type {
   ProviderLeadView,
 } from '@businessplus/shared-types';
 
+import { DeclineLeadButton } from '../../../../../components/provider/DeclineLeadButton';
 import { QuotationForm } from '../../../../../components/provider/QuotationForm';
 import { getCurrentUser } from '../../../../../lib/auth';
 import { fetchAllCitiesGrouped } from '../../../../../lib/geo';
@@ -345,6 +346,18 @@ function ResponseArea({
     );
   }
 
+  // Branch 2a: the provider declined it (from the web or the app).
+  if (lead.state === 'declined') {
+    return (
+      <div className={styles.noticeWarning}>
+        <p className={styles.noticeTitle}>You declined this lead</p>
+        <p className={styles.noticeBody}>
+          It is closed for you. No quotation can be sent for it.
+        </p>
+      </div>
+    );
+  }
+
   // Branch 2: cannot respond (tier gate, expired, or already terminal).
   if (!lead.canRespond) {
     return (
@@ -358,8 +371,13 @@ function ResponseArea({
     );
   }
 
-  // Branch 3: the happy path -- quotation form.
-  return <QuotationForm lead={lead} currency={currency} />;
+  // Branch 3: the happy path -- quotation form, with the option to decline.
+  return (
+    <>
+      <QuotationForm lead={lead} currency={currency} />
+      <DeclineLeadButton leadId={lead.leadAssignmentId} />
+    </>
+  );
 }
 
 // -----------------------------------------------------------------------------

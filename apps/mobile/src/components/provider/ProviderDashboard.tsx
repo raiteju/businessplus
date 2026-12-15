@@ -124,7 +124,11 @@ export function ProviderDashboard({ firstName }: { firstName: string }) {
               </View>
             ) : (
               recent.map((lead) => (
-                <LeadCard key={lead.leadAssignmentId} lead={lead} onPress={() => router.push('/leads')} />
+                <LeadCard
+                  key={lead.leadAssignmentId}
+                  lead={lead}
+                  onPress={() => router.push({ pathname: '/lead/[id]', params: { id: lead.leadAssignmentId } })}
+                />
               ))
             )}
           </View>

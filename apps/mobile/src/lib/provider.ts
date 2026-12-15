@@ -1,4 +1,5 @@
 import type {
+  CreateQuotationInput,
   Paginated,
   ProviderLeadView,
   ProviderProfileView,
@@ -7,6 +8,7 @@ import type {
 } from '@businessplus/shared-types';
 
 import { apiRequest } from '@/lib/api';
+import { fetchCities, fetchCountries } from '@/lib/geo';
 
 /**
  * Provider endpoints — the same /provider/* calls the website's provider
@@ -92,4 +94,42 @@ export function leadLocation(lead: ProviderLeadView): string {
   const m = lead.address.distanceMeters;
   const distance = m < 1000 ? 'under 1 km' : `${(m / 1000).toFixed(1)} km`;
   return `${place} · ${distance}`;
+}
+
+/** Sends a quotation for one lead (same endpoint as the website's form). */
+export function submitQuotation(input: CreateQuotationInput): Promise<unknown> {
+  return apiRequest('/api/v1/provider/quotations', { method: 'POST', json: input });
+}
+
+/** Declines a lead; the reason is optional. */
+export function declineLead(id: string, reason?: string): Promise<unknown> {
+  const trimmed = reason?.trim();
+  return apiRequest(`/api/v1/provider/leads/${enc(id)}/decline`, {
+    method: 'POST',
+    json: trimmed ? { reason: trimmed } : {},
+  });
+}
+
+const FALLBACK_CURRENCY = 'AED';
+const currencyByCity = new Map<string, string>();
+
+/**
+ * Currency shown on the price field: the provider's country currency, as the
+ * website does. Looked up once per city and kept in memory.
+ */
+export async function currencyForCity(cityId: string | null | undefined): Promise<string> {
+  if (!cityId) return FALLBACK_CURRENCY;
+  const cached = currencyByCity.get(cityId);
+  if (cached) return cached;
+  try {
+    const countries = (await fetchCountries()).filter((c) => c.isActive);
+    const lists = await Promise.all(countries.map((c) => fetchCities(c.code).catch(() => [])));
+    lists.forEach((cities, i) => {
+      const currency = countries[i]?.currency;
+      if (currency) cities.forEach((city) => currencyByCity.set(city.id, currency));
+    });
+  } catch {
+    return FALLBACK_CURRENCY;
+  }
+  return currencyByCity.get(cityId) ?? FALLBACK_CURRENCY;
 }
