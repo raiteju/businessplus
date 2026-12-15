@@ -19,3 +19,11 @@ export function requestPasswordReset(email: string): Promise<void> {
 export function logout(): Promise<void> {
   return apiRequest<void>('/api/v1/auth/logout', { method: 'POST' });
 }
+
+/** Requires the current password. The server then signs this account out on every device. */
+export function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  return apiRequest<void>('/api/v1/auth/change-password', {
+    method: 'POST',
+    json: { currentPassword, newPassword },
+  });
+}

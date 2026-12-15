@@ -282,7 +282,7 @@ function NewAddressForm({
 
   return (
     <View style={styles.newAddress}>
-      <TextField label="Label (optional)" value={label} onChangeText={setLabel} placeholder="Home, Office…" maxLength={80} />
+      <TextField label="Label (optional)" value={label} onChangeText={setLabel} placeholder="Home, Office…" maxLength={60} />
       <TextField label="Street address" value={street} onChangeText={setStreet} placeholder="123 Marina Walk" maxLength={200} />
       <View style={styles.row}>
         <View style={styles.flex}>
