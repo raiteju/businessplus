@@ -6,6 +6,7 @@ import type {
   Quotation,
   QuotationProviderRow,
   QuotationStatus,
+  UpdateProviderProfileInput,
 } from '@businessplus/shared-types';
 
 import { apiRequest } from '@/lib/api';
@@ -137,4 +138,12 @@ export async function currencyForCity(cityId: string | null | undefined): Promis
 
 export async function fetchProviderQuotation(id: string): Promise<Quotation> {
   return unwrap<Quotation>(await apiRequest<unknown>(`/api/v1/provider/quotations/${enc(id)}`), 'quotation');
+}
+
+/** Same PATCH as the website's provider profile form. Send only changed fields. */
+export async function updateProviderProfile(patch: UpdateProviderProfileInput): Promise<ProviderProfileView> {
+  return unwrap<ProviderProfileView>(
+    await apiRequest<unknown>('/api/v1/provider/profile', { method: 'PATCH', json: patch }),
+    'profile',
+  );
 }
