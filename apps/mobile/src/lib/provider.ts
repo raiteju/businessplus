@@ -3,6 +3,7 @@ import type {
   Paginated,
   ProviderLeadView,
   ProviderProfileView,
+  Quotation,
   QuotationProviderRow,
   QuotationStatus,
 } from '@businessplus/shared-types';
@@ -132,4 +133,8 @@ export async function currencyForCity(cityId: string | null | undefined): Promis
     return FALLBACK_CURRENCY;
   }
   return currencyByCity.get(cityId) ?? FALLBACK_CURRENCY;
+}
+
+export async function fetchProviderQuotation(id: string): Promise<Quotation> {
+  return unwrap<Quotation>(await apiRequest<unknown>(`/api/v1/provider/quotations/${enc(id)}`), 'quotation');
 }

@@ -102,9 +102,11 @@ export function notificationPreview(body: string): string {
 export type NotificationTarget =
   | { pathname: '/job/[id]'; params: { id: string } }
   | { pathname: '/lead/[id]'; params: { id: string } }
+  | { pathname: '/quotation/[id]'; params: { id: string } }
   | { pathname: '/' }
   | { pathname: '/jobs' }
-  | { pathname: '/leads' };
+  | { pathname: '/leads' }
+  | { pathname: '/quotations' };
 
 /**
  * Turns the website deep link stored on the notification into an app
@@ -120,6 +122,9 @@ export function notificationTarget(deepLink: string | null): NotificationTarget 
   if (path === '/dashboard' || path === '/dashboard/') return { pathname: '/' };
   const lead = /^\/provider\/leads\/([A-Za-z0-9_-]{1,64})\/?$/.exec(path);
   if (lead?.[1]) return { pathname: '/lead/[id]', params: { id: lead[1] } };
+  const quotation = /^\/provider\/quotations\/([A-Za-z0-9_-]{1,64})\/?$/.exec(path);
+  if (quotation?.[1]) return { pathname: '/quotation/[id]', params: { id: quotation[1] } };
+  if (path === '/provider/quotations' || path === '/provider/quotations/') return { pathname: '/quotations' };
   if (path === '/provider/leads' || path === '/provider' || path === '/provider/') {
     return { pathname: path === '/provider/leads' ? '/leads' : '/' };
   }
