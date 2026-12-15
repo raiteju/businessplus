@@ -164,6 +164,7 @@ import { env } from '../../config/env';
 import { ApiError } from '../../shared/core/ApiError';
 
 import * as mediaRepo from './media.repository';
+import { ownerUploadFolder } from './upload.service';
 
 import type { MediaAssetDoc } from '../../shared/models/MediaAsset.model';
 import type {
@@ -459,6 +460,94 @@ function isDuplicateKeyError(err: unknown): boolean {
 // ─────────────────────────────────────────────────────────────
 
 /**
+ * Rejects a `POST /uploads/record` body unless it describes an asset
+ * the caller really uploaded through a signature we issued:
+ *
+ *   - `publicId` must sit inside `ownerUploadFolder(ownerId)` -- the
+ *     only folder `signUpload` signs for this caller.
+ *   - `secureUrl` must be `https://res.cloudinary.com/<our cloud>/
+ *     <resourceType>/upload/[v<digits>/]<publicId>[.<ext>]` -- no
+ *     other host, cloud, query string or asset.
+ *
+ * Closes two holes: registering (then deleting via
+ * `DELETE /uploads/:id`) someone else's Cloudinary file, and storing
+ * an arbitrary external link as an "upload".
+ *
+ * @throws {ApiError} 422 `UPLOAD_NOT_OWNED` on any mismatch.
+ * @throws {ApiError} 500 `CLOUDINARY_NOT_CONFIGURED` without a cloud name.
+ */
+function assertUploadBelongsToOwner(
+  ownerId: string,
+  data: RecordUploadBody,
+): void {
+  const reject = (): never => {
+    throw ApiError.unprocessableEntity(
+      'This upload could not be verified',
+      ['The file must be uploaded through your own signed upload.'],
+      { code: 'UPLOAD_NOT_OWNED' },
+    );
+  };
+
+  const cloudName = env.CLOUDINARY_CLOUD_NAME;
+  if (cloudName === undefined || cloudName.length === 0) {
+    throw ApiError.internal('Cloudinary is not configured', {
+      code: 'CLOUDINARY_NOT_CONFIGURED',
+    });
+  }
+
+  const { publicId } = data;
+  const prefix = `${ownerUploadFolder(ownerId)}/`;
+  if (
+    !publicId.startsWith(prefix) ||
+    publicId.length === prefix.length ||
+    publicId.includes('..') ||
+    publicId.includes('\\') ||
+    publicId.includes('//')
+  ) {
+    reject();
+  }
+
+  let url: URL;
+  try {
+    url = new URL(data.secureUrl);
+  } catch {
+    return reject();
+  }
+  if (
+    url.protocol !== 'https:' ||
+    url.hostname !== 'res.cloudinary.com' ||
+    url.port !== '' ||
+    url.username !== '' ||
+    url.password !== '' ||
+    url.search !== '' ||
+    url.hash !== ''
+  ) {
+    reject();
+  }
+
+  const base = `/${cloudName}/${data.resourceType}/upload/`;
+  if (!url.pathname.startsWith(base)) {
+    reject();
+  }
+
+  let rest: string;
+  try {
+    rest = decodeURIComponent(url.pathname.slice(base.length));
+  } catch {
+    return reject();
+  }
+  rest = rest.replace(/^v\d+\//, '');
+
+  const exact = rest === publicId;
+  const withExtension =
+    rest.startsWith(`${publicId}.`) &&
+    /^[A-Za-z0-9]{1,16}$/.test(rest.slice(publicId.length + 1));
+  if (!exact && !withExtension) {
+    reject();
+  }
+}
+
+/**
  * Register a freshly-uploaded Cloudinary asset against the caller's
  * user id.
  *
@@ -488,6 +577,10 @@ export async function recordUpload(
   ownerId: string,
   data: RecordUploadBody,
 ): Promise<MediaAsset> {
+  // ── Layer 0: ownership -- the asset must live in the caller's
+  // signed folder, and the URL must be that exact Cloudinary asset ──
+  assertUploadBelongsToOwner(ownerId, data);
+
   // ── Layer 1: soft pre-check ──
   const existing = await mediaRepo.findLiveByPublicId(data.publicId);
   if (existing !== null) {

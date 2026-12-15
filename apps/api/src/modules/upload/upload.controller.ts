@@ -96,6 +96,7 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 
 import { ApiError } from '../../shared/core/ApiError';
+import { requireAuth } from '../../shared/middleware/authenticate';
 import { asyncHandler } from '../../shared/core/asyncHandler';
 import { sendSuccess } from '../../shared/core/ApiResponse';
 
@@ -171,13 +172,14 @@ export const signUploadHandler = asyncHandler(
     // so the compiler can check the call into the service.
     const body = req.body as SignUploadBody;
     const resourceType: CloudinaryResourceType = body.resourceType;
+    const user = requireAuth(req);
 
     // No `await` — `signUpload` is synchronous (see its file header
     // "WHY THE SERVICE IS SYNCHRONOUS"). The `async` wrapper is what
     // makes this controller match the shape every other controller
     // in the codebase uses, and what lets `asyncHandler` catch any
     // synchronous throw (its try/catch wraps the whole body).
-    const result = signUpload(resourceType);
+    const result = signUpload(resourceType, user.userId);
 
     sendSuccess(res, result, 'Upload signature generated');
   },

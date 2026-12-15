@@ -338,8 +338,32 @@ function computeSignature(
  *   key, timestamp, signature, folder, and TTL. See `SignUploadResult`
  *   for the field-by-field contract.
  */
+/**
+ * The Cloudinary folder a given user's uploads are signed into:
+ * `<CLOUDINARY_UPLOAD_FOLDER>/u/<ownerId>`.
+ *
+ * SECURITY: this is the ownership anchor for uploads. `signUpload`
+ * signs ONLY this folder for the caller, and `recordUpload` in
+ * `media.service.ts` refuses any publicId outside it. Without it,
+ * a caller could register (and then delete) a Cloudinary asset that
+ * belongs to someone else.
+ *
+ * @throws {ApiError} 500 `INVALID_UPLOAD_OWNER` if the id contains
+ *   anything other than letters, digits, `_` or `-` (defence against
+ *   path tricks; real ids are 24-char Mongo hex strings).
+ */
+export function ownerUploadFolder(ownerId: string): string {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(ownerId)) {
+    throw ApiError.internal('Invalid upload owner', {
+      code: 'INVALID_UPLOAD_OWNER',
+    });
+  }
+  return `${env.CLOUDINARY_UPLOAD_FOLDER}/u/${ownerId}`;
+}
+
 export function signUpload(
   resourceType: CloudinaryResourceType,
+  ownerId: string,
 ): SignUploadResult {
   // ── Step 1: Verify Cloudinary is configured ──
   //
@@ -352,7 +376,10 @@ export function signUpload(
   const cloudName = env.CLOUDINARY_CLOUD_NAME;
   const apiKey = env.CLOUDINARY_API_KEY;
   const apiSecret = env.CLOUDINARY_API_SECRET;
-  const folder = env.CLOUDINARY_UPLOAD_FOLDER;
+  // Per-user folder: the signature pins every upload under the
+  // caller's own prefix, so `POST /uploads/record` can prove the
+  // asset belongs to the caller (see `ownerUploadFolder`).
+  const folder = ownerUploadFolder(ownerId);
 
   if (
     cloudName === undefined ||
