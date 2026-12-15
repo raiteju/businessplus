@@ -1,0 +1,32 @@
+import type { DurationUnit, QuoteRequestItemStatus, QuoteRequestStatus } from '@businessplus/shared-types';
+
+import { colors } from '@/theme';
+
+/** Same wording as the website's status pills. */
+export const REQUEST_STATUS: Record<QuoteRequestStatus, { label: string; color: string; background: string }> = {
+  active: { label: 'Active', color: '#1d4ed8', background: '#eef4ff' },
+  in_review: { label: 'In Review', color: '#92400e', background: '#fef3c7' },
+  awarded: { label: 'Awarded', color: '#6d28d9', background: '#ede9fe' },
+  completed: { label: 'Completed', color: colors.success, background: '#dcfce7' },
+  cancelled: { label: 'Cancelled', color: colors.textSecondary, background: colors.surfaceSubtle },
+  expired: { label: 'Expired', color: colors.textSecondary, background: colors.surfaceSubtle },
+};
+
+export const ITEM_STATUS: Record<QuoteRequestItemStatus, string> = {
+  pending: 'Waiting for quotations',
+  quotations_received: 'Quotations received',
+  awarded: 'Awarded',
+  completed: 'Completed',
+  cancelled: 'Cancelled',
+};
+
+export function formatDuration(value: number, unit: DurationUnit): string {
+  const singular = unit.slice(0, -1);
+  return `${value} ${value === 1 ? singular : unit}`;
+}
+
+export function formatDateTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}

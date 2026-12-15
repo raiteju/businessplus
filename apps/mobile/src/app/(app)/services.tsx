@@ -1,12 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ServiceListItem } from '@/components/ServiceListItem';
 import { BackButton } from '@/components/ui/BackButton';
 import { Button } from '@/components/ui/Button';
+import { FilterChips, type ChipOption } from '@/components/ui/FilterChips';
 import { useCity } from '@/context/city';
 import { useApiData } from '@/hooks/useApiData';
 import { fetchCategories, fetchServicesForCity, matchesQuery } from '@/lib/catalog';
@@ -25,6 +26,11 @@ export default function ServicesScreen() {
 
   const services = useApiData(() => fetchServicesForCity(city.slug), [city.slug]);
   const categories = useApiData(fetchCategories, []);
+
+  const chipOptions = useMemo<ChipOption<string>[]>(
+    () => [{ value: '', label: 'All' }, ...(categories.data ?? []).map((c) => ({ value: c.slug, label: c.name }))],
+    [categories.data],
+  );
 
   const results = useMemo(
     () =>
@@ -59,17 +65,12 @@ export default function ServicesScreen() {
         </View>
       </View>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.chipsScroll}
-        contentContainerStyle={styles.chips}
-        keyboardShouldPersistTaps="handled">
-        <Chip label="All" selected={!category} onPress={() => setCategory('')} />
-        {(categories.data ?? []).map((c) => (
-          <Chip key={c.id} label={c.name} selected={category === c.slug} onPress={() => setCategory(c.slug)} />
-        ))}
-      </ScrollView>
+      <FilterChips
+        options={chipOptions}
+        value={category}
+        onChange={setCategory}
+        accessibilityLabel="Filter services by category"
+      />
 
       {services.loading && !services.data ? (
         <ActivityIndicator style={styles.loader} color={colors.primary} />
@@ -106,18 +107,6 @@ export default function ServicesScreen() {
   );
 }
 
-function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={[styles.chip, selected && styles.chipSelected]}
-      accessibilityRole="button"
-      accessibilityState={{ selected }}>
-      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#f8fafc' },
   top: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 20, paddingTop: 8 },
@@ -134,21 +123,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   searchInput: { flex: 1, fontSize: 16, color: colors.text },
-  chipsScroll: { flexGrow: 0 },
-  chips: { gap: 8, paddingHorizontal: 20, paddingVertical: 14 },
-  chip: {
-    height: 36,
-    paddingHorizontal: 14,
-    borderRadius: 18,
-    justifyContent: 'center',
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  chipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipText: { fontSize: 14, fontWeight: '600', color: colors.label },
-  chipTextSelected: { color: colors.white },
-  list: { paddingHorizontal: 20, paddingBottom: 32, gap: 10 },
+  list: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 32, gap: 12 },
   summary: { fontSize: 13, color: colors.textTertiary, marginBottom: 2 },
   loader: { paddingTop: 32 },
   errorBox: { padding: 20, gap: 12 },
