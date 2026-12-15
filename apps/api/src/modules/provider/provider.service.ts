@@ -262,6 +262,22 @@ export async function updateOwnProfile(
   userId: string,
   input: UpdateProviderProfileInput,
 ): Promise<ProviderProfileView> {
+  // SUSPENSION IS ADMIN-ONLY. The wire schema lets a provider set
+  // 'active' or 'paused', but a provider an admin suspended must not be
+  // able to lift that by sending { status: 'active' } (or 'paused').
+  // Only `setStatus` (admin / system) may move a profile out of
+  // 'suspended'. Other fields stay editable so the provider can still
+  // keep their details current while suspended.
+  if (input.status !== undefined) {
+    const current = await providerRepo.findProfileByUserId(userId);
+    if (current !== null && current.status === 'suspended') {
+      throw ApiError.forbidden(
+        'Your provider account is suspended. Please contact support.',
+        { code: 'PROVIDER_SUSPENDED' },
+      );
+    }
+  }
+
   // Resolve city change first (if any) -- both for validation and to
   // obtain the city center for location derivation.
   let newCity: City | null = null;
