@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
 import { useCallback } from 'react';
-import { ActivityIndicator, Alert, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Category, ServiceCardData } from '@businessplus/shared-types';
@@ -15,8 +15,7 @@ import { ScreenTitle } from '@/components/ui/ScreenTitle';
 import { useCity } from '@/context/city';
 import { useSession } from '@/context/session';
 import { useApiData } from '@/hooks/useApiData';
-import { fetchCategories, fetchHomepageConfig, fetchServicesForCity } from '@/lib/catalog';
-import { formatMoney } from '@/lib/format';
+import { fetchCategories, fetchHomepageConfig, fetchServicesForCity, serviceMeta } from '@/lib/catalog';
 import { colors } from '@/theme';
 
 /** Same defaults as Admin → Homepage on the website. */
@@ -64,7 +63,9 @@ function CustomerHome({ firstName }: { firstName: string }) {
     services.reload();
   };
 
-  const comingNext = (what: string) => Alert.alert('Coming next', `${what} is the next screen we build in the app.`);
+  const openServices = (params: { category?: string; focus?: string } = {}) =>
+    router.push({ pathname: '/services', params });
+  const openService = (slug: string) => router.push({ pathname: '/service/[slug]', params: { slug } });
 
   return (
     <ScrollView
@@ -91,7 +92,7 @@ function CustomerHome({ firstName }: { firstName: string }) {
         </View>
 
         <Pressable
-          onPress={() => comingNext('Search')}
+          onPress={() => openServices({ focus: '1' })}
           style={styles.search}
           accessibilityRole="search"
           accessibilityLabel="Search services">
@@ -104,27 +105,27 @@ function CustomerHome({ firstName }: { firstName: string }) {
 
       {/* Categories */}
       <View style={styles.section}>
-        <SectionHeader title="Categories" onSeeAll={() => comingNext('All categories')} />
+        <SectionHeader title="Categories" onSeeAll={() => router.push('/categories')} />
         <CategoryGrid
           loading={categories.loading && !categories.data}
           error={categories.error}
           items={categories.data ?? []}
           onRetry={categories.reload}
-          onOpen={(c) => comingNext(c.name)}
-          onAll={() => comingNext('All categories')}
+          onOpen={(c) => openServices({ category: c.slug })}
+          onAll={() => router.push('/categories')}
         />
       </View>
 
       {/* Popular services in the city */}
       <View style={styles.section}>
-        <SectionHeader title={`Popular in ${city.name}`} onSeeAll={() => comingNext('All services')} />
+        <SectionHeader title={`Popular in ${city.name}`} onSeeAll={() => openServices()} />
         <ServiceRow
           loading={services.loading && !services.data}
           error={services.error}
           items={services.data ?? []}
           cityName={city.name}
           onRetry={services.reload}
-          onOpen={(s) => comingNext(s.name)}
+          onOpen={(s) => openService(s.slug)}
         />
       </View>
     </ScrollView>
@@ -224,12 +225,7 @@ function ServiceRow(props: {
               {s.name}
             </Text>
             <Text style={styles.cardMeta} numberOfLines={1}>
-              {[
-                s.startingPrice ? `From ${formatMoney(s.startingPrice)}` : null,
-                `${s.providerCount} ${s.providerCount === 1 ? 'provider' : 'providers'}`,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
+              {serviceMeta(s)}
             </Text>
           </View>
         </Pressable>

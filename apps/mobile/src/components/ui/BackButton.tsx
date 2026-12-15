@@ -5,7 +5,7 @@ import { Pressable, StyleSheet } from 'react-native';
 import { colors } from '@/theme';
 
 /** Round back button used at the top of the auth screens. */
-export function BackButton({ fallback = '/welcome' }: { fallback?: '/welcome' | '/sign-in' }) {
+export function BackButton({ fallback = '/welcome' }: { fallback?: '/welcome' | '/sign-in' | '/' }) {
   return (
     <Pressable
       onPress={() => (router.canGoBack() ? router.back() : router.replace(fallback))}
