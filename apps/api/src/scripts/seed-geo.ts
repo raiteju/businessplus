@@ -265,7 +265,7 @@ function fail(message: string, err?: unknown): never {
 // ─────────────────────────────────────────────────────────────────────────────
 // Upsert primitives
 //
-// Both use `findOneAndUpdate({ upsert: true, new: true })` so a single
+// Both use `findOneAndUpdate({ upsert: true, returnDocument: 'after' })` so a single
 // round-trip returns the resulting document with its `_id` — the city
 // upsert needs the country's id, and a two-step "upsert then findOne"
 // would double the round-trips and introduce a race under concurrent
@@ -289,7 +289,7 @@ async function upsertCountry(seed: CountrySeed): Promise<Types.ObjectId> {
         isActive: true,
       },
     },
-    { upsert: true, new: true, setDefaultsOnInsert: true },
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
   )
     .select('_id')
     .lean<{ _id: Types.ObjectId }>()
@@ -335,7 +335,7 @@ async function upsertCity(
         isActive: true,
       },
     },
-    { upsert: true, new: true, setDefaultsOnInsert: true },
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
   )
     .select('_id')
     .lean<{ _id: Types.ObjectId }>()

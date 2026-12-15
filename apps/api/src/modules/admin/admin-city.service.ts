@@ -729,7 +729,7 @@ export async function updateCity(
   const updated = await City.findByIdAndUpdate(
     id,
     { $set },
-    { new: true, runValidators: true },
+    { returnDocument: 'after', runValidators: true },
   )
     .lean()
     .exec();

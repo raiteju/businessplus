@@ -263,7 +263,7 @@ export async function updateForUser(
   return Address.findOneAndUpdate(
     { _id: id, userId, deletedAt: null },
     { $set },
-    { new: true },
+    { returnDocument: 'after' },
   )
     .lean<LeanAddress>()
     .exec();

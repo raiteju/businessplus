@@ -446,7 +446,7 @@ export async function updateAssignmentState(
   return LeadAssignment.findByIdAndUpdate(
     input.id,
     { $set: patch },
-    { new: true },
+    { returnDocument: 'after' },
   ).exec();
 }
 

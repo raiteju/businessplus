@@ -583,7 +583,7 @@ export async function updateBanner(
   const updated = await Banner.findByIdAndUpdate(
     id,
     { $set },
-    { new: true, runValidators: true },
+    { returnDocument: 'after', runValidators: true },
   )
     .select('_id')
     .lean<{ _id: Types.ObjectId } | null>()

@@ -120,7 +120,7 @@ import type {
   SubscriptionTier,
 } from '@businessplus/shared-types';
 
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 
 import {
   ProviderProfile,
@@ -228,8 +228,8 @@ export interface AdminProviderListResult {
  */
 function buildAdminProviderFilter(
   filter: AdminProviderFilter,
-): FilterQuery<ProviderProfileSchema> {
-  const q: FilterQuery<ProviderProfileSchema> = {};
+): QueryFilter<ProviderProfileSchema> {
+  const q: QueryFilter<ProviderProfileSchema> = {};
   if (filter.verificationStatus !== undefined) {
     q.verificationStatus = filter.verificationStatus;
   }

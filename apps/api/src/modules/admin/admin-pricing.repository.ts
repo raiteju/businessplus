@@ -328,7 +328,7 @@ export interface PricingCountryLean {
  * NOT carry the joined parent fields -- the service already has
  * those in hand.
  *
- * Includes `versions` because `findOneAndUpdate({ new: true })`
+ * Includes `versions` because `findOneAndUpdate({ returnDocument: 'after' })`
  * returns the complete updated document, and a caller that wants to
  * inspect the newly-appended snapshot (e.g. a future test) can do so
  * without a second round-trip.
@@ -639,7 +639,7 @@ export async function upsertCatalog(
         countryId: new Types.ObjectId(input.countryId),
       },
     },
-    { upsert: true, new: true, lean: true },
+    { upsert: true, returnDocument: 'after', lean: true },
   ).exec();
 
   if (doc === null) {
@@ -700,7 +700,7 @@ export async function applyCatalogPatch(
   const doc = await PricingCatalog.findOneAndUpdate(
     { countryId: new Types.ObjectId(countryId) },
     { $set },
-    { new: true, runValidators: true, lean: true },
+    { returnDocument: 'after', runValidators: true, lean: true },
   ).exec();
 
   return (doc as RawCatalogLean | null) ?? null;
@@ -768,7 +768,7 @@ export async function setActiveState(
   const doc = await PricingCatalog.findOneAndUpdate(
     { countryId: new Types.ObjectId(countryId) },
     update,
-    { new: true, runValidators: true, lean: true },
+    { returnDocument: 'after', runValidators: true, lean: true },
   ).exec();
 
   return (doc as RawCatalogLean | null) ?? null;

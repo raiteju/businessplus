@@ -31,7 +31,7 @@
  *     CreditWallet.findOneAndUpdate(
  *       { providerId, balance: { $gte: amount } },
  *       { $inc: { balance: -amount, totalConsumed: amount } },
- *       { new: true }
+ *       { returnDocument: 'after' }
  *     )
  *
  *   If the guard fails (insufficient balance), the update is a no-op
@@ -293,7 +293,7 @@ export async function updateSubscriptionStatus(
   return Subscription.findByIdAndUpdate(
     subscriptionId,
     { $set },
-    { new: true, ...(session ? { session } : {}) },
+    { returnDocument: 'after', ...(session ? { session } : {}) },
   )
     .lean<LeanSubscription>()
     .exec();
@@ -356,7 +356,7 @@ export async function patchSubscription(
   return Subscription.findByIdAndUpdate(
     subscriptionId,
     { $set },
-    { new: true },
+    { returnDocument: 'after' },
   )
     .lean<LeanSubscription>()
     .exec();
@@ -383,7 +383,7 @@ export async function renewSubscriptionPeriod(
         responsesUsed: 0,
       },
     },
-    { new: true, ...(session ? { session } : {}) },
+    { returnDocument: 'after', ...(session ? { session } : {}) },
   )
     .lean<LeanSubscription>()
     .exec();
@@ -405,7 +405,7 @@ export async function incrementResponsesUsed(
   return Subscription.findByIdAndUpdate(
     subscriptionId,
     { $inc: { responsesUsed: 1 } },
-    { new: true, ...(session ? { session } : {}) },
+    { returnDocument: 'after', ...(session ? { session } : {}) },
   )
     .lean<LeanSubscription>()
     .exec();
@@ -491,7 +491,7 @@ export async function debitWalletAtomically(
       balance: { $gte: amount },
     },
     { $inc: { balance: -amount, totalConsumed: amount } },
-    { new: true, ...(session ? { session } : {}) },
+    { returnDocument: 'after', ...(session ? { session } : {}) },
   )
     .lean<LeanCreditWallet>()
     .exec();
@@ -518,7 +518,7 @@ export async function creditWalletAtomically(
   return CreditWallet.findOneAndUpdate(
     { providerId: new Types.ObjectId(providerId) },
     { $inc: { balance: amount, totalPurchased: amount } },
-    { new: true, ...(session ? { session } : {}) },
+    { returnDocument: 'after', ...(session ? { session } : {}) },
   )
     .lean<LeanCreditWallet>()
     .exec();

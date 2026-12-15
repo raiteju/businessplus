@@ -167,7 +167,7 @@ export async function createUser(input: CreateUserInput): Promise<LeanUser> {
     avatarUrl: input.avatarUrl ?? null,
     passwordHash: input.passwordHash ?? null,
     googleId: input.googleId ?? null,
-    linkedProviders: input.linkedProviders ?? [],
+    linkedProviders: [...(input.linkedProviders ?? [])],
     lastLoginAt: null,
     refreshTokenHash: null,
     passwordResetTokenHash: null,

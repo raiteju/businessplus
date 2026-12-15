@@ -474,7 +474,7 @@ export async function updateServiceById(
   return Service.findByIdAndUpdate(
     id,
     { $set: patch },
-    { new: true, runValidators: true },
+    { returnDocument: 'after', runValidators: true },
   ).exec();
 }
 

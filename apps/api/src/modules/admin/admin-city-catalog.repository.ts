@@ -127,7 +127,7 @@
  *   Catching and rethrowing here would only lose the stack.
  */
 
-import { type FilterQuery } from 'mongoose';
+import { type QueryFilter } from 'mongoose';
 
 import {
   CityCatalog,
@@ -229,8 +229,8 @@ function escapeRegex(input: string): string {
  */
 function buildSearchFilter(
   filter: CityCatalogSearchFilter,
-): FilterQuery<CityCatalogSchema> {
-  const q: FilterQuery<CityCatalogSchema> = {
+): QueryFilter<CityCatalogSchema> {
+  const q: QueryFilter<CityCatalogSchema> = {
     countryCode: filter.countryCode.toUpperCase(),
   };
 

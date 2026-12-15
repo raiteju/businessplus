@@ -130,9 +130,7 @@ import { signUpload, type CloudinaryResourceType } from './upload.service';
  */
 const signUploadSchema = z.object({
   resourceType: z.enum(['image', 'video', 'raw'], {
-    errorMap: () => ({
-      message: 'resourceType must be one of: image, video, raw',
-    }),
+    error: 'resourceType must be one of: image, video, raw',
   }),
 });
 

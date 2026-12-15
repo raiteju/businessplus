@@ -628,7 +628,7 @@ async function ensureCategory(seed: CategorySeed): Promise<Types.ObjectId> {
         metaDescription: seed.metaDescription,
       },
     },
-    { upsert: true, new: true, setDefaultsOnInsert: true },
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
   )
     .select('_id')
     .lean<{ _id: Types.ObjectId }>()
@@ -686,7 +686,7 @@ async function ensureService(
         order: seed.order,
       },
     },
-    { upsert: true, new: true, setDefaultsOnInsert: true },
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
   )
     .select('_id')
     .lean<{ _id: Types.ObjectId }>()

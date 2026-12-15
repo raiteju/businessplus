@@ -159,7 +159,7 @@ export async function nextRefNumber(): Promise<string> {
   const doc = await Counter.findOneAndUpdate(
     { _id: 'quote_request_ref' },
     { $inc: { seq: 1 } },
-    { upsert: true, new: true, setDefaultsOnInsert: true },
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
   )
     .select('seq')
     .lean<{ seq: number } | null>()
@@ -262,7 +262,7 @@ export async function createQuoteRequest(
     customerId: new Types.ObjectId(payload.customerId),
     cityId: new Types.ObjectId(payload.cityId),
     address: payload.address,
-    items: payload.items,
+    items: [...payload.items],
     status: 'active',
     totalQuotationCount: 0,
     customerNote: payload.customerNote,
@@ -313,7 +313,7 @@ export async function incrementItemQuotationCount(
         'items.$.updatedAt': new Date(),
       },
     },
-    { new: true },
+    { returnDocument: 'after' },
   )
     .lean<LeanQuoteRequest>()
     .exec();
@@ -355,7 +355,7 @@ export async function markItemQuotationsReceived(
         'items.$.updatedAt': new Date(),
       },
     },
-    { new: true },
+    { returnDocument: 'after' },
   )
     .lean<LeanQuoteRequest>()
     .exec();
@@ -419,7 +419,7 @@ export async function awardItem(
   return QuoteRequest.findOneAndUpdate(
     { _id: new Types.ObjectId(requestId), 'items.id': itemId },
     { $set },
-    { new: true },
+    { returnDocument: 'after' },
   )
     .lean<LeanQuoteRequest>()
     .exec();
@@ -472,7 +472,7 @@ export async function markItemComplete(
         'items.$.updatedAt': now,
       },
     },
-    { new: true },
+    { returnDocument: 'after' },
   )
     .lean<LeanQuoteRequest>()
     .exec();
@@ -515,7 +515,7 @@ export async function markRequestCompletedIfAllTerminal(
         completedAt: now,
       },
     },
-    { new: true },
+    { returnDocument: 'after' },
   )
     .lean<LeanQuoteRequest>()
     .exec();
@@ -535,7 +535,7 @@ export async function updateStatus(
   return QuoteRequest.findOneAndUpdate(
     { _id: new Types.ObjectId(requestId) },
     { $set: { status } },
-    { new: true },
+    { returnDocument: 'after' },
   )
     .lean<LeanQuoteRequest>()
     .exec();
@@ -555,7 +555,7 @@ export async function markCompleted(
   return QuoteRequest.findOneAndUpdate(
     { _id: new Types.ObjectId(requestId) },
     { $set: { status: 'completed', completedAt: new Date() } },
-    { new: true },
+    { returnDocument: 'after' },
   )
     .lean<LeanQuoteRequest>()
     .exec();

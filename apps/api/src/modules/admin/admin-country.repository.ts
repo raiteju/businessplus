@@ -138,7 +138,7 @@
  *   - No `DELETE`. The slice has no delete endpoint.
  */
 
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 
 import {
   Country,
@@ -205,8 +205,8 @@ export interface AdminCountryListResult {
  */
 function buildAdminCountryFilter(
   filter: AdminCountryFilter,
-): FilterQuery<CountrySchema> {
-  const q: FilterQuery<CountrySchema> = {};
+): QueryFilter<CountrySchema> {
+  const q: QueryFilter<CountrySchema> = {};
   if (filter.isActive !== undefined) {
     q.isActive = filter.isActive;
   }

@@ -559,7 +559,7 @@ export async function softDeleteMediaAsset(
   const doc = await MediaAsset.findOneAndUpdate(
     { _id: new Types.ObjectId(id), deletedAt: null },
     { $set: { deletedAt, updatedAt: deletedAt } },
-    { new: true, lean: true },
+    { returnDocument: 'after', lean: true },
   ).exec();
 
   return (doc as RawMediaAssetLean | null) ?? null;

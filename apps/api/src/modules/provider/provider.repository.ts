@@ -379,7 +379,7 @@ export async function updateProfileByUserId(
   return ProviderProfile.findOneAndUpdate(
     { userId: new Types.ObjectId(userId) },
     { $set },
-    { new: true },
+    { returnDocument: 'after' },
   )
     .lean<LeanProviderProfile>()
     .exec();

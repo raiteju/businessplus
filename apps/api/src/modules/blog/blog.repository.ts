@@ -138,7 +138,7 @@
  *   documents carry `$set`, `$isNew`, `save()`, and a prototype
  *   chain -- none of which the callers use. The rule, applied
  *   across every repository in the codebase: reads are lean;
- *   writes return the freshly-written lean doc (via `new: true,
+ *   writes return the freshly-written lean doc (via `returnDocument: 'after',
  *   lean: true` on `findOneAndUpdate`). No caller of a repository
  *   method should ever receive a hydrated document.
  *
@@ -553,7 +553,7 @@ export async function upsertBySlug(
     },
     {
       upsert: true,
-      new: true,
+      returnDocument: 'after',
       lean: true,
     },
   ).exec();
@@ -647,7 +647,7 @@ export async function updateById(
   const doc = await Blog.findByIdAndUpdate(
     new Types.ObjectId(id),
     { $set },
-    { new: true, lean: true },
+    { returnDocument: 'after', lean: true },
   ).exec();
 
   if (doc === null) {
@@ -697,7 +697,7 @@ export async function publishById(
   const doc = await Blog.findByIdAndUpdate(
     new Types.ObjectId(id),
     { $set },
-    { new: true, lean: true },
+    { returnDocument: 'after', lean: true },
   ).exec();
 
   if (doc === null) {
@@ -742,7 +742,7 @@ export async function unpublishById(
   const doc = await Blog.findByIdAndUpdate(
     new Types.ObjectId(id),
     { $set },
-    { new: true, lean: true },
+    { returnDocument: 'after', lean: true },
   ).exec();
 
   if (doc === null) {
@@ -781,7 +781,7 @@ export async function renameSlug(
   const doc = await Blog.findByIdAndUpdate(
     new Types.ObjectId(id),
     { $set: { slug: newSlug, updatedBy } },
-    { new: true, lean: true },
+    { returnDocument: 'after', lean: true },
   ).exec();
 
   if (doc === null) {

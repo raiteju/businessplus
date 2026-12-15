@@ -315,7 +315,7 @@ export async function updateCategoryById(
   return Category.findByIdAndUpdate(
     id,
     { $set: patch },
-    { new: true, runValidators: true },
+    { returnDocument: 'after', runValidators: true },
   ).exec();
 }
 

@@ -201,7 +201,7 @@
  *   - No `DELETE`. The slice has no delete endpoint.
  */
 
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 
 import { City, type CitySchema } from '../../shared/models/City.model';
 import { Country } from '../../shared/models/Country.model';
@@ -318,8 +318,8 @@ export interface CountryParentLean {
  */
 function buildAdminCityFilter(
   filter: AdminCityFilter,
-): FilterQuery<CitySchema> | null {
-  const q: FilterQuery<CitySchema> = {};
+): QueryFilter<CitySchema> | null {
+  const q: QueryFilter<CitySchema> = {};
 
   if (filter.countryId !== undefined) {
     if (!Types.ObjectId.isValid(filter.countryId)) {

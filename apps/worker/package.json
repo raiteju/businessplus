@@ -21,9 +21,9 @@
     "@businessplus/shared-types": "*",
     "bullmq": "^6.3.7",
     "ioredis": "^6.0.0",
-    "mongoose": "^8.9.0",
+    "mongoose": "^9.13.5",
     "pino": "^9.5.0",
-    "zod": "^3.23.8"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^20.19.0",

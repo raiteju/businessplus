@@ -83,7 +83,7 @@
  *
  *   Same rule as every other repository: reads are lean; writes
  *   return the freshly-written lean doc via
- *   `findByIdAndUpdate(..., { new: true, lean: true })`.
+ *   `findByIdAndUpdate(..., { returnDocument: 'after', lean: true })`.
  *
  *   `select: false` on `passwordHash`, `refreshTokenHash`,
  *   `passwordResetTokenHash`, and `passwordResetExpiresAt` in the
@@ -236,7 +236,7 @@ export interface ListUsersPagination {
  * filter key is added to `ListUsersFilter`, it is added HERE and
  * both methods pick it up.
  *
- * Returns a plain object (not a typed `FilterQuery`) because the
+ * Returns a plain object (not a typed `QueryFilter`) because the
  * Mongo driver accepts `Record<string, unknown>` and typing it
  * tightly adds friction without catching real bugs.
  */
@@ -372,7 +372,7 @@ export async function setStatus(
   const doc = await User.findByIdAndUpdate(
     new Types.ObjectId(id),
     { $set: { status } },
-    { new: true, lean: true },
+    { returnDocument: 'after', lean: true },
   ).exec();
 
   if (doc === null) {
@@ -406,7 +406,7 @@ export async function setRole(
   const doc = await User.findByIdAndUpdate(
     new Types.ObjectId(id),
     { $set: { role } },
-    { new: true, lean: true },
+    { returnDocument: 'after', lean: true },
   ).exec();
 
   if (doc === null) {

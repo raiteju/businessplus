@@ -194,7 +194,7 @@ export async function findOrCreateCartForUser(
       },
     },
     {
-      new: true,
+      returnDocument: 'after',
       upsert: true,
       setDefaultsOnInsert: true,
     },
@@ -202,7 +202,7 @@ export async function findOrCreateCartForUser(
     .lean<LeanCart>()
     .exec();
 
-  // `upsert: true` + `new: true` guarantees a document, but the type
+  // `upsert: true` + `returnDocument: 'after'` guarantees a document, but the type
   // signature of findOneAndUpdate allows null. The explicit check gives
   // TypeScript the narrowing and turns a truly impossible state into a
   // loud, actionable error rather than a silent `null` propagating.
@@ -254,7 +254,7 @@ export async function addItem(
         },
       },
     },
-    { new: true },
+    { returnDocument: 'after' },
   )
     .lean<LeanCart>()
     .exec();
@@ -310,7 +310,7 @@ export async function updateItem(
   return Cart.findOneAndUpdate(
     { userId: new Types.ObjectId(userId), 'items.id': itemId },
     { $set },
-    { new: true },
+    { returnDocument: 'after' },
   )
     .lean<LeanCart>()
     .exec();
@@ -338,7 +338,7 @@ export async function removeItem(
   return Cart.findOneAndUpdate(
     { userId: new Types.ObjectId(userId) },
     { $pull: { items: { id: itemId } } },
-    { new: true },
+    { returnDocument: 'after' },
   )
     .lean<LeanCart>()
     .exec();
@@ -367,7 +367,7 @@ export async function clearCart(userId: string): Promise<LeanCart | null> {
   return Cart.findOneAndUpdate(
     { userId: new Types.ObjectId(userId) },
     { $set: { items: [] } },
-    { new: true },
+    { returnDocument: 'after' },
   )
     .lean<LeanCart>()
     .exec();

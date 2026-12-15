@@ -461,7 +461,7 @@ export async function updateQuotationStatus(
   return Quotation.findByIdAndUpdate(
     id,
     { $set },
-    { new: true, ...(session ? { session } : {}) },
+    { returnDocument: 'after', ...(session ? { session } : {}) },
   )
     .lean<LeanQuotation>()
     .exec();
@@ -523,7 +523,7 @@ export async function updateEditableFields(
   return Quotation.findByIdAndUpdate(
     id,
     { $set },
-    { new: true, ...(session ? { session } : {}) },
+    { returnDocument: 'after', ...(session ? { session } : {}) },
   )
     .lean<LeanQuotation>()
     .exec();

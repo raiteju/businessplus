@@ -744,7 +744,7 @@ export async function updateCountry(
   const updated = await Country.findByIdAndUpdate(
     id,
     { $set },
-    { new: true, runValidators: true },
+    { returnDocument: 'after', runValidators: true },
   )
     .lean<AdminCountryRow | null>()
     .exec();
@@ -871,7 +871,7 @@ export async function enableCountry(
   const updated = await Country.findByIdAndUpdate(
     existing._id,
     { $set: { isActive: true } },
-    { new: true, runValidators: true },
+    { returnDocument: 'after', runValidators: true },
   )
     .lean<AdminCountryRow | null>()
     .exec();

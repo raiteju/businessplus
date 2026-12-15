@@ -750,7 +750,7 @@ export async function reviewModerationLog(
         reviewNote: input.note,
       },
     },
-    { new: true, lean: true },
+    { returnDocument: 'after', lean: true },
   ).exec();
 
   return (doc as ModerationReviewRow | null) ?? null;

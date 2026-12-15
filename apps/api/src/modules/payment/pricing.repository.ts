@@ -48,7 +48,7 @@
  *   the DB to reflect the new value, not to see a duplicate-key
  *   error from the `countryId` unique index.
  *
- *   `findOneAndUpdate({ countryId }, { ... }, { upsert: true, new: true })`
+ *   `findOneAndUpdate({ countryId }, { ... }, { upsert: true, returnDocument: 'after' })`
  *   is a single round-trip that either updates the existing document
  *   or inserts a new one, atomically. The unique index protects
  *   against a concurrent upsert from another process -- if two seeds
@@ -73,7 +73,7 @@
  *
  *   The rule, applied across every repository in the codebase: reads
  *   are lean; writes return the freshly-written lean doc (via
- *   `new: true` on `findOneAndUpdate`). No caller of a repository
+ *   `returnDocument: 'after'` on `findOneAndUpdate`). No caller of a repository
  *   method should ever receive a hydrated document.
  */
 
@@ -256,12 +256,12 @@ export async function upsertByCountryId(
     },
     {
       upsert: true,
-      new: true,      // return the written doc, not the pre-image
+      returnDocument: 'after',      // return the written doc, not the pre-image
       lean: true,     // return a plain object, not a hydrated doc
     },
   ).exec();
 
-  // `findOneAndUpdate` with `upsert: true, new: true` guarantees a
+  // `findOneAndUpdate` with `upsert: true, returnDocument: 'after'` guarantees a
   // non-null return UNLESS the write was a write-concern rejection
   // (which throws, not returns null). The `!` is safe here -- but
   // we write the check explicitly rather than use `!` so a future

@@ -285,7 +285,7 @@ export async function findSingleton(): Promise<PlatformConfigRow | null> {
  * posture for this config (see the file header).
  *
  * `updatedAt` is bumped by Mongoose's `timestamps: true` — do NOT
- * include it in the patch. `new: true` returns the post-write
+ * include it in the patch. `returnDocument: 'after'` returns the post-write
  * document; the service maps it to the wire shape.
  *
  * An empty patch is legal and results in a no-op write (only
@@ -300,7 +300,7 @@ export async function updateSingleton(
   const doc = await PlatformConfig.findByIdAndUpdate(
     PLATFORM_CONFIG_SINGLETON_ID,
     { $set: patch },
-    { new: true, lean: true, runValidators: true },
+    { returnDocument: 'after', lean: true, runValidators: true },
   ).exec();
 
   return (doc as PlatformConfigRow | null) ?? null;

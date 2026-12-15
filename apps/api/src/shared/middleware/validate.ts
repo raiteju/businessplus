@@ -63,7 +63,7 @@
  *     convention as validateQuery.
  */
 
-import { ZodError, type ZodIssue, type ZodSchema } from 'zod';
+import { ZodError, type ZodIssue, type ZodType } from 'zod';
 
 import { ApiError } from '../core/ApiError';
 
@@ -104,7 +104,7 @@ function formatIssues(issues: readonly ZodIssue[]): string[] {
 /**
  * Validate and replace `req.body` using the given Zod schema.
  *
- * The schema is typed `ZodSchema` (not `ZodSchema<unknown>`) so that
+ * The schema is typed `ZodType` (not `ZodType<unknown>`) so that
  * callers can pass any object-shaped schema without generic gymnastics.
  * The output type is not propagated to `req.body` — TypeScript cannot
  * do that without augmenting Express's Request interface per route.
@@ -116,7 +116,7 @@ function formatIssues(issues: readonly ZodIssue[]): string[] {
  *
  * @param schema the Zod schema to validate against
  */
-export function validateBody(schema: ZodSchema): RequestHandler {
+export function validateBody(schema: ZodType): RequestHandler {
   return (req, _res, next): void => {
     const result = schema.safeParse(req.body);
 
@@ -160,7 +160,7 @@ export function validateBody(schema: ZodSchema): RequestHandler {
  * `req.query` is `ParsedQs` which types as `[key: string]: unknown` —
  * the cast back to `typeof req.query` preserves that shape.
  */
-export function validateQuery(schema: ZodSchema): RequestHandler {
+export function validateQuery(schema: ZodType): RequestHandler {
   return (req, _res, next): void => {
     const result = schema.safeParse(req.query);
 
@@ -206,7 +206,7 @@ export function validateQuery(schema: ZodSchema): RequestHandler {
  * fields are all defined by the schema — is safe and consistent with
  * how the framework treats it.
  */
-export function validateParams(schema: ZodSchema): RequestHandler {
+export function validateParams(schema: ZodType): RequestHandler {
   return (req, _res, next): void => {
     const result = schema.safeParse(req.params);
 
@@ -248,7 +248,7 @@ export function validateParams(schema: ZodSchema): RequestHandler {
  * route file — a small ergonomic win and a signal that the type came
  * from a schema.
  */
-export type InferBody<T extends ZodSchema> = T extends ZodSchema<infer U> ? U : never;
+export type InferBody<T extends ZodType> = T extends ZodType<infer U> ? U : never;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Re-export for convenience

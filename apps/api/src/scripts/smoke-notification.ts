@@ -779,7 +779,8 @@ async function createEphemeralProvider(
 ): Promise<{ readonly userId: string }> {
   const user = await User.create({
     email,
-    password: 'SmokeTestPassword123!',
+    // This provider never signs in, so no password is needed.
+    passwordHash: null,
     name: 'Smoke Ephemeral Provider',
     role: 'provider',
     status: 'active',
@@ -861,7 +862,7 @@ async function buildFixtures(
     amount: { amountMinor: 25000, currency: 'AED' },
     message: 'I can complete this job.',
     attachmentPublicIds: [],
-    estimatedDurationDays: 1,
+    estimatedDuration: { value: 1, unit: 'days' },
     proposedStartDate: null,
     inclusions: [],
     exclusions: [],

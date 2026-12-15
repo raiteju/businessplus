@@ -27,7 +27,7 @@
  *   exactly ONE translation site.
  *
  *   The builders return `Record<string, unknown>` — NOT
- *   `FilterQuery<ReviewDoc>` — because Mongoose's `FilterQuery`
+ *   `QueryFilter<ReviewDoc>` — because Mongoose's `QueryFilter`
  *   narrowing on scalar fields (like `rating`) rejects the
  *   `{ $gte?: number; $lte?: number }` interim variable that
  *   `applyRatingRange` constructs. `Model.find()` accepts the
@@ -258,7 +258,7 @@ export interface FlaggedReviewFilters {
  * constraint.
  *
  * Returns `Record<string, unknown>` — see file header for why this is
- * NOT `FilterQuery<ReviewDoc>`.
+ * NOT `QueryFilter<ReviewDoc>`.
  */
 function buildProviderFilter(
   providerId: string,
@@ -305,7 +305,7 @@ function buildCustomerFilter(
  * Written once, called from both filter builders — a future reviewer
  * adding a third list surface cannot accidentally skip the range.
  *
- * `query` is `Record<string, unknown>` (not `FilterQuery<ReviewDoc>`)
+ * `query` is `Record<string, unknown>` (not `QueryFilter<ReviewDoc>`)
  * so the range object assigns cleanly. See file header "FILTER BUILDER
  * DISCIPLINE".
  */
@@ -605,12 +605,22 @@ export async function updateReviewContent(
     [
       {
         $set: {
-          ...contentSet,
+          // Pipeline updates read "$field" strings as expressions, so
+          // every user-supplied value is wrapped in $literal: a review
+          // body such as "$customerId" must be stored as text, not as
+          // the value of another field.
+          ...Object.fromEntries(
+            Object.entries(contentSet).map(([key, value]) => [
+              key,
+              { $literal: value },
+            ]),
+          ),
           firstEditedAt: { $ifNull: ['$firstEditedAt', '$$NOW'] },
         },
       },
     ],
-    { new: true },
+    // Mongoose 9 rejects update pipelines unless explicitly allowed.
+    { returnDocument: 'after', updatePipeline: true },
   )
     .lean<ReviewDoc | null>()
     .exec();
@@ -639,7 +649,7 @@ export async function setReviewStatus(
         publishedAt: status === 'published' ? publishedAt : null,
       },
     },
-    { new: true },
+    { returnDocument: 'after' },
   )
     .lean<ReviewDoc | null>()
     .exec();
@@ -660,7 +670,7 @@ export async function setProviderReply(
   return Review.findByIdAndUpdate(
     id,
     { $set: { providerReply: reply } },
-    { new: true },
+    { returnDocument: 'after' },
   )
     .lean<ReviewDoc | null>()
     .exec();
@@ -682,7 +692,7 @@ export async function setDisputedAt(
   return Review.findByIdAndUpdate(
     id,
     { $set: { disputedAt: at } },
-    { new: true },
+    { returnDocument: 'after' },
   )
     .lean<ReviewDoc | null>()
     .exec();
@@ -730,7 +740,7 @@ export async function appendReviewFlag(
         },
       },
     },
-    { new: true },
+    { returnDocument: 'after' },
   )
     .lean<ReviewDoc | null>()
     .exec();

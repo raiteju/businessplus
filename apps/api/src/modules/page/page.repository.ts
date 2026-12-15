@@ -137,7 +137,7 @@
  *
  *   The rule, applied across every repository in the codebase:
  *   reads are lean; writes return the freshly-written lean doc
- *   (via `new: true, lean: true` on `findOneAndUpdate`). No caller
+ *   (via `returnDocument: 'after', lean: true` on `findOneAndUpdate`). No caller
  *   of a repository method should ever receive a hydrated document.
  *
  *   The one write that does NOT use `findOneAndUpdate` is
@@ -470,7 +470,7 @@ export async function upsertBySlug(
     },
     {
       upsert: true,
-      new: true,
+      returnDocument: 'after',
       lean: true,
     },
   ).exec();
@@ -534,7 +534,7 @@ export async function updateById(
   const doc = await Page.findByIdAndUpdate(
     new Types.ObjectId(id),
     { $set },
-    { new: true, lean: true },
+    { returnDocument: 'after', lean: true },
   ).exec();
 
   if (doc === null) {
@@ -594,7 +594,7 @@ export async function publishById(
   const doc = await Page.findByIdAndUpdate(
     new Types.ObjectId(id),
     { $set },
-    { new: true, lean: true },
+    { returnDocument: 'after', lean: true },
   ).exec();
 
   if (doc === null) {
@@ -639,7 +639,7 @@ export async function unpublishById(
   const doc = await Page.findByIdAndUpdate(
     new Types.ObjectId(id),
     { $set },
-    { new: true, lean: true },
+    { returnDocument: 'after', lean: true },
   ).exec();
 
   if (doc === null) {
@@ -678,7 +678,7 @@ export async function renameSlug(
   const doc = await Page.findByIdAndUpdate(
     new Types.ObjectId(id),
     { $set: { slug: newSlug, updatedBy } },
-    { new: true, lean: true },
+    { returnDocument: 'after', lean: true },
   ).exec();
 
   if (doc === null) {

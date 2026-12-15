@@ -134,9 +134,7 @@ const recordUploadSchema = z.object({
     .url('secureUrl must be a valid URL')
     .max(2000, 'secureUrl is too long'),
   resourceType: z.enum(['image', 'video', 'raw'], {
-    errorMap: () => ({
-      message: 'resourceType must be one of: image, video, raw',
-    }),
+    error: 'resourceType must be one of: image, video, raw',
   }),
   bytes: z
     .number()

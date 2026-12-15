@@ -95,7 +95,10 @@ import type { RequestHandler } from 'express';
  */
 export const listCitiesQuerySchema = z.object({
   countryCode: z
-    .string({ required_error: 'countryCode is required' })
+    .string({
+      error: (issue) =>
+        issue.input === undefined ? 'countryCode is required' : undefined,
+    })
     .trim()
     .toUpperCase()
     .length(2, 'countryCode must be exactly 2 characters')

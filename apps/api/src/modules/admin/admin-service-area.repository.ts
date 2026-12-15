@@ -452,7 +452,7 @@ export async function setAreaPaused(
       serviceId: new Types.ObjectId(serviceId),
     },
     { $set: { isPaused } },
-    { new: true, runValidators: true },
+    { returnDocument: 'after', runValidators: true },
   )
     .select('_id')
     .lean<{ _id: Types.ObjectId } | null>()

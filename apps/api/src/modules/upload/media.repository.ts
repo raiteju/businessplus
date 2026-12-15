@@ -50,9 +50,9 @@
  * FILTER BUILDER DISCIPLINE
  *
  *   Builders return `Record<string, unknown>` -- NOT
- *   `FilterQuery<MediaAssetDoc>` -- because the `resourceType: { $in:
+ *   `QueryFilter<MediaAssetDoc>` -- because the `resourceType: { $in:
  *   [...] }` form that `applyResourceTypeFilter` constructs trips
- *   Mongoose's `FilterQuery` narrowing on array fields. Same
+ *   Mongoose's `QueryFilter` narrowing on array fields. Same
  *   reasoning as the review repository's `applyRatingRange`. The
  *   untyped record is the correct intermediate; `Model.find()`
  *   accepts it directly.
@@ -329,7 +329,7 @@ export async function softDeleteForOwner(
   return MediaAsset.findOneAndUpdate(
     { _id: id, ownerId, deletedAt: null },
     { $set: { deletedAt: new Date() } },
-    { new: true },
+    { returnDocument: 'after' },
   )
     .lean<LeanMediaAsset | null>()
     .exec();

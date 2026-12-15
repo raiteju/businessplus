@@ -248,7 +248,7 @@ async function main(): Promise<void> {
       },
       {
         upsert: true,
-        new: true,
+        returnDocument: 'after',
         setDefaultsOnInsert: true,
         includeResultMetadata: true,
       },

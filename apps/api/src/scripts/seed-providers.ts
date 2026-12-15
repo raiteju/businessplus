@@ -453,7 +453,7 @@ async function ensureProviderProfile(
         userId,
       },
     },
-    { upsert: true, new: true, setDefaultsOnInsert: true },
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
   )
     .select('_id')
     .lean<{ _id: Types.ObjectId } | null>()

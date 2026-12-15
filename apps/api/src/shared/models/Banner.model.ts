@@ -203,12 +203,19 @@ const bannerSchema = new Schema<BannerSchema>(
       type: Date,
       required: [true, 'endsAt is required'],
       validate: {
-        validator(this: BannerSchema, v: Date): boolean {
-          // Compare against this.startsAt on the same document. Using
-          // `this` inside the validator (rather than a `$where`-style
-          // document validator) is the standard Mongoose pattern and
-          // works for both .save() and .create().
-          return v.getTime() > this.startsAt.getTime();
+        validator(this: unknown, v: Date): boolean {
+          // On .save() / .create() `this` is the document, so compare
+          // against its startsAt. Update validators (runValidators on
+          // findOneAndUpdate) run without the document -- `this` is the
+          // query or undefined -- so there is nothing to compare here;
+          // admin-banner.service checks the effective window itself
+          // (BANNER_INVALID_WINDOW) before every update.
+          const startsAt =
+            this !== null && typeof this === 'object' && 'startsAt' in this
+              ? (this as { startsAt?: unknown }).startsAt
+              : undefined;
+          if (!(startsAt instanceof Date)) return true;
+          return v.getTime() > startsAt.getTime();
         },
         message: 'endsAt must be strictly after startsAt',
       },

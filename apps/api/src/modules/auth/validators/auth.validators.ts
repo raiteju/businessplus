@@ -79,7 +79,10 @@ import { z } from 'zod';
  * bcrypt silently truncate.
  */
 const passwordSchema = z
-  .string({ required_error: 'Password is required' })
+  .string({
+    error: (issue) =>
+      issue.input === undefined ? 'Password is required' : undefined,
+  })
   .min(8, 'Password must be at least 8 characters')
   .max(72, 'Password must be at most 72 characters');
 
@@ -94,7 +97,10 @@ const passwordSchema = z
  * is the correct order.
  */
 const emailSchema = z
-  .string({ required_error: 'Email is required' })
+  .string({
+    error: (issue) =>
+      issue.input === undefined ? 'Email is required' : undefined,
+  })
   .trim()
   .min(1, 'Email is required')
   .max(254, 'Email is too long')
@@ -106,7 +112,10 @@ const emailSchema = z
  * schema's constraints.
  */
 const nameSchema = z
-  .string({ required_error: 'Name is required' })
+  .string({
+    error: (issue) =>
+      issue.input === undefined ? 'Name is required' : undefined,
+  })
   .trim()
   .min(1, 'Name is required')
   .max(120, 'Name must be at most 120 characters');
@@ -128,7 +137,7 @@ export const registerSchema = z
     password: passwordSchema,
     name: nameSchema,
     role: z.enum(['customer', 'provider'], {
-      errorMap: () => ({ message: 'Role must be customer or provider' }),
+      error: 'Role must be customer or provider',
     }),
   })
   .strict();
@@ -148,7 +157,10 @@ export const loginSchema = z
   .object({
     email: emailSchema,
     password: z
-      .string({ required_error: 'Password is required' })
+      .string({
+        error: (issue) =>
+          issue.input === undefined ? 'Password is required' : undefined,
+      })
       .min(1, 'Password is required'),
   })
   .strict();
@@ -166,7 +178,10 @@ export type LoginBody = z.infer<typeof loginSchema>;
 export const googleLoginSchema = z
   .object({
     idToken: z
-      .string({ required_error: 'ID token is required' })
+      .string({
+        error: (issue) =>
+          issue.input === undefined ? 'ID token is required' : undefined,
+      })
       .min(1, 'ID token is required'),
   })
   .strict();
@@ -196,7 +211,10 @@ export type ForgotPasswordBody = z.infer<typeof forgotPasswordSchema>;
 export const resetPasswordSchema = z
   .object({
     token: z
-      .string({ required_error: 'Reset token is required' })
+      .string({
+        error: (issue) =>
+          issue.input === undefined ? 'Reset token is required' : undefined,
+      })
       .min(1, 'Reset token is required'),
     password: passwordSchema,
   })
@@ -214,7 +232,10 @@ export type ResetPasswordBody = z.infer<typeof resetPasswordSchema>;
 export const changePasswordSchema = z
   .object({
     currentPassword: z
-      .string({ required_error: 'Current password is required' })
+      .string({
+        error: (issue) =>
+          issue.input === undefined ? 'Current password is required' : undefined,
+      })
       .min(1, 'Current password is required'),
     newPassword: passwordSchema,
   })

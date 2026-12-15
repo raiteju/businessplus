@@ -156,7 +156,7 @@
  *   model exports.
  */
 
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 
 import { Banner, type BannerSchema } from '../../shared/models/Banner.model';
 
@@ -277,15 +277,15 @@ interface RawAggregationRow {
  * result rather than a `CastError`, which is the correct behavior
  * for a filter axis (an unparseable id cannot match any document).
  *
- * The returned object is `FilterQuery<BannerSchema>` for the
+ * The returned object is `QueryFilter<BannerSchema>` for the
  * `countDocuments` call site; `listAdminBanners` reuses the same
  * object inside the aggregation's `$match` stage, where the type is
  * looser. Both accept it without a cast.
  */
 function buildMatchStage(
   filter: AdminBannerFilter,
-): FilterQuery<BannerSchema> {
-  const q: FilterQuery<BannerSchema> = {};
+): QueryFilter<BannerSchema> {
+  const q: QueryFilter<BannerSchema> = {};
   if (filter.isActive !== undefined) {
     q.isActive = filter.isActive;
   }

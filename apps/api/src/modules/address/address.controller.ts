@@ -98,7 +98,10 @@ export const createAddressSchema = z.object({
     .max(60, 'label must be at most 60 characters')
     .optional(),
   streetAddress: z
-    .string({ required_error: 'streetAddress is required' })
+    .string({
+      error: (issue) =>
+        issue.input === undefined ? 'streetAddress is required' : undefined,
+    })
     .trim()
     .min(1, 'streetAddress cannot be empty')
     .max(240, 'streetAddress must be at most 240 characters'),

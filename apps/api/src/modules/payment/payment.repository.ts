@@ -389,7 +389,7 @@ export async function updateOrderStatus(
   return Order.findByIdAndUpdate(
     orderId,
     { $set },
-    { new: true, ...(session ? { session } : {}) },
+    { returnDocument: 'after', ...(session ? { session } : {}) },
   )
     .lean<LeanOrder>()
     .exec();
@@ -422,7 +422,7 @@ export async function attachPaypalOrderId(
   return Order.findByIdAndUpdate(
     orderId,
     { $set: { paypalOrderId: trimmed } },
-    { new: true, ...(session ? { session } : {}) },
+    { returnDocument: 'after', ...(session ? { session } : {}) },
   )
     .lean<LeanOrder>()
     .exec();
@@ -628,7 +628,7 @@ export async function updateTransactionStatus(
   return PaymentTransaction.findByIdAndUpdate(
     transactionId,
     { $set },
-    { new: true, ...(session ? { session } : {}) },
+    { returnDocument: 'after', ...(session ? { session } : {}) },
   )
     .lean<LeanPaymentTransaction>()
     .exec();
@@ -841,7 +841,7 @@ export async function markWebhookProcessed(
   return WebhookEvent.findByIdAndUpdate(
     webhookId,
     { $set },
-    { new: true, ...(session ? { session } : {}) },
+    { returnDocument: 'after', ...(session ? { session } : {}) },
   )
     .lean<LeanWebhookEvent>()
     .exec();
@@ -870,7 +870,7 @@ export async function markWebhookFailed(
         processingError: errorMessage,
       },
     },
-    { new: true, ...(session ? { session } : {}) },
+    { returnDocument: 'after', ...(session ? { session } : {}) },
   )
     .lean<LeanWebhookEvent>()
     .exec();

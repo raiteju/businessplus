@@ -480,7 +480,7 @@ export async function grantCredits(
   //
   // The returned document is discarded — the transactional
   // `creditWalletAtomically` below re-reads the post-credit wallet
-  // (with `{ new: true }`), so there is no need to thread the value
+  // (with `{ returnDocument: 'after' }`), so there is no need to thread the value
   // through.
   await ensureWallet(providerId);
 

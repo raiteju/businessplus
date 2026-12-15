@@ -352,7 +352,7 @@ export async function updateSingleton(
   const updated = await HomepageConfig.findByIdAndUpdate(
     HOMEPAGE_CONFIG_SINGLETON_ID,
     { $set: patch },
-    { new: true, runValidators: true },
+    { returnDocument: 'after', runValidators: true },
   )
     .lean<HomepageConfigRow | null>()
     .exec();
