@@ -83,10 +83,13 @@ export async function fetchProviderQuotations(
   return toPage<QuotationProviderRow>(payload, 'quotations', page, pageSize);
 }
 
-/** "Al Barsha · 2.4 km" — same as the website's lead rows. */
+/**
+ * "Al Barsha · 2.4 km". Under 1 km shows "under 1 km": exact metres say
+ * nothing useful to the provider and reveal more about the customer's spot.
+ */
 export function leadLocation(lead: ProviderLeadView): string {
   const place = lead.address.area ?? lead.address.cityName;
   const m = lead.address.distanceMeters;
-  const distance = m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`;
+  const distance = m < 1000 ? 'under 1 km' : `${(m / 1000).toFixed(1)} km`;
   return `${place} · ${distance}`;
 }
