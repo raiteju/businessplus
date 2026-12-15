@@ -1316,6 +1316,7 @@ function toProviderLeadView(
     formData: isInactive ? {} : item.formData,
     customerNote: isFull ? qr.customerNote : null,
     attachmentCount: item.attachmentPublicIds.length,
+    attachmentPublicIds: isInactive ? [] : [...item.attachmentPublicIds],
     canRespond,
     cannotRespondReason,
     state: assignment.state as LeadState,

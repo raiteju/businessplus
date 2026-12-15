@@ -15,7 +15,7 @@
  *     - Customer's masked address (per tier)
  *     - Form data the customer submitted (service-specific answers)
  *     - Customer note (if the tier reveals it)
- *     - Attachment count (attachments themselves are a future slice)
+ *     - Attachments (thumbnails; hidden for the inactive tier)
  *     - Distance and expiry
  *     - Current state pill
  *
@@ -107,6 +107,7 @@ import type {
 
 import { DeclineLeadButton } from '../../../../../components/provider/DeclineLeadButton';
 import { QuotationForm } from '../../../../../components/provider/QuotationForm';
+import { AttachmentGrid } from '../../../../../components/shared/AttachmentGrid';
 import { getCurrentUser } from '../../../../../lib/auth';
 import { fetchAllCitiesGrouped } from '../../../../../lib/geo';
 import {
@@ -268,11 +269,21 @@ export default async function LeadDetailPage({
 
           {lead.attachmentCount > 0 && (
             <div className={styles.leadField}>
-              <span className={styles.leadFieldLabel}>Attachments</span>
-              <span className={styles.leadFieldValue}>
-                {lead.attachmentCount}{' '}
-                {lead.attachmentCount === 1 ? 'file' : 'files'} attached
-              </span>
+              {/* AttachmentGrid renders its own "Attachments (n)" heading. */}
+              {lead.attachmentPublicIds.length > 0 ? (
+                <AttachmentGrid
+                  attachmentPublicIds={lead.attachmentPublicIds}
+                />
+              ) : (
+                <>
+                  <span className={styles.leadFieldLabel}>Attachments</span>
+                  <span className={styles.leadFieldValue}>
+                    {lead.attachmentCount}{' '}
+                    {lead.attachmentCount === 1 ? 'file' : 'files'} attached
+                    {' '}- upgrade your plan to view them
+                  </span>
+                </>
+              )}
             </div>
           )}
 

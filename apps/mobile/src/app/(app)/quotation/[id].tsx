@@ -2,6 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useCallback } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
+import { AttachmentGallery } from '@/components/AttachmentGallery';
 import { Button } from '@/components/ui/Button';
 import { FormError } from '@/components/ui/FormError';
 import { Screen } from '@/components/ui/Screen';
@@ -76,9 +77,7 @@ export default function QuotationDetailScreen() {
       {q.attachmentPublicIds.length > 0 && (
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Attachments</Text>
-          <Text style={styles.body}>
-            {q.attachmentPublicIds.length} {q.attachmentPublicIds.length === 1 ? 'file' : 'files'} attached
-          </Text>
+          <AttachmentGallery publicIds={q.attachmentPublicIds} />
         </View>
       )}
 

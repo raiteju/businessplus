@@ -4,6 +4,7 @@ import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View 
 
 import type { DateFormField, DurationUnit, MediaAsset, ProviderLeadView } from '@businessplus/shared-types';
 
+import { AttachmentGallery } from '@/components/AttachmentGallery';
 import { AttachmentPicker } from '@/components/AttachmentPicker';
 import { FormFieldInput } from '@/components/form/FormFieldInput';
 import { Button } from '@/components/ui/Button';
@@ -151,7 +152,14 @@ export default function LeadDetailScreen() {
         )}
         {!!lead.customerNote?.trim() && <Field label="Customer note" value={lead.customerNote} />}
         {lead.attachmentCount > 0 && (
-          <Row label="Attachments" value={`${lead.attachmentCount} ${lead.attachmentCount === 1 ? 'file' : 'files'}`} />
+          <View style={styles.field}>
+            <Text style={styles.key}>Attachments ({lead.attachmentCount})</Text>
+            {lead.attachmentPublicIds.length > 0 ? (
+              <AttachmentGallery publicIds={lead.attachmentPublicIds} />
+            ) : (
+              <Text style={styles.value}>Upgrade your plan to view the customer’s photos.</Text>
+            )}
+          </View>
         )}
         <Row label="Respond by" value={formatDateTime(lead.expiresAt)} />
       </View>

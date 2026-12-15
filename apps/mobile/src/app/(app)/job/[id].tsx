@@ -5,6 +5,7 @@ import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View 
 
 import type { Quotation, QuoteRequest, QuoteRequestItem } from '@businessplus/shared-types';
 
+import { AttachmentGallery } from '@/components/AttachmentGallery';
 import { StatusPill } from '@/components/StatusPill';
 import { Button } from '@/components/ui/Button';
 import { FormError } from '@/components/ui/FormError';
@@ -248,6 +249,13 @@ function QuotationCard({ quotation: q, locked, onChanged }: { quotation: Quotati
         </Pressable>
       )}
 
+      {q.attachmentPublicIds.length > 0 && (
+        <View style={styles.attachments}>
+          <Text style={styles.attachmentsTitle}>Attachments ({q.attachmentPublicIds.length})</Text>
+          <AttachmentGallery publicIds={q.attachmentPublicIds} />
+        </View>
+      )}
+
       {expanded && (q.inclusions.length > 0 || q.exclusions.length > 0) && (
         <View style={styles.lists}>
           {q.inclusions.map((x) => (
@@ -334,6 +342,8 @@ function ReviewBox({ quotationId, providerName, onDone }: { quotationId: string;
 }
 
 const styles = StyleSheet.create({
+  attachments: { gap: 8 },
+  attachmentsTitle: { fontSize: 14, fontWeight: '600', color: colors.label },
   loader: { paddingTop: 32 },
   flex: { flex: 1 },
   block: { gap: 12 },

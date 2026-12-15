@@ -266,10 +266,20 @@ export interface ProviderLeadView {
   readonly customerNote: string | null;
 
   /**
-   * Number of attachment URLs. The attachments themselves are served
-   * through signed Cloudinary URLs that expire.
+   * Number of files the customer attached to this item.
    */
   readonly attachmentCount: number;
+
+  /**
+   * Cloudinary publicIds of the customer's attachments, in the order
+   * they were added. Clients build image/file URLs from these, the
+   * same way quotation attachments are shown to customers.
+   *
+   * Empty for the `inactive` tier, which also sees no form answers.
+   * Every id was verified at upload time to be a live asset in the
+   * customer's own media library.
+   */
+  readonly attachmentPublicIds: readonly string[];
 
   /**
    * Whether this provider is allowed to submit a quotation for this
