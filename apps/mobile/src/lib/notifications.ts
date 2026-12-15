@@ -103,6 +103,7 @@ export type NotificationTarget =
   | { pathname: '/job/[id]'; params: { id: string } }
   | { pathname: '/lead/[id]'; params: { id: string } }
   | { pathname: '/quotation/[id]'; params: { id: string } }
+  | { pathname: '/review/[id]'; params: { id: string } }
   | { pathname: '/' }
   | { pathname: '/jobs' }
   | { pathname: '/leads' }
@@ -125,6 +126,8 @@ export function notificationTarget(deepLink: string | null): NotificationTarget 
   const quotation = /^\/provider\/quotations\/([A-Za-z0-9_-]{1,64})\/?$/.exec(path);
   if (quotation?.[1]) return { pathname: '/quotation/[id]', params: { id: quotation[1] } };
   if (path === '/provider/quotations' || path === '/provider/quotations/') return { pathname: '/quotations' };
+  const review = /^\/provider\/reviews\/([A-Za-z0-9_-]{1,64})\/?$/.exec(path);
+  if (review?.[1]) return { pathname: '/review/[id]', params: { id: review[1] } };
   if (path === '/provider/leads' || path === '/provider' || path === '/provider/') {
     return { pathname: path === '/provider/leads' ? '/leads' : '/' };
   }
