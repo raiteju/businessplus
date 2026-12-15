@@ -179,6 +179,28 @@ export async function findLiveByOwnerAndId(
 }
 
 /**
+ * How many of `publicIds` are live assets owned by `ownerId`.
+ *
+ * Used to prove that every attachment id a caller sends (quotation
+ * attachments, cart attachments) comes from the caller's OWN media
+ * library. The caller must pass a de-duplicated list; the service
+ * compares the count with the list length.
+ */
+export async function countLiveOwnedByPublicIds(
+  ownerId: string,
+  publicIds: readonly string[],
+): Promise<number> {
+  if (publicIds.length === 0) {
+    return 0;
+  }
+  return MediaAsset.countDocuments({
+    ownerId,
+    publicId: { $in: [...publicIds] },
+    deletedAt: null,
+  }).exec();
+}
+
+/**
  * Platform-wide lookup of a live asset by publicId.
  *
  * Deliberately NOT owner-scoped -- see file header "OWNERSHIP". Called

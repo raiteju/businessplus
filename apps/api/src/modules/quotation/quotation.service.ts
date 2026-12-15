@@ -146,6 +146,7 @@ import {
 } from '../matching/matching.service';
 import * as providerRepo from '../provider/provider.repository';
 import { consumeResponseForQuotation } from '../subscription/subscription.service';
+import { assertOwnsMedia } from '../upload/media.service';
 
 import * as repo from './quotation.repository';
 
@@ -221,6 +222,9 @@ export async function createQuotation(
       code: 'INVALID_INPUT',
     });
   }
+
+  // Attachments must come from the provider's own media library.
+  await assertOwnsMedia(providerId, input.attachmentPublicIds);
 
   const validUntilDate = new Date(input.validUntil);
   if (Number.isNaN(validUntilDate.getTime())) {

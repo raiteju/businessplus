@@ -167,6 +167,7 @@ import { tryGetRedisClient } from '../../config/redis';
 import { ApiError } from '../../shared/core/ApiError';
 
 import * as catalogRepo from '../catalog/catalog.repository';
+import { assertOwnsMedia } from '../upload/media.service';
 import * as repo from './cart.repository';
 
 import type {
@@ -564,6 +565,9 @@ export async function addItemToCart(
   cityId: string,
   input: AddToCartInput,
 ): Promise<Cart> {
+  // Attachments must come from the customer's own media library.
+  await assertOwnsMedia(userId, input.attachmentPublicIds);
+
   // Step 1 — service must exist and be active.
   const serviceLean = await catalogRepo.findActiveServiceById(input.serviceId);
   if (!serviceLean) {
@@ -685,6 +689,9 @@ export async function updateCartItem(
   itemId: string,
   patch: UpdateCartItemPatch,
 ): Promise<Cart> {
+  // Attachments must come from the customer's own media library.
+  await assertOwnsMedia(userId, patch.attachmentPublicIds);
+
   // If the customer is editing their answers, recompute formDisplay
   // against the live schema. Otherwise pass the patch through verbatim
   // — a patch that only updates attachments does not touch the display.

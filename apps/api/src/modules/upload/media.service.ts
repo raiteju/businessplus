@@ -460,6 +460,47 @@ function isDuplicateKeyError(err: unknown): boolean {
 // ─────────────────────────────────────────────────────────────
 
 /**
+ * Ensures every attachment id belongs to the caller: each must be a
+ * live asset in the caller's own media library, with no duplicates.
+ *
+ * SECURITY: without this, a caller could attach any publicId string
+ * -- another user's private photo, or an arbitrary path -- to a
+ * quotation or quote request, and our pages would render it.
+ *
+ * `undefined` or an empty list is allowed (attachments are optional).
+ *
+ * @throws {ApiError} 422 `ATTACHMENT_DUPLICATE` if an id repeats.
+ * @throws {ApiError} 422 `ATTACHMENT_NOT_OWNED` if any id is not a
+ *   live asset owned by `ownerId`.
+ */
+export async function assertOwnsMedia(
+  ownerId: string,
+  publicIds: readonly string[] | undefined,
+): Promise<void> {
+  if (publicIds === undefined || publicIds.length === 0) {
+    return;
+  }
+  const unique = new Set(publicIds);
+  if (unique.size !== publicIds.length) {
+    throw ApiError.unprocessableEntity(
+      'The same file was attached more than once',
+      ['Remove the duplicate attachment and try again.'],
+      { code: 'ATTACHMENT_DUPLICATE' },
+    );
+  }
+  const owned = await mediaRepo.countLiveOwnedByPublicIds(ownerId, [
+    ...unique,
+  ]);
+  if (owned !== unique.size) {
+    throw ApiError.unprocessableEntity(
+      'One or more attachments could not be found in your library',
+      ['Remove the missing attachment and upload it again.'],
+      { code: 'ATTACHMENT_NOT_OWNED' },
+    );
+  }
+}
+
+/**
  * Rejects a `POST /uploads/record` body unless it describes an asset
  * the caller really uploaded through a signature we issued:
  *
