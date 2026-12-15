@@ -59,6 +59,13 @@ const nextConfig = {
   // reasoning. Re-enable by adding:
   //
   //   experimental: { typedRoutes: true },
+
+  // Next.js 16.2+ prints every Server Function call WITH its arguments in
+  // the dev terminal -- e.g. signIn(email, password). Passwords must never
+  // reach a log, so this is off. Request lines (GET / POST) still log.
+  logging: {
+    serverFunctions: false,
+  },
 };
 
 export default nextConfig;
