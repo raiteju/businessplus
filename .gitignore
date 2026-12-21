@@ -115,3 +115,26 @@ deepseek_text_*.txt
 /cookies.txt
 /login-response.txt
 /qr-resp.txt
+
+# root scratch json files
+/addr-body.json
+/addresses.json
+/cart-body-2.json
+/cart-body.json
+/d.json
+/login-body.json
+/login-clean.json
+/login-response.json
+/login.json
+/me-response.json
+/qr-body.json
+/qr-detail.json
+/qr-list.json
+/refresh_old.json
+/register.json
+/reuse-new-response.json
+/reuse-new.json
+/reuse-old-response.json
+/reuse-old.json
+/reuse.json
+/services.json
