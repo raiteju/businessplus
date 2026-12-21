@@ -109,6 +109,15 @@ const WEB_URL = process.env.NEXT_PUBLIC_WEB_URL ?? 'http://localhost:3000';
 export const metadata: Metadata = {
   metadataBase: new URL(WEB_URL),
 
+  icons: {
+    icon: [
+      { url: '/favicon.ico', sizes: 'any' },
+      { url: '/brand/favicon.ico', type: 'image/x-icon' },
+    ],
+    shortcut: '/favicon.ico',
+    apple: '/brand/favicon.ico',
+  },
+
   /**
    * `title.template` applies the `%s · BusinessPlus` suffix to every
    * page that sets its own title. A page that exports no title falls
