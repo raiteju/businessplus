@@ -1,1 +1,0 @@
-{"success":true,"data":{"cart":{"id":"6aac2b4d28f2c7fb2557b522","userId":"6aaab1b1c89b39b0013e8709","cityId":"6aaae34f28f2c7fb254d640f","totalItemCount":0,"createdAt":"2026-09-17T18:02:52.627Z","updatedAt":"2026-09-17T18:16:06.626Z","groups":[]}},"message":"Cart cleared"}

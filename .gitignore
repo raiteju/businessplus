@@ -105,3 +105,13 @@ temp/
 .eslintcache
 deepseek_markdown_*.md
 deepseek_text_*.txt
+
+# scratch response files
+/addr-resp.txt
+/businessplus-folder-structure.txt
+/cart-resp.txt
+/check-out.txt
+/clear-resp.txt
+/cookies.txt
+/login-response.txt
+/qr-resp.txt
