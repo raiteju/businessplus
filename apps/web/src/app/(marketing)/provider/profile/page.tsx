@@ -113,6 +113,7 @@
 
 import type { Metadata } from 'next';
 
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 
 import type { City, ServiceCardData } from '@businessplus/shared-types';
@@ -120,10 +121,22 @@ import type { City, ServiceCardData } from '@businessplus/shared-types';
 import { ProviderProfileForm } from '../../../../components/provider/ProviderProfileForm';
 import { fetchServicesForCityAction } from '../../../../lib/actions/catalog.action';
 import { getCurrentUser } from '../../../../lib/auth';
+import { findCityBySlug, getDefaultCity } from '../../../../lib/cities';
 import { fetchAllCitiesGrouped } from '../../../../lib/geo';
 import { fetchProviderProfile } from '../../../../lib/provider';
 
 import styles from './page.module.css';
+
+/**
+ * ISO country of the visitor's selected city (the `bp_city` cookie),
+ * falling back to the default city. Used as the phone field's default
+ * dial code (Dubai -> AE -> +971).
+ */
+async function selectedCountryCode(): Promise<string> {
+  const slug = (await cookies()).get('bp_city')?.value;
+  const city = slug !== undefined ? findCityBySlug(slug) : null;
+  return (city ?? getDefaultCity()).countryCode;
+}
 
 // -----------------------------------------------------------------------------
 // Metadata
@@ -147,6 +160,8 @@ export default async function ProviderProfilePage() {
   if (user === null || user.role !== 'provider') {
     redirect('/');
   }
+
+  const countryCode = await selectedCountryCode();
 
   // Phase 1 -- three parallel reads.
   const [profile, cityGroups] = await Promise.all([
@@ -189,6 +204,8 @@ export default async function ProviderProfilePage() {
       <ProviderProfileForm
         userName={user.name}
         initialAvatarUrl={user.avatarUrl}
+        userPhone={user.phone}
+        countryCode={countryCode}
         initialProfile={profile}
         cityGroups={cityGroups}
         initialServices={currentServices}

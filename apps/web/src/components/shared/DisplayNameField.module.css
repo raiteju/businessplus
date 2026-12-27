@@ -85,6 +85,40 @@
   color: #047857;
 }
 
+/* PhoneField: fixed country-code prefix inside the input. */
+.inputGroup {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+
+.inputGroup .input {
+  width: 100%;
+}
+
+.prefix {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  transform: translateY(-50%);
+  font-size: 15px;
+  font-weight: 600;
+  color: #4b5563;
+  pointer-events: none;
+}
+
+.prefix + .input {
+  padding-left: 58px;
+}
+
+.hintMsg {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
 @media (max-width: 480px) {
   .row {
     flex-direction: column;

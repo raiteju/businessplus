@@ -9,17 +9,20 @@ type TextFieldProps = TextInputProps & {
   error?: string | null;
   /** Adds a show/hide button for passwords. */
   secureToggle?: boolean;
+  /** Fixed text shown inside the field before the input, e.g. "+971". */
+  prefix?: string | null;
 };
 
 /** The handle a ref gets (supports .focus()). */
 export type TextFieldHandle = ComponentRef<typeof TextInput>;
 
 export const TextField = forwardRef<TextFieldHandle, TextFieldProps>(function TextField(
-  { label, error, secureToggle = false, style, onFocus, onBlur, ...inputProps },
+  { label, error, secureToggle = false, prefix = null, style, onFocus, onBlur, ...inputProps },
   ref,
 ) {
   const [focused, setFocused] = useState(false);
   const [hidden, setHidden] = useState(true);
+  const [prefixWidth, setPrefixWidth] = useState(0);
 
   return (
     <View style={styles.field}>
@@ -41,11 +44,20 @@ export const TextField = forwardRef<TextFieldHandle, TextFieldProps>(function Te
           style={[
             styles.input,
             secureToggle && styles.inputWithToggle,
+            !!prefix && { paddingLeft: 16 + prefixWidth + 8 },
             focused && styles.inputFocused,
             !!error && styles.inputError,
             style,
           ]}
         />
+        {!!prefix && (
+          <Text
+            style={styles.prefix}
+            onLayout={(e) => setPrefixWidth(e.nativeEvent.layout.width)}
+            pointerEvents="none">
+            {prefix}
+          </Text>
+        )}
         {secureToggle && (
           <Pressable
             onPress={() => setHidden((v) => !v)}
@@ -78,6 +90,7 @@ const styles = StyleSheet.create({
   inputWithToggle: { paddingRight: 52 },
   inputFocused: { borderColor: colors.primary },
   inputError: { borderColor: colors.danger },
+  prefix: { position: 'absolute', left: 16, fontSize: 16, fontWeight: '600', color: colors.textSecondary },
   toggle: { position: 'absolute', right: 4, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   error: { fontSize: 13, color: colors.danger },
 });

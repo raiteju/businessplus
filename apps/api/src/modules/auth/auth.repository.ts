@@ -264,6 +264,17 @@ export async function setName(userId: string, name: string): Promise<void> {
   await User.updateOne({ _id: userId }, { $set: { name } }).exec();
 }
 
+/** Set or clear (null) the phone number. Already normalized by the validator. */
+export async function setPhone(
+  userId: string,
+  phone: string | null,
+): Promise<void> {
+  if (!Types.ObjectId.isValid(userId)) {
+    return;
+  }
+  await User.updateOne({ _id: userId }, { $set: { phone } }).exec();
+}
+
 export async function setAvatarUrl(
   userId: string,
   avatarUrl: string | null,

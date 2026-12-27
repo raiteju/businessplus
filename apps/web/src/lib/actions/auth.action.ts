@@ -584,6 +584,33 @@ export async function updateName(name: string): Promise<UpdateAvatarResult> {
 }
 
 // -----------------------------------------------------------------------------
+// updatePhone
+// -----------------------------------------------------------------------------
+
+/**
+ * Set or remove (empty string) the signed-in user's phone number
+ * (`PATCH /auth/me`). The API normalizes it to international format
+ * and rejects a number without a country code.
+ */
+export async function updatePhone(phone: string): Promise<UpdateAvatarResult> {
+  try {
+    const profile = await authedApiFetch<OwnProfile>('/auth/me', {
+      method: 'PATCH',
+      body: { phone },
+    });
+
+    revalidatePath('/', 'layout');
+
+    return { success: true, profile };
+  } catch (err) {
+    if (err instanceof ApiError) {
+      return { success: false, error: err.message, code: err.code };
+    }
+    throw err;
+  }
+}
+
+// -----------------------------------------------------------------------------
 // signOut
 // -----------------------------------------------------------------------------
 

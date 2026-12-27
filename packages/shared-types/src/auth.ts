@@ -153,6 +153,12 @@ export interface OwnProfile extends PublicUser {
   readonly lastLoginAt: string | null;
   readonly hasPassword: boolean;
   readonly hasGoogleLinked: boolean;
+  /**
+   * Optional phone in international format ("+971501234567"), or null.
+   * Not verified yet. Only the owner sees it here; others see it only
+   * under the paid-plan contact rules.
+   */
+  readonly phone: string | null;
 }
 
 // ─────────────────────────────────────────────────────────────

@@ -282,7 +282,7 @@ export const me = asyncHandler(async (req, res) => {
  * credential change and does not invalidate the session.
  */
 /**
- * `PATCH /auth/me` -- change the caller's display name.
+ * `PATCH /auth/me` -- change the caller's display name and/or phone.
  *
  * Returns the refreshed `OwnProfile`. Not a credential change, so the
  * session and refresh cookie are left alone.
@@ -291,7 +291,7 @@ export const updateProfile = asyncHandler(async (req, res) => {
   const user = requireAuth(req);
   const body = req.body as UpdateProfileBody;
 
-  const profile = await authService.updateName(user.userId, body.name);
+  const profile = await authService.updateProfile(user.userId, body);
 
   sendSuccess(res, profile, 'Profile updated');
 });

@@ -36,6 +36,20 @@ export function updateAvatar(publicId: string | null): Promise<OwnProfile> {
   return apiRequest<OwnProfile>('/api/v1/auth/me/avatar', { method: 'PATCH', json: { avatarUrl: publicId } });
 }
 
+/** The signed-in user's own profile, including private fields such as the phone number. */
+export function fetchOwnProfile(): Promise<OwnProfile> {
+  return apiRequest<OwnProfile>('/api/v1/auth/me');
+}
+
+/**
+ * Sets the phone number, or removes it with an empty string. The server strips
+ * spaces/dashes, stores international format and rejects a number without a
+ * country code. Same endpoint as the website.
+ */
+export function updatePhone(phone: string): Promise<OwnProfile> {
+  return apiRequest<OwnProfile>('/api/v1/auth/me', { method: 'PATCH', json: { phone } });
+}
+
 /** Changes the display name (1–120 characters). Same endpoint as the website. */
 export function updateName(name: string): Promise<OwnProfile> {
   return apiRequest<OwnProfile>('/api/v1/auth/me', { method: 'PATCH', json: { name } });

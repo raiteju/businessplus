@@ -890,13 +890,14 @@ export async function changePassword(
  * (unlikely) race where the user was deleted mid-request.
  */
 /**
- * Change the authenticated user's display name and return the
- * refreshed `OwnProfile`. Validation (trim, 1-120 chars) happens in
- * `updateProfileSchema`; the session is not affected.
+ * Change the authenticated user's display name and/or phone number and
+ * return the refreshed `OwnProfile`. Validation and normalization happen
+ * in `updateProfileSchema`; a field left `undefined` is not touched and
+ * `phone: null` removes the number. The session is not affected.
  */
-export async function updateName(
+export async function updateProfile(
   userId: string,
-  name: string,
+  changes: { readonly name?: string; readonly phone?: string | null },
 ): Promise<OwnProfile> {
   const existing = await authRepo.findById(userId);
   if (!existing) {
@@ -905,7 +906,12 @@ export async function updateName(
     });
   }
 
-  await authRepo.setName(userId, name);
+  if (changes.name !== undefined) {
+    await authRepo.setName(userId, changes.name);
+  }
+  if (changes.phone !== undefined) {
+    await authRepo.setPhone(userId, changes.phone);
+  }
 
   return getOwnProfile(userId);
 }
@@ -1029,6 +1035,7 @@ function toOwnProfile(user: LeanUser): OwnProfile {
     lastLoginAt: user.lastLoginAt ? user.lastLoginAt.toISOString() : null,
     hasPassword: user.passwordHash !== null && user.passwordHash !== undefined,
     hasGoogleLinked: providers.includes('google'),
+    phone: user.phone ?? null,
   };
 }
 

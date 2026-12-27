@@ -240,6 +240,7 @@ import { updateProviderProfile } from '../../lib/actions/provider.action';
 import type { CityGroup } from '../../lib/geo';
 import { DisplayNameField } from '../shared/DisplayNameField';
 import { MediaPicker } from '../shared/MediaPicker';
+import { PhoneField } from '../shared/PhoneField';
 import { UserAvatar } from '../shared/UserAvatar';
 
 import styles from './ProviderProfileForm.module.css';
@@ -276,6 +277,12 @@ interface ProviderProfileFormProps {
    */
   readonly initialAvatarUrl: string | null;
 
+  /** The provider's phone (international format), or null. Saves on its own. */
+  readonly userPhone: string | null;
+
+  /** ISO code of the selected city's country -- the phone's default dial code. */
+  readonly countryCode: string;
+
   readonly initialProfile: ProviderProfileView;
   readonly cityGroups: readonly CityGroup[];
   readonly initialServices: readonly ServiceCardData[];
@@ -288,6 +295,8 @@ interface ProviderProfileFormProps {
 export function ProviderProfileForm({
   userName,
   initialAvatarUrl,
+  userPhone,
+  countryCode,
   initialProfile,
   cityGroups,
   initialServices,
@@ -591,6 +600,16 @@ export function ProviderProfileForm({
           Shown to customers on your quotations and public profile.
         </p>
         <DisplayNameField initialName={userName} />
+      </section>
+
+      {/* -- Phone number (optional, saves on its own) -- */}
+      <section className={styles.section}>
+        <span className={styles.label}>Phone number</span>
+        <p className={styles.help}>
+          Optional. While you are on a paid plan, customers see it (with your
+          email) on your quotations. Include the country code.
+        </p>
+        <PhoneField initialPhone={userPhone} countryCode={countryCode} />
       </section>
 
       {/* -- City picker -- */}

@@ -270,17 +270,43 @@ export const updateAvatarSchema = z
 export type UpdateAvatarBody = z.infer<typeof updateAvatarSchema>;
 
 /**
- * Body for `PATCH /auth/me` -- change the caller's display name.
+ * Optional phone number, stored in international (E.164) format.
  *
- * Same rules as at registration (`nameSchema`: trimmed, 1-120 chars).
+ * Spaces, dashes, dots and brackets are removed and a leading "00"
+ * becomes "+", so "+971 50 123 4567" and "00971501234567" both
+ * store as "+971501234567". An empty string or `null` removes it.
+ * Not verified -- SMS verification is on hold until launch.
+ */
+const phoneSchema = z
+  .string()
+  .trim()
+  .max(30, 'Phone number is too long')
+  .transform((value) => value.replace(/[\s().-]/g, '').replace(/^00/, '+'))
+  .transform((value) => (value === '' ? null : value))
+  .refine(
+    (value) => value === null || /^\+[1-9]\d{7,14}$/.test(value),
+    'Enter the number with its country code, e.g. +971 50 123 4567',
+  )
+  .nullable();
+
+/**
+ * Body for `PATCH /auth/me` -- change the caller's display name and/or
+ * phone number. At least one of the two must be present.
+ *
+ * `name` follows the registration rules (`nameSchema`: trimmed, 1-120
+ * chars). `phone` follows `phoneSchema`; `null` or "" removes it.
  * `.strict()` rejects any other key, so this endpoint can never be used
  * to change email, role, status or anything else on the account.
  */
 export const updateProfileSchema = z
   .object({
-    name: nameSchema,
+    name: nameSchema.optional(),
+    phone: phoneSchema.optional(),
   })
-  .strict();
+  .strict()
+  .refine((body) => body.name !== undefined || body.phone !== undefined, {
+    message: 'Send a name or a phone number to update',
+  });
 
 export type UpdateProfileBody = z.infer<typeof updateProfileSchema>;
 

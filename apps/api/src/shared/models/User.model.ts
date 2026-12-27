@@ -122,6 +122,14 @@ export interface UserSchema {
   /** Absolute URL to a Cloudinary-hosted avatar, or null. */
   avatarUrl: string | null;
 
+  /**
+   * Optional phone in international format ("+971501234567"), or null.
+   * Set by the owner on their profile. NOT verified yet -- SMS
+   * verification is on hold until launch. Shared only under the
+   * paid-plan contact rules, never in PublicUser.
+   */
+  phone: string | null;
+
   /** bcrypt(password). Null for OAuth-only accounts. Not selected by default. */
   passwordHash: string | null;
 
@@ -194,6 +202,12 @@ const userSchema = new Schema<UserSchema>(
     avatarUrl: {
       type: String,
       default: null,
+    },
+    phone: {
+      type: String,
+      default: null,
+      trim: true,
+      maxlength: [16, 'phone must be at most 16 characters'],
     },
     passwordHash: {
       type: String,

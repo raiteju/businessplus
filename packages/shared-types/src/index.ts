@@ -57,6 +57,7 @@ export * from './notification';
 export * from './page';
 export * from './payment';
 export * from './platform-config';
+export * from './phone';
 export * from './pricing';
 export * from './provider';
 export * from './queues';

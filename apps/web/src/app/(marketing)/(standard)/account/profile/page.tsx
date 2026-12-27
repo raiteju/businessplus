@@ -85,12 +85,25 @@
 
 import type { Metadata } from 'next';
 
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 
 import { CustomerProfileForm } from '../../../../../components/marketing/CustomerProfileForm';
 import { getCurrentUser } from '../../../../../lib/auth';
+import { findCityBySlug, getDefaultCity } from '../../../../../lib/cities';
 
 import styles from './page.module.css';
+
+/**
+ * ISO country of the visitor's selected city (the `bp_city` cookie),
+ * falling back to the default city. Used as the phone field's default
+ * dial code (Dubai -> AE -> +971).
+ */
+async function selectedCountryCode(): Promise<string> {
+  const slug = (await cookies()).get('bp_city')?.value;
+  const city = slug !== undefined ? findCityBySlug(slug) : null;
+  return (city ?? getDefaultCity()).countryCode;
+}
 
 // -----------------------------------------------------------------------------
 // Metadata
@@ -112,6 +125,8 @@ export default async function AccountProfilePage() {
     redirect('/');
   }
 
+  const countryCode = await selectedCountryCode();
+
   return (
     <div className="container">
       <header className={styles.header}>
@@ -126,6 +141,8 @@ export default async function AccountProfilePage() {
         <CustomerProfileForm
           userName={user.name}
           userEmail={user.email}
+          userPhone={user.phone}
+          countryCode={countryCode}
           initialAvatarUrl={user.avatarUrl}
         />
       </div>

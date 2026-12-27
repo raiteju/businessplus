@@ -132,6 +132,7 @@ import type { MediaAsset } from '@businessplus/shared-types';
 import { updateAvatar } from '../../lib/actions/auth.action';
 import { DisplayNameField } from '../shared/DisplayNameField';
 import { MediaPicker } from '../shared/MediaPicker';
+import { PhoneField } from '../shared/PhoneField';
 import { UserAvatar } from '../shared/UserAvatar';
 
 import styles from './CustomerProfileForm.module.css';
@@ -155,6 +156,12 @@ interface CustomerProfileFormProps {
    */
   readonly userEmail: string;
 
+  /** The customer's phone (international format), or null. Optional. */
+  readonly userPhone: string | null;
+
+  /** ISO code of the selected city's country -- the phone's default dial code. */
+  readonly countryCode: string;
+
   /**
    * The customer's current avatar -- a Cloudinary public_id, an
    * absolute URL (Google OAuth `picture` claim), or `null`. Passed
@@ -171,6 +178,8 @@ interface CustomerProfileFormProps {
 export function CustomerProfileForm({
   userName,
   userEmail,
+  userPhone,
+  countryCode,
   initialAvatarUrl,
 }: CustomerProfileFormProps) {
   const router = useRouter();
@@ -320,6 +329,21 @@ export function CustomerProfileForm({
           Shown in the header and on the reviews you write.
         </p>
         <DisplayNameField initialName={userName} />
+      </section>
+
+      {/* -- Phone number (optional) -- */}
+      <section
+        className={styles.section}
+        aria-labelledby="profile-phone-heading"
+      >
+        <h2 id="profile-phone-heading" className={styles.sectionTitle}>
+          Phone number
+        </h2>
+        <p className={styles.help}>
+          Optional. Shared, with your email, only with providers on a paid
+          plan who receive your request. Include the country code.
+        </p>
+        <PhoneField initialPhone={userPhone} countryCode={countryCode} />
       </section>
 
       {/* -- Account details (email is read-only) -- */}
