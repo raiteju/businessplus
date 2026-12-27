@@ -354,6 +354,33 @@ export function QuotationCard({ quotation }: QuotationCardProps) {
         </div>
       )}
 
+      {/* -- Provider contact (paid providers, or once accepted) -- */}
+      {quotation.providerContact ? (
+        <div className={styles.contactSection}>
+          <span className={styles.contactLabel}>Contact provider</span>
+          <div className={styles.contactLinks}>
+            {quotation.providerContact.phone !== null && (
+              <a
+                href={`tel:${quotation.providerContact.phone}`}
+                className={styles.contactLink}
+              >
+                {quotation.providerContact.phone}
+              </a>
+            )}
+            <a
+              href={`mailto:${quotation.providerContact.email}`}
+              className={styles.contactLink}
+            >
+              {quotation.providerContact.email}
+            </a>
+          </div>
+        </div>
+      ) : quotation.contactLocked === true ? (
+        <p className={styles.contactLocked}>
+          Contact details are shared after you accept this quotation.
+        </p>
+      ) : null}
+
       {/* -- Error banner -- */}
       {error !== null && (
         <div role="alert" className={styles.errorBanner}>

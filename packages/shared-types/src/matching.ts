@@ -297,6 +297,24 @@ export interface ProviderLeadView {
   readonly state: LeadState;
   readonly assignedAt: string;
   readonly expiresAt: string;
+
+  /**
+   * The customer's contact details. Present only while the provider has
+   * an active paid plan (Limited or Full); null otherwise -- free and
+   * credits-only providers never receive them. Shown as soon as the
+   * lead arrives.
+   */
+  readonly customerContact: LeadCustomerContact | null;
+}
+
+/**
+ * Customer contact details on a lead, for paid providers only.
+ */
+export interface LeadCustomerContact {
+  readonly name: string;
+  readonly email: string;
+  /** International format ("+971501234567"), or null if not given. */
+  readonly phone: string | null;
 }
 
 /**

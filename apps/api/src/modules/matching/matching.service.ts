@@ -194,6 +194,7 @@ import { QuoteRequest } from '../../shared/models/QuoteRequest.model';
 import { enqueue } from '../../shared/queue/bullmq-producer';
 
 import * as providerRepo from '../provider/provider.repository';
+import { hasPaidPlan, loadContactCards } from '../subscription/contact-access';
 
 import {
   countActiveAssignments,
@@ -210,6 +211,7 @@ import {
 } from './matching.repository';
 
 import type {
+  LeadCustomerContact,
   LeadState,
   MatchingWeights,
   Paginated,
@@ -1067,13 +1069,25 @@ export async function listProviderLeads(
 
   const qrMap = await loadQuoteRequestMap(qrIds);
 
+  // Paid-plan contact sharing -- see subscription/contact-access.ts.
+  const contacts = (await hasPaidPlan(userId))
+    ? await loadContactCards(
+        [...qrMap.values()].map((qr) => qr.customerId.toString()),
+      )
+    : null;
+
   const items: ProviderLeadView[] = [];
   for (const assignment of result.items) {
     const qr = qrMap.get(assignment.quoteRequestId.toString());
     if (!qr) {
       continue;
     }
-    const view = toProviderLeadView(assignment, qr, profile.tier);
+    const view = toProviderLeadView(
+      assignment,
+      qr,
+      profile.tier,
+      contacts?.get(qr.customerId.toString()) ?? null,
+    );
     if (view) {
       items.push(view);
     }
@@ -1133,7 +1147,14 @@ export async function getProviderLeadDetail(
     throw ApiError.notFound('Lead not found', { code: 'LEAD_NOT_FOUND' });
   }
 
-  const view = toProviderLeadView(assignment, qr, profile.tier);
+  // Paid-plan contact sharing -- see subscription/contact-access.ts.
+  const customerContact = (await hasPaidPlan(userId))
+    ? ((await loadContactCards([qr.customerId.toString()])).get(
+        qr.customerId.toString(),
+      ) ?? null)
+    : null;
+
+  const view = toProviderLeadView(assignment, qr, profile.tier, customerContact);
   if (view === null) {
     throw ApiError.notFound('Lead not found', { code: 'LEAD_NOT_FOUND' });
   }
@@ -1270,6 +1291,7 @@ function toProviderLeadView(
   assignment: LeadAssignmentDocument,
   qr: QuoteRequestSchema,
   tier: SubscriptionTier,
+  customerContact: LeadCustomerContact | null,
 ): ProviderLeadView | null {
   const item = qr.items.find((i) => i.id === assignment.itemId.toString());
   if (!item) {
@@ -1322,6 +1344,7 @@ function toProviderLeadView(
     state: assignment.state as LeadState,
     assignedAt: assignment.createdAt.toISOString(),
     expiresAt: qr.expiresAt.toISOString(),
+    customerContact,
   };
 }
 

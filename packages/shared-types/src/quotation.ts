@@ -261,6 +261,26 @@ export interface Quotation {
 
   readonly createdAt: string;
   readonly updatedAt: string;
+
+  /**
+   * CUSTOMER-FACING ONLY (absent on provider-facing responses).
+   *
+   * The provider's contact details, shared when the provider has an
+   * active paid plan or once the customer has accepted this quotation.
+   * Null otherwise, with `contactLocked: true` so the UI can say
+   * "Contact details are shared after you accept this quotation".
+   */
+  readonly providerContact?: QuotationProviderContact | null;
+  readonly contactLocked?: boolean;
+}
+
+/**
+ * A provider's contact details as shown to a customer.
+ */
+export interface QuotationProviderContact {
+  readonly email: string;
+  /** International format ("+971501234567"), or null if not given. */
+  readonly phone: string | null;
 }
 
 // -----------------------------------------------------------------------------
@@ -325,6 +345,9 @@ export interface QuotationCustomerRow {
   readonly messagePreview: string;
   readonly attachmentPublicIds: readonly string[];
   readonly submittedAt: string;
+  /** See `Quotation.providerContact` -- paid providers / accepted quotes. */
+  readonly providerContact?: QuotationProviderContact | null;
+  readonly contactLocked?: boolean;
 }
 
 // -----------------------------------------------------------------------------

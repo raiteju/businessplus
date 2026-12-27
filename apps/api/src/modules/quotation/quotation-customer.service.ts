@@ -159,6 +159,7 @@ import {
   type MatchingDeps,
 } from '../matching/matching.service';
 import * as quoteRequestRepo from '../quote-request/quote-request.repository';
+import { hasPaidPlan, loadContactCards } from '../subscription/contact-access';
 
 import * as quotationRepo from './quotation.repository';
 
@@ -263,7 +264,7 @@ export async function listQuotationsForItem(
     quoteRequestId,
     itemId,
   );
-  return rows.map(toQuotationView);
+  return withProviderContacts(rows.map(toQuotationView));
 }
 
 // -----------------------------------------------------------------------------
@@ -281,7 +282,7 @@ export async function viewQuotation(
   const quotation = await loadOwnedQuotation(quotationId, customerId);
 
   if (quotation.status !== 'submitted') {
-    return toQuotationView(quotation);
+    return withProviderContact(toQuotationView(quotation));
   }
 
   const updated = await quotationRepo.updateQuotationStatus(quotationId, {
@@ -293,7 +294,7 @@ export async function viewQuotation(
       code: 'QUOTATION_NOT_FOUND',
     });
   }
-  return toQuotationView(updated);
+  return withProviderContact(toQuotationView(updated));
 }
 
 /**
@@ -402,7 +403,7 @@ export async function acceptQuotation(
     item.awardedQuotationId.toString() === quotationId
   ) {
     return {
-      quotation: toQuotationView(quotation),
+      quotation: await withProviderContact(toQuotationView(quotation)),
       siblingsRejected: 0,
     };
   }
@@ -569,7 +570,7 @@ export async function acceptQuotation(
 
   // -- 13. Return --
   return {
-    quotation: toQuotationView(acceptedQuotation),
+    quotation: await withProviderContact(toQuotationView(acceptedQuotation)),
     siblingsRejected,
   };
 }
@@ -691,6 +692,46 @@ async function enqueueQuotationDecisionNotifications(
  * `EstimatedDuration` field-for-field. See the Quotation model header
  * for the structure rationale.
  */
+/**
+ * Add the provider's contact details (or the locked flag) to quotations
+ * shown to the customer. Shared when the provider has an active paid
+ * plan or the quotation is accepted -- see subscription/contact-access.ts.
+ */
+async function withProviderContacts(
+  views: readonly Quotation[],
+): Promise<readonly Quotation[]> {
+  const providerIds = [...new Set(views.map((v) => v.providerId))];
+  const paid = new Map<string, boolean>();
+  await Promise.all(
+    providerIds.map(async (id) => {
+      paid.set(id, await hasPaidPlan(id));
+    }),
+  );
+
+  const shareable = (v: Quotation): boolean =>
+    paid.get(v.providerId) === true || v.status === 'accepted';
+
+  const cards = await loadContactCards(
+    views.filter(shareable).map((v) => v.providerId),
+  );
+
+  return views.map((v) => {
+    const card = shareable(v) ? cards.get(v.providerId) : undefined;
+    return card !== undefined
+      ? {
+          ...v,
+          providerContact: { email: card.email, phone: card.phone },
+          contactLocked: false,
+        }
+      : { ...v, providerContact: null, contactLocked: true };
+  });
+}
+
+async function withProviderContact(view: Quotation): Promise<Quotation> {
+  const [withContact] = await withProviderContacts([view]);
+  return withContact ?? view;
+}
+
 function toQuotationView(q: LeanQuotation): Quotation {
   return {
     id: q._id.toString(),

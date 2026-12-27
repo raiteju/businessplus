@@ -242,6 +242,54 @@
 }
 
 /* ---------------------------------------------------------------------
+ * Provider contact
+ * --------------------------------------------------------------------- */
+
+.contactSection {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px 14px;
+  background-color: #f0f6ff;
+  border: 1px solid #d6e4ff;
+  border-radius: 8px;
+}
+
+.contactLabel {
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.contactLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+
+.contactLink {
+  font-size: 14px;
+  font-weight: 500;
+  color: #0058f9;
+  text-decoration: none;
+  word-break: break-all;
+}
+
+.contactLink:hover {
+  text-decoration: underline;
+}
+
+.contactLocked {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+/* ---------------------------------------------------------------------
  * Error banner
  * --------------------------------------------------------------------- */
 

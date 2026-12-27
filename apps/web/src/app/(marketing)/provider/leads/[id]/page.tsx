@@ -233,6 +233,36 @@ export default async function LeadDetailPage({
             Customer request
           </h2>
 
+          {lead.customerContact !== null ? (
+            <div className={`${styles.leadField} ${styles.contactBox}`}>
+              <span className={styles.leadFieldLabel}>Customer contact</span>
+              <span className={styles.contactName}>
+                {lead.customerContact.name}
+              </span>
+              {lead.customerContact.phone !== null && (
+                <a
+                  href={`tel:${lead.customerContact.phone}`}
+                  className={styles.contactLink}
+                >
+                  {lead.customerContact.phone}
+                </a>
+              )}
+              <a
+                href={`mailto:${lead.customerContact.email}`}
+                className={styles.contactLink}
+              >
+                {lead.customerContact.email}
+              </a>
+            </div>
+          ) : (
+            <p className={styles.contactUpsell}>
+              Customer phone and email are shown on paid plans.{' '}
+              <a href="/provider/subscription" className={styles.contactLink}>
+                See plans
+              </a>
+            </p>
+          )}
+
           <div className={styles.leadField}>
             <span className={styles.leadFieldLabel}>Location</span>
             <span className={styles.leadFieldValue}>

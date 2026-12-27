@@ -203,6 +203,8 @@ function toCustomerRow(
     messagePreview: buildMessagePreview(quotation.message),
     attachmentPublicIds: quotation.attachmentPublicIds,
     submittedAt: quotation.createdAt,
+    providerContact: quotation.providerContact ?? null,
+    contactLocked: quotation.contactLocked ?? false,
   };
 }
 

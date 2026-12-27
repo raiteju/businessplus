@@ -257,6 +257,45 @@
 }
 
 /* ---------------------------------------------------------------------
+ * Customer contact (paid plans)
+ * --------------------------------------------------------------------- */
+
+.contactBox {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  background-color: #f0f6ff;
+  border: 1px solid #d6e4ff;
+  border-radius: 10px;
+}
+
+.contactName {
+  font-size: 16px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.contactLink {
+  font-size: 15px;
+  font-weight: 500;
+  color: #0058f9;
+  text-decoration: none;
+  word-break: break-all;
+}
+
+.contactLink:hover {
+  text-decoration: underline;
+}
+
+.contactUpsell {
+  margin: 0 0 20px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+/* ---------------------------------------------------------------------
  * Form data list
  * --------------------------------------------------------------------- */
 
