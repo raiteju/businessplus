@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -214,12 +214,18 @@ function QuotationCard({ quotation: q, locked, onChanged }: { quotation: Quotati
     <View style={[styles.quote, q.status === 'accepted' && styles.quoteAccepted]}>
       <View style={styles.quoteTop}>
         <View style={styles.flex}>
-          <View style={styles.providerRow}>
+          <Pressable
+            onPress={() => router.push({ pathname: '/providers/[id]', params: { id: q.provider.providerId } })}
+            hitSlop={6}
+            style={({ pressed }) => [styles.providerRow, pressed && styles.pressed]}
+            accessibilityRole="link"
+            accessibilityLabel={`View ${q.provider.businessName}’s profile`}>
             <Text style={styles.provider} numberOfLines={1}>
               {q.provider.businessName}
             </Text>
             {q.provider.verified && <Ionicons name="checkmark-circle" size={16} color={colors.primary} accessibilityLabel="Verified" />}
-          </View>
+            <Ionicons name="chevron-forward" size={16} color={colors.textTertiary} />
+          </Pressable>
           <Text style={styles.rating}>
             ★ {q.provider.rating.toFixed(1)} ({q.provider.reviewCount}) · {q.provider.completedJobCount} jobs done
           </Text>
@@ -361,6 +367,7 @@ const styles = StyleSheet.create({
   quoteAccepted: { borderColor: colors.success, borderWidth: 1.5 },
   quoteTop: { flexDirection: 'row', gap: 12 },
   providerRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  pressed: { opacity: 0.6 },
   provider: { flexShrink: 1, fontSize: 16, fontWeight: '600', color: colors.text },
   rating: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
   priceBox: { alignItems: 'flex-end' },
