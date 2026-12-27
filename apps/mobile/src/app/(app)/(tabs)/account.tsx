@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, type Href } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import { useState, type ComponentProps } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -7,6 +8,7 @@ import type { MediaAsset } from '@businessplus/shared-types';
 
 import { ChoiceSheet, LibrarySheet } from '@/components/AttachmentPicker';
 import { Avatar } from '@/components/Avatar';
+import { websiteUrl } from '@/components/Markdown';
 import { Button } from '@/components/ui/Button';
 import { Screen } from '@/components/ui/Screen';
 import { ScreenTitle } from '@/components/ui/ScreenTitle';
@@ -196,6 +198,7 @@ function HelpSection() {
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>Help & legal</Text>
       <View style={styles.menu}>
+        <MenuRow icon="bulb-outline" label="Tips & guides" url={websiteUrl('blog')} />
         <MenuRow icon="help-buoy-outline" label="Help desk" href={infoHref('help')} />
         <MenuRow icon="chatbubbles-outline" label="FAQ" href={infoHref('faq')} />
         <MenuRow icon="mail-outline" label="Contact us" href={infoHref('contact')} />
@@ -207,17 +210,34 @@ function HelpSection() {
   );
 }
 
-function MenuRow({ icon, label, href, last = false }: { icon: IconName; label: string; href: Href; last?: boolean }) {
+/** A menu row that opens an app screen (`href`) or a website page (`url`, shown in the in-app browser). */
+function MenuRow({
+  icon,
+  label,
+  href,
+  url,
+  last = false,
+}: {
+  icon: IconName;
+  label: string;
+  href?: Href;
+  url?: string;
+  last?: boolean;
+}) {
+  const open = () => {
+    if (url) void WebBrowser.openBrowserAsync(url);
+    else if (href) router.push(href);
+  };
   return (
     <Pressable
-      onPress={() => router.push(href)}
+      onPress={open}
       style={({ pressed }) => [styles.menuRow, !last && styles.divider, pressed && styles.pressed]}
       accessibilityRole="button">
       <View style={styles.menuIcon}>
         <Ionicons name={icon} size={20} color={colors.primary} />
       </View>
       <Text style={styles.menuLabel}>{label}</Text>
-      <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
+      <Ionicons name={url ? 'open-outline' : 'chevron-forward'} size={18} color={colors.textTertiary} />
     </Pressable>
   );
 }
