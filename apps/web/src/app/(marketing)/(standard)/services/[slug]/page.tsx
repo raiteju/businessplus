@@ -191,6 +191,9 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+
 import { PartnerCTA } from '../../../../../components/marketing/PartnerCTA';
 import { ServiceCard } from '../../../../../components/ServiceCard';
 import { ServiceQuoteForm } from '../../../../../components/ServiceQuoteForm';
@@ -378,13 +381,17 @@ export default async function ServiceDetailPage({
           <section className={styles.section}>
             <h2 className={styles.sectionTitle}>Description</h2>
             {/*
-              `description` is markdown in the contract. Rendering as
-              plain text for this slice; the markdown renderer (with
-              sanitization) lands with the content polish pass. The
-              wrapper class is what will carry rendered-Markdown
-              typography once that's in.
+              `description` is markdown in the contract. Rendered the same
+              way as the CMS pages (see `[...slug]/page.tsx`): react-markdown
+              builds React elements, never an HTML string, so raw HTML in
+              the text is shown as text and nothing is executed. The
+              `.description` class styles the generated tags.
             */}
-            <div className={styles.description}>{result.service.description}</div>
+            <div className={styles.description}>
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                {result.service.description}
+              </ReactMarkdown>
+            </div>
           </section>
 
           {/*

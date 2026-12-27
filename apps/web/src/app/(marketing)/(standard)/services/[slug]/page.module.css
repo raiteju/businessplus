@@ -177,7 +177,55 @@
   color: #4b5563;
   font-size: 15px;
   line-height: 1.7;
-  white-space: pre-line;
+}
+
+/* Markdown inside the description (react-markdown emits plain tags). */
+
+.description > :first-child {
+  margin-top: 0;
+}
+
+.description > :last-child {
+  margin-bottom: 0;
+}
+
+.description p {
+  margin: 0 0 12px;
+}
+
+.description h2,
+.description h3,
+.description h4 {
+  margin: 20px 0 8px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #111827;
+}
+
+.description ul,
+.description ol {
+  margin: 0 0 12px;
+  padding-left: 22px;
+}
+
+.description li {
+  margin: 0 0 4px;
+}
+
+.description strong {
+  font-weight: 700;
+  color: #111827;
+}
+
+.description em {
+  font-style: italic;
+}
+
+.description a {
+  color: #0058f9;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 /* ─────────────────────────────────────────────────────────────────────

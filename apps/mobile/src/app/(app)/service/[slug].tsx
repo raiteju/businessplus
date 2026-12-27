@@ -4,6 +4,7 @@ import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from 're
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CartButton } from '@/components/CartButton';
+import { Markdown } from '@/components/Markdown';
 import { BackButton } from '@/components/ui/BackButton';
 import { Button } from '@/components/ui/Button';
 import { useCity } from '@/context/city';
@@ -75,7 +76,7 @@ export default function ServiceScreen() {
             {!!service.description && (
               <View style={styles.section}>
                 <Text style={styles.sectionTitle}>About this service</Text>
-                <Text style={styles.text}>{service.description}</Text>
+                <Markdown source={service.description} />
               </View>
             )}
           </View>
