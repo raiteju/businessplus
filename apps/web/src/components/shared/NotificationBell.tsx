@@ -144,7 +144,7 @@ import { useRouter } from 'next/navigation';
 import type { Notification } from '@businessplus/shared-types';
 
 import { markNotificationsRead } from '../../lib/actions/notification.action';
-import { formatDateTime } from '../../lib/format';
+import { LocalTime } from '../shared/LocalTime';
 
 import styles from './NotificationBell.module.css';
 
@@ -393,7 +393,7 @@ export function NotificationBell({
                     <span className={styles.itemTitle}>{n.title}</span>
                     <span className={styles.itemBody}>{n.body}</span>
                     <span className={styles.itemTime}>
-                      {formatDateTime(n.createdAt)}
+                      <LocalTime iso={n.createdAt} />
                     </span>
                   </button>
                 </li>

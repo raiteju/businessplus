@@ -86,7 +86,7 @@ import type {
 } from '@businessplus/shared-types';
 
 import { formatMoney } from '../../lib/currency';
-import { formatDateTime } from '../../lib/format';
+import { LocalTime } from '../shared/LocalTime';
 
 import styles from './OrderRow.module.css';
 
@@ -167,7 +167,7 @@ export function OrderRow({ order }: OrderRowProps) {
           </div>
           <span className={styles.description}>{description}</span>
           <span className={styles.date}>
-            {formatDateTime(order.createdAt)}
+            <LocalTime iso={order.createdAt} />
           </span>
         </div>
 

@@ -115,6 +115,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { ReviewModerationForm } from '../../../../../components/admin/ReviewModerationForm';
+import { LocalTime } from '../../../../../components/shared/LocalTime';
 import { fetchAdminModerationLog } from '../../../../../lib/admin-moderation';
 import { formatRelativeTime } from '../../../../../lib/format-time';
 
@@ -428,7 +429,7 @@ export default async function ModerationDetailRoute({
             label="Created"
             value={
               <time dateTime={log.createdAt}>
-                {formatAbsolute(log.createdAt)} (
+                <LocalTime iso={log.createdAt} options={ABSOLUTE_FORMAT} /> (
                 {formatRelativeTime(log.createdAt)})
               </time>
             }
@@ -437,7 +438,7 @@ export default async function ModerationDetailRoute({
             label="Last updated"
             value={
               <time dateTime={log.updatedAt}>
-                {formatAbsolute(log.updatedAt)} (
+                <LocalTime iso={log.updatedAt} options={ABSOLUTE_FORMAT} /> (
                 {formatRelativeTime(log.updatedAt)})
               </time>
             }
@@ -447,7 +448,7 @@ export default async function ModerationDetailRoute({
               label="Reviewed"
               value={
                 <time dateTime={log.reviewedAt}>
-                  {formatAbsolute(log.reviewedAt)} (
+                  <LocalTime iso={log.reviewedAt} options={ABSOLUTE_FORMAT} /> (
                   {formatRelativeTime(log.reviewedAt)})
                 </time>
               }
@@ -518,12 +519,10 @@ function displayUser(log: AdminModerationView): string {
  * the exact moment (copy, ticket, log correlation). Same helper the
  * media detail page inlines; kept local for the same reason.
  */
-function formatAbsolute(iso: string): string {
-  return new Date(iso).toLocaleString('en-US', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-}
+const ABSOLUTE_FORMAT: Intl.DateTimeFormatOptions = {
+  year: 'numeric',
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+};

@@ -175,12 +175,13 @@ export function formatRelativeTime(iso: string): string {
  * `formatRelativeTime`: an invalid ISO string yields `"Invalid
  * Date"` from the underlying `toLocaleString`, without throwing.
  */
-export function formatDateTime(iso: string): string {
+export function formatDateTime(iso: string, timeZone?: string): string {
   return new Date(iso).toLocaleString('en-US', {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
+    timeZone,
   });
 }

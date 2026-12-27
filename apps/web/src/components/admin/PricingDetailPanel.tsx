@@ -162,6 +162,9 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import type { ReactNode } from 'react';
+
+import { LocalTime } from '../shared/LocalTime';
 
 import { CURRENCY_METADATA } from '@businessplus/shared-config';
 
@@ -611,7 +614,7 @@ export function PricingDetailPanel({
             label="Activated"
             value={
               catalog.activatedAt !== null
-                ? new Date(catalog.activatedAt).toLocaleString()
+                ? <LocalTime iso={catalog.activatedAt} format="admin" />
                 : '--'
             }
           />
@@ -1043,7 +1046,7 @@ function MetaRow({
   value,
 }: {
   readonly label: string;
-  readonly value: string;
+  readonly value: ReactNode;
 }) {
   return (
     <div className={styles.metaRow}>

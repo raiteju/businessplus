@@ -74,7 +74,7 @@ import type {
   QuotationStatus,
 } from '@businessplus/shared-types';
 
-import { formatDateTime } from '../../lib/format';
+import { LocalTime } from '../shared/LocalTime';
 
 import styles from './QuotationRow.module.css';
 
@@ -152,7 +152,6 @@ function formatMoney(money: Money): string {
 
 export function QuotationRow({ quotation }: QuotationRowProps) {
   const href = `/provider/quotations/${encodeURIComponent(quotation.id)}`;
-  const sentOn = formatDateTime(quotation.submittedAt);
 
   return (
     <li className={styles.row}>
@@ -170,8 +169,10 @@ export function QuotationRow({ quotation }: QuotationRowProps) {
           >
             {STATUS_LABELS[quotation.status]}
           </span>
-          {sentOn !== '' && (
-            <span className={styles.date}>Sent {sentOn}</span>
+          {quotation.submittedAt && (
+            <span className={styles.date}>
+              Sent <LocalTime iso={quotation.submittedAt} />
+            </span>
           )}
         </div>
       </a>

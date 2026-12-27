@@ -120,7 +120,7 @@ import { FlagReviewForm } from '../../../../../components/provider/FlagReviewFor
 import { ReviewReplyForm } from '../../../../../components/provider/ReviewReplyForm';
 import { ReviewPhotoGrid } from '../../../../../components/shared/ReviewPhotoGrid';
 import { getCurrentUser } from '../../../../../lib/auth';
-import { formatDateTime } from '../../../../../lib/format';
+import { LocalTime } from '../../../../../components/shared/LocalTime';
 import { fetchReview } from '../../../../../lib/review';
 
 import styles from './page.module.css';
@@ -212,7 +212,7 @@ export default async function ProviderReviewDetailPage({
             {review.serviceName}
           </span>
           {' - received '}
-          {formatDateTime(review.createdAt)}
+          <LocalTime iso={review.createdAt} />
           {' - Reference '}
           <span className={styles.metaValue}>{review.refNumber}</span>
         </p>
@@ -294,7 +294,7 @@ function ReplyCard({ review }: { readonly review: Review }) {
         Your reply
       </h2>
       <p className={styles.replyMeta}>
-        Posted {formatDateTime(reply.createdAt)}
+        Posted <LocalTime iso={reply.createdAt} />
       </p>
       <p className={styles.replyBody}>{reply.body}</p>
       <p className={styles.replyNote}>

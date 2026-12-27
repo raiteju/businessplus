@@ -102,7 +102,7 @@ import { redirect } from 'next/navigation';
 import type { Review, ReviewSortField } from '@businessplus/shared-types';
 
 import { getCurrentUser } from '../../../../lib/auth';
-import { formatDateTime } from '../../../../lib/format';
+import { LocalTime } from '../../../../components/shared/LocalTime';
 import { fetchProviderReviews } from '../../../../lib/review';
 
 import styles from './page.module.css';
@@ -312,7 +312,7 @@ function ReviewCard({ review }: { readonly review: Review }) {
             -{' '}
           </span>
           <span className={styles.metaDate}>
-            {formatDateTime(review.createdAt)}
+            <LocalTime iso={review.createdAt} />
           </span>
         </p>
         <div className={styles.ratingRow}>

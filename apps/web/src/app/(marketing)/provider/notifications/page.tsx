@@ -93,7 +93,7 @@ import { redirect } from 'next/navigation';
 import type { Notification } from '@businessplus/shared-types';
 
 import { getCurrentUser } from '../../../../lib/auth';
-import { formatDateTime } from '../../../../lib/format';
+import { LocalTime } from '../../../../components/shared/LocalTime';
 import { fetchNotifications } from '../../../../lib/notifications';
 
 import styles from './page.module.css';
@@ -306,7 +306,7 @@ function NotificationRow({
           {notification.title}
         </span>
         <span className={styles.rowTime}>
-          {formatDateTime(notification.createdAt)}
+          <LocalTime iso={notification.createdAt} />
         </span>
       </div>
       <p className={styles.rowBody}>{notification.body}</p>

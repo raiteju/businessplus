@@ -110,6 +110,8 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
+import { LocalTime } from '../../../../../components/shared/LocalTime';
+
 import { fetchAdminMediaAsset } from '../../../../../lib/admin-media';
 import { formatRelativeTime } from '../../../../../lib/format-time';
 
@@ -227,7 +229,7 @@ export default async function MediaDetailRoute({
             label="Uploaded"
             value={
               <time dateTime={asset.createdAt}>
-                {formatAbsolute(asset.createdAt)} (
+                <LocalTime iso={asset.createdAt} options={ABSOLUTE_FORMAT} /> (
                 {formatRelativeTime(asset.createdAt)})
               </time>
             }
@@ -236,7 +238,7 @@ export default async function MediaDetailRoute({
             label="Last updated"
             value={
               <time dateTime={asset.updatedAt}>
-                {formatAbsolute(asset.updatedAt)} (
+                <LocalTime iso={asset.updatedAt} options={ABSOLUTE_FORMAT} /> (
                 {formatRelativeTime(asset.updatedAt)})
               </time>
             }
@@ -246,7 +248,7 @@ export default async function MediaDetailRoute({
               label="Deleted at"
               value={
                 <time dateTime={asset.deletedAt}>
-                  {formatAbsolute(asset.deletedAt)} (
+                  <LocalTime iso={asset.deletedAt} options={ABSOLUTE_FORMAT} /> (
                   {formatRelativeTime(asset.deletedAt)})
                 </time>
               }
@@ -354,12 +356,10 @@ function formatBytes(bytes: number): string {
  * the exact moment (copy, ticket, log correlation). See the file
  * header "WHY formatAbsolute IS INLINE HERE".
  */
-function formatAbsolute(iso: string): string {
-  return new Date(iso).toLocaleString('en-US', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-}
+const ABSOLUTE_FORMAT: Intl.DateTimeFormatOptions = {
+  year: 'numeric',
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+};

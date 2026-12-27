@@ -104,6 +104,7 @@ import type {
 } from '@businessplus/shared-types';
 
 import { AttachmentGrid } from '../../../../../components/shared/AttachmentGrid';
+import { LocalTime } from '../../../../../components/shared/LocalTime';
 import { getCurrentUser } from '../../../../../lib/auth';
 import { fetchProviderQuotation } from '../../../../../lib/provider';
 
@@ -217,7 +218,6 @@ export default async function ProviderQuotationDetailPage({
     notFound();
   }
 
-  const sentOn = formatDate(quotation.createdAt);
   const validUntil = formatDate(quotation.validUntil);
   const proposedStart =
     quotation.proposedStartDate !== null
@@ -236,8 +236,15 @@ export default async function ProviderQuotationDetailPage({
             {STATUS_LABELS[quotation.status]}
           </span>
         </div>
-        {sentOn !== '' && (
-          <p className={styles.subtitle}>Sent {sentOn}</p>
+        {quotation.createdAt && (
+          <p className={styles.subtitle}>
+            Sent{' '}
+            <LocalTime
+              iso={quotation.createdAt}
+              locale="en-GB"
+              options={{ day: 'numeric', month: 'short', year: 'numeric' }}
+            />
+          </p>
         )}
       </header>
 

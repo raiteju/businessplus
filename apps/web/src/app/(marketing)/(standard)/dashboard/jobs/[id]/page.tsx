@@ -152,6 +152,7 @@ import type {
 } from '@businessplus/shared-types';
 
 import { CompleteJobButton } from '../../../../../../components/dashboard/CompleteJobButton';
+import { LocalTime } from '../../../../../../components/shared/LocalTime';
 import { QuotationCard } from '../../../../../../components/dashboard/QuotationCard';
 import { ReviewForm } from '../../../../../../components/dashboard/ReviewForm';
 import { fetchItemQuotations } from '../../../../../../lib/quotation';
@@ -290,7 +291,7 @@ export default async function JobDetailPage({
           {' - '}
           {describeQuotationCount(totalQuotations)}
           {' - submitted '}
-          {formatDate(quoteRequest.createdAt)}
+          <LocalTime iso={quoteRequest.createdAt} options={SHORT_DATE_FORMAT} />
           {' - '}
           {quoteRequest.address.cityName}
         </p>
@@ -477,13 +478,11 @@ function StatusPill({ status }: { readonly status: QuoteRequestStatus }) {
 // Helpers -- formatting
 // -----------------------------------------------------------------------------
 
-function formatDate(iso: string): string {
-  return new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  }).format(new Date(iso));
-}
+const SHORT_DATE_FORMAT: Intl.DateTimeFormatOptions = {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+};
 
 function formatAddress(quoteRequest: QuoteRequest): string {
   const parts: string[] = [quoteRequest.address.streetAddress];

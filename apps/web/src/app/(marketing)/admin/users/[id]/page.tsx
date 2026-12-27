@@ -138,9 +138,10 @@
 
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import type { ReactNode } from 'react';
 
 import { UserActionsPanel } from '../../../../../components/admin/UserActionsPanel';
-import { formatDateTime } from '../../../../../lib/format-time';
+import { LocalTime } from '../../../../../components/shared/LocalTime';
 import { initialsOf } from '../../../../../lib/initials';
 import { fetchAdminUserById } from '../../../../../lib/admin-users';
 
@@ -221,17 +222,17 @@ export default async function UserDetailRoute({
           <InfoRow label="User ID" value={user.id} mono />
           <InfoRow
             label="Joined"
-            value={formatDateTime(user.createdAt)}
+            value={<LocalTime iso={user.createdAt} format="admin" />}
           />
           <InfoRow
             label="Last updated"
-            value={formatDateTime(user.updatedAt)}
+            value={<LocalTime iso={user.updatedAt} format="admin" />}
           />
           <InfoRow
             label="Last sign-in"
             value={
               user.lastLoginAt !== null
-                ? formatDateTime(user.lastLoginAt)
+                ? <LocalTime iso={user.lastLoginAt} format="admin" />
                 : 'Never'
             }
           />
@@ -294,7 +295,7 @@ function InfoRow({
   mono = false,
 }: {
   readonly label: string;
-  readonly value: string;
+  readonly value: ReactNode;
   readonly mono?: boolean;
 }) {
   return (

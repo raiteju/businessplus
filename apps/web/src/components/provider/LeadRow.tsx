@@ -66,7 +66,7 @@
 
 import type { ProviderLeadView } from '@businessplus/shared-types';
 
-import { formatDateTime } from '../../lib/format';
+import { LocalTime } from '../shared/LocalTime';
 
 import styles from './LeadRow.module.css';
 
@@ -80,15 +80,16 @@ interface LeadRowProps {
 
 export function LeadRow({ lead }: LeadRowProps) {
   const detailHref = `/provider/leads/${encodeURIComponent(lead.leadAssignmentId)}`;
-  const receivedAt = formatDateTime(lead.assignedAt);
 
   return (
     <li className={styles.row}>
       <span className={styles.ref}>{lead.refNumber}</span>
       <span className={styles.service}>{lead.serviceName}</span>
       <span className={styles.meta}>{formatLeadLocation(lead)}</span>
-      {receivedAt !== '' && (
-        <span className={styles.received}>{receivedAt}</span>
+      {lead.assignedAt && (
+        <span className={styles.received}>
+          <LocalTime iso={lead.assignedAt} />
+        </span>
       )}
       <LeadStatePill state={lead.state} />
       <a href={detailHref} className={styles.action}>

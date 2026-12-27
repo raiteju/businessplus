@@ -54,7 +54,7 @@
 
 import type { QuoteRequestSummary } from '@businessplus/shared-types';
 
-import { formatDateTime } from '../../lib/format';
+import { LocalTime } from '../shared/LocalTime';
 
 import styles from './JobRow.module.css';
 
@@ -72,14 +72,15 @@ interface JobRowProps {
 
 export function JobRow({ job }: JobRowProps) {
   const detailHref = `/dashboard/jobs/${encodeURIComponent(job.id)}`;
-  const submittedAt = formatDateTime(job.createdAt);
 
   return (
     <li className={styles.row}>
       <span className={styles.ref}>{job.refNumber}</span>
       <span className={styles.title}>{job.title}</span>
-      {submittedAt !== '' && (
-        <span className={styles.submitted}>{submittedAt}</span>
+      {job.createdAt && (
+        <span className={styles.submitted}>
+          <LocalTime iso={job.createdAt} />
+        </span>
       )}
       <div className={styles.actions}>
         <a href={detailHref} className={styles.btnOutline}>

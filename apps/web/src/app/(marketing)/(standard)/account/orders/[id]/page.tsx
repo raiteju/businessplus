@@ -44,6 +44,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
+import { LocalTime } from '../../../../../../components/shared/LocalTime';
+
 import type { OrderStatus } from '@businessplus/shared-types';
 
 import { fetchOrder } from '../../../../../../lib/payments';
@@ -99,15 +101,13 @@ function formatMoney(amountMinor: number, currency: string): string {
 }
 
 /**
- * Format an ISO date string into a readable format.
+ * Order timestamps -- formatted in the visitor's own timezone by
+ * `LocalTime` (the server renders in UTC).
  */
-function formatDate(isoString: string | null): string {
-  if (!isoString) return '—';
-  return new Intl.DateTimeFormat('en-US', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(new Date(isoString));
-}
+const ORDER_TIME_FORMAT: Intl.DateTimeFormatOptions = {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+};
 
 // -----------------------------------------------------------------------------
 // Page
@@ -140,7 +140,7 @@ export default async function OrderDetailPage({ params }: OrderDetailPageProps) 
         </div>
 
         <div className={styles.metaRow}>
-          <span>Placed on {formatDate(order.createdAt)}</span>
+          <span>Placed on <LocalTime iso={order.createdAt} fallback="—" options={ORDER_TIME_FORMAT} /></span>
         </div>
       </header>
 
@@ -191,13 +191,13 @@ export default async function OrderDetailPage({ params }: OrderDetailPageProps) 
           <div className={styles.metaItem}>
             <span className={styles.metaLabel}>Paid At</span>
             <span className={styles.metaValue}>
-              {formatDate(order.paidAt)}
+              <LocalTime iso={order.paidAt} fallback="—" options={ORDER_TIME_FORMAT} />
             </span>
           </div>
           <div className={styles.metaItem}>
             <span className={styles.metaLabel}>Fulfilled At</span>
             <span className={styles.metaValue}>
-              {formatDate(order.fulfilledAt)}
+              <LocalTime iso={order.fulfilledAt} fallback="—" options={ORDER_TIME_FORMAT} />
             </span>
           </div>
         </div>

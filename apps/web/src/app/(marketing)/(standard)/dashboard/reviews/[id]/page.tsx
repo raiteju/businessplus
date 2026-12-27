@@ -122,7 +122,7 @@ import type { Review, ReviewStatus } from '@businessplus/shared-types';
 
 import { ReviewBodySection } from '../../../../../../components/dashboard/ReviewBodySection';
 import { ReviewPhotoGrid } from '../../../../../../components/shared/ReviewPhotoGrid';
-import { formatDateTime } from '../../../../../../lib/format';
+import { LocalTime } from '../../../../../../components/shared/LocalTime';
 import { fetchReview } from '../../../../../../lib/review';
 import { requireSession } from '../../../../../../lib/session';
 
@@ -212,7 +212,7 @@ export default async function ReviewDetailPage({
             {review.serviceName}
           </span>
           {' - '}
-          Submitted {formatDateTime(review.createdAt)}
+          Submitted <LocalTime iso={review.createdAt} />
           {' - '}
           Reference {review.refNumber}
         </p>
@@ -281,7 +281,7 @@ function ReplyCard({ review }: { readonly review: Review }) {
         Provider&rsquo;s reply
       </h2>
       <p className={styles.replyMeta}>
-        {formatDateTime(reply.createdAt)}
+        <LocalTime iso={reply.createdAt} />
       </p>
       <p className={styles.replyBody}>{reply.body}</p>
     </section>

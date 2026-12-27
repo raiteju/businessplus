@@ -108,6 +108,7 @@ import type {
 import { DeclineLeadButton } from '../../../../../components/provider/DeclineLeadButton';
 import { QuotationForm } from '../../../../../components/provider/QuotationForm';
 import { AttachmentGrid } from '../../../../../components/shared/AttachmentGrid';
+import { LocalTime } from '../../../../../components/shared/LocalTime';
 import { getCurrentUser } from '../../../../../lib/auth';
 import { fetchAllCitiesGrouped } from '../../../../../lib/geo';
 import {
@@ -290,7 +291,7 @@ export default async function LeadDetailPage({
           <div className={styles.leadField}>
             <span className={styles.leadFieldLabel}>Expires</span>
             <span className={styles.leadFieldValue}>
-              {formatDate(lead.expiresAt)}
+              <LocalTime iso={lead.expiresAt} options={SHORT_DATE_FORMAT} />
             </span>
           </div>
         </section>
@@ -487,13 +488,11 @@ function formatFormValue(
 /**
  * `Mar 15, 2026` from an ISO string.
  */
-function formatDate(iso: string): string {
-  return new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  }).format(new Date(iso));
-}
+const SHORT_DATE_FORMAT: Intl.DateTimeFormatOptions = {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+};
 
 function stateLabel(state: LeadState): string {
   switch (state) {

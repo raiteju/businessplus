@@ -156,7 +156,7 @@ import {
   REVIEW_PHOTO_THUMB_PRESET,
   buildCloudinaryUrl,
 } from '../../lib/cloudinary-url';
-import { formatDate } from '../../lib/format';
+import { LocalTime } from './LocalTime';
 
 import styles from './MediaLibraryGrid.module.css';
 
@@ -396,7 +396,7 @@ function MediaTile({
         {asset.originalName}
       </p>
       <p className={styles.meta}>
-        {formatBytes(asset.bytes)} &middot; {formatDate(asset.createdAt)}
+        {formatBytes(asset.bytes)} &middot; <LocalTime iso={asset.createdAt} format="date" />
       </p>
     </li>
   );

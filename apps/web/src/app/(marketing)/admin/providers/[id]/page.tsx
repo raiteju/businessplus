@@ -175,9 +175,10 @@
 
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import type { ReactNode } from 'react';
 
 import { ProviderActionsPanel } from '../../../../../components/admin/ProviderActionsPanel';
-import { formatDateTime } from '../../../../../lib/format-time';
+import { LocalTime } from '../../../../../components/shared/LocalTime';
 import { initialsOf } from '../../../../../lib/initials';
 import { fetchAdminProviderById } from '../../../../../lib/admin-providers';
 
@@ -301,17 +302,17 @@ export default async function ProviderDetailRoute({
           />
           <InfoRow
             label="Joined"
-            value={formatDateTime(provider.createdAt)}
+            value={<LocalTime iso={provider.createdAt} format="admin" />}
           />
           <InfoRow
             label="Last updated"
-            value={formatDateTime(provider.updatedAt)}
+            value={<LocalTime iso={provider.updatedAt} format="admin" />}
           />
           <InfoRow
             label="Last lead"
             value={
               provider.lastLeadAt !== null
-                ? formatDateTime(provider.lastLeadAt)
+                ? <LocalTime iso={provider.lastLeadAt} format="admin" />
                 : 'Never'
             }
           />
@@ -330,7 +331,7 @@ export default async function ProviderDetailRoute({
             label="Verified at"
             value={
               provider.verifiedAt !== null
-                ? formatDateTime(provider.verifiedAt)
+                ? <LocalTime iso={provider.verifiedAt} format="admin" />
                 : '—'
             }
           />
@@ -404,7 +405,7 @@ function InfoRow({
   linkHref,
 }: {
   readonly label: string;
-  readonly value: string;
+  readonly value: ReactNode;
   readonly mono?: boolean;
   readonly linkHref?: string;
 }) {

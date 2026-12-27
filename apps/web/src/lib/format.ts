@@ -90,7 +90,7 @@
  * Locale rationale: see the file header. The date part uses en-GB,
  * the time part en-US, and the output is joined with " @ ".
  */
-export function formatDateTime(iso: string): string {
+export function formatDateTime(iso: string, timeZone?: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
     return '';
@@ -100,12 +100,14 @@ export function formatDateTime(iso: string): string {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
+    timeZone,
   }).format(date);
 
   const timePart = new Intl.DateTimeFormat('en-US', {
     hour: 'numeric',
     minute: '2-digit',
     hour12: true,
+    timeZone,
   }).format(date);
 
   return `${datePart} @ ${timePart}`;
@@ -124,7 +126,7 @@ export function formatDateTime(iso: string): string {
  * tied to a user action (submitted, assigned, sent, received),
  * prefer `formatDateTime`.
  */
-export function formatDate(iso: string): string {
+export function formatDate(iso: string, timeZone?: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
     return '';
@@ -134,5 +136,6 @@ export function formatDate(iso: string): string {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
+    timeZone,
   }).format(date);
 }
