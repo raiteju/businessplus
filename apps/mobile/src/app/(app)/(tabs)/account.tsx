@@ -133,6 +133,7 @@ export default function AccountTab() {
             <MenuRow icon="briefcase-outline" label="Business profile" href="/business-profile" />
             <MenuRow icon="star-outline" label="Reviews" href="/reviews" />
             <MenuRow icon="card-outline" label="Plan" href="/plan" />
+            <MenuRow icon="receipt-outline" label="Payment history" href="/orders" />
           </>
         )}
         <MenuRow icon="lock-closed-outline" label="Change password" href="/change-password" last />
