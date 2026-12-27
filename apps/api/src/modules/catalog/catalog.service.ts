@@ -90,6 +90,19 @@
  *   (`tryGetRedisClient()` returns null), so the fix is visible
  *   immediately; in production, cache invalidation on admin writes
  *   is a tracked follow-up.
+ *
+ * ---------------------------------------------------------------------
+ * STARTING PRICE -- ONLY IN THE CITY'S OWN CURRENCY
+ * ---------------------------------------------------------------------
+ *
+ *   A service has ONE `startingPrice` (set in Admin -> Services), but
+ *   it is listed in cities of many countries. Showing "From AED 250"
+ *   to a New York visitor is wrong, so both the city card list and the
+ *   service detail send `startingPrice: null` when the price's
+ *   currency differs from the city's country currency. Web and mobile
+ *   already show `null` as "On quotation". Per-country starting prices
+ *   are a planned follow-up. If the country cannot be found, the price
+ *   is left as stored (there is nothing to compare it with).
  */
 
 import {
@@ -100,6 +113,8 @@ import {
 import { buildCloudinaryUrl } from '../../config/cloudinary';
 import { tryGetRedisClient } from '../../config/redis';
 import { ApiError } from '../../shared/core/ApiError';
+
+import { Country } from '../../shared/models/Country.model';
 
 import * as repo from './catalog.repository';
 
@@ -209,6 +224,33 @@ function toWireMoney(subdoc: MoneySubdoc | null): Money | null {
     amountMinor: subdoc.amountMinor,
     currency: subdoc.currency,
   };
+}
+
+/**
+ * The currency of the city's country (cached), or `null` if the country
+ * cannot be found. See "STARTING PRICE" in the file header.
+ */
+async function cityCurrency(city: City): Promise<string | null> {
+  const hit = await cachedSingle<{ currency: string }>(
+    `${CACHE_PREFIX}:country:${city.countryId}:currency`,
+    GEO_CACHE_TTL_SECONDS,
+    async () => {
+      const country = await Country.findById(city.countryId)
+        .select({ currency: 1 })
+        .lean<{ currency: string } | null>()
+        .exec();
+      return country ? { currency: country.currency } : null;
+    },
+  );
+  return hit?.currency ?? null;
+}
+
+/** The starting price when it is in the city's currency, otherwise `null`. */
+function localStartingPrice(price: Money | null, currency: string | null): Money | null {
+  if (price === null || currency === null) {
+    return price;
+  }
+  return price.currency === currency ? price : null;
 }
 
 function toWireCategory(lean: LeanCategory): Category {
@@ -395,6 +437,7 @@ export async function listServicesInCity(
     services.map((s) => s.id),
     city.id,
   );
+  const currency = await cityCurrency(city);
   const cards: ServiceCardData[] = [];
   for (const service of services) {
     const category = categoryById.get(service.categoryId);
@@ -430,7 +473,7 @@ export async function listServicesInCity(
       cityId: city.id,
       cityName: city.name,
       thumbnailUrl,
-      startingPrice: service.startingPrice,
+      startingPrice: localStartingPrice(service.startingPrice, currency),
       providerCount,
     });
   }
@@ -467,8 +510,13 @@ export async function getServiceWithMetaBySlug(
     throw ApiError.notFound('Service not found');
   }
 
+  const currency = await cityCurrency(city);
+
   return {
-    service,
+    service: {
+      ...service,
+      startingPrice: localStartingPrice(service.startingPrice, currency),
+    },
     category: toWireCategory(categoryLean),
     city,
   };

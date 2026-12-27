@@ -10,6 +10,7 @@ import type { Category, ServiceCardData } from '@businessplus/shared-types';
 import { CartButton } from '@/components/CartButton';
 import { CategoryIcon } from '@/components/CategoryIcon';
 import { ProviderDashboard } from '@/components/provider/ProviderDashboard';
+import { SwitchingOverlay } from '@/components/SwitchingOverlay';
 import { Button } from '@/components/ui/Button';
 import { useCity } from '@/context/city';
 import { useSession } from '@/context/session';
@@ -42,7 +43,13 @@ function CustomerHome({ firstName }: { firstName: string }) {
 
   const config = useApiData(fetchHomepageConfig, []);
   const categories = useApiData(fetchCategories, []);
-  const services = useApiData(() => fetchServicesForCity(city.slug), [city.slug]);
+  // Tagged with the city it was loaded for, so a city change can be shown
+  // as "Switching…" instead of the old city's services.
+  const services = useApiData(
+    async () => ({ slug: city.slug, items: await fetchServicesForCity(city.slug) }),
+    [city.slug],
+  );
+  const switching = services.loading && !!services.data && services.data.slug !== city.slug;
 
   // White status bar text over the blue header while this tab is shown.
   useFocusEffect(
@@ -54,7 +61,7 @@ function CustomerHome({ firstName }: { firstName: string }) {
 
   const headline = (config.data?.heroHeadlineTemplate || DEFAULT_HEADLINE).replace(/\{city\}/g, city.name);
   const placeholder = config.data?.heroSearchPlaceholder || DEFAULT_PLACEHOLDER;
-  const refreshing = (categories.loading || services.loading) && !!(categories.data || services.data);
+  const refreshing = !switching && (categories.loading || services.loading) && !!(categories.data || services.data);
 
   const refresh = () => {
     config.reload();
@@ -67,70 +74,73 @@ function CustomerHome({ firstName }: { firstName: string }) {
   const openService = (slug: string) => router.push({ pathname: '/service/[slug]', params: { slug } });
 
   return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.white} />}>
-      {/* Blue header */}
-      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <View style={styles.headerRow}>
-        <Pressable
-          onPress={() => router.push('/city-picker')}
-          style={({ pressed }) => [styles.cityButton, pressed && styles.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel={`City: ${city.name}. Change city`}>
-          <Ionicons name="location-outline" size={16} color={colors.white} />
-          <Text style={styles.cityText}>{city.name}</Text>
-          <Ionicons name="chevron-down" size={14} color={colors.white} />
-        </Pressable>
-        <CartButton />
+    <View style={styles.flex}>
+      <ScrollView
+        style={styles.screen}
+        contentContainerStyle={styles.content}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.white} />}>
+        {/* Blue header */}
+        <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+          <View style={styles.headerRow}>
+          <Pressable
+            onPress={() => router.push('/city-picker')}
+            style={({ pressed }) => [styles.cityButton, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={`City: ${city.name}. Change city`}>
+            <Ionicons name="location-outline" size={16} color={colors.white} />
+            <Text style={styles.cityText}>{city.name}</Text>
+            <Ionicons name="chevron-down" size={14} color={colors.white} />
+          </Pressable>
+          <CartButton />
+          </View>
+
+          <View style={styles.greeting}>
+            {!!firstName && <Text style={styles.hi}>Hi, {firstName}</Text>}
+            <Text style={styles.headline} accessibilityRole="header">
+              {headline}
+            </Text>
+          </View>
+
+          <Pressable
+            onPress={() => openServices({ focus: '1' })}
+            style={styles.search}
+            accessibilityRole="search"
+            accessibilityLabel="Search services">
+            <Ionicons name="search" size={20} color={colors.textTertiary} />
+            <Text style={styles.searchText} numberOfLines={1}>
+              {placeholder}
+            </Text>
+          </Pressable>
         </View>
 
-        <View style={styles.greeting}>
-          {!!firstName && <Text style={styles.hi}>Hi, {firstName}</Text>}
-          <Text style={styles.headline} accessibilityRole="header">
-            {headline}
-          </Text>
+        {/* Categories */}
+        <View style={styles.section}>
+          <SectionHeader title="Categories" onSeeAll={() => router.push('/categories')} />
+          <CategoryGrid
+            loading={categories.loading && !categories.data}
+            error={categories.error}
+            items={categories.data ?? []}
+            onRetry={categories.reload}
+            onOpen={(c) => openServices({ category: c.slug })}
+            onAll={() => router.push('/categories')}
+          />
         </View>
 
-        <Pressable
-          onPress={() => openServices({ focus: '1' })}
-          style={styles.search}
-          accessibilityRole="search"
-          accessibilityLabel="Search services">
-          <Ionicons name="search" size={20} color={colors.textTertiary} />
-          <Text style={styles.searchText} numberOfLines={1}>
-            {placeholder}
-          </Text>
-        </Pressable>
-      </View>
-
-      {/* Categories */}
-      <View style={styles.section}>
-        <SectionHeader title="Categories" onSeeAll={() => router.push('/categories')} />
-        <CategoryGrid
-          loading={categories.loading && !categories.data}
-          error={categories.error}
-          items={categories.data ?? []}
-          onRetry={categories.reload}
-          onOpen={(c) => openServices({ category: c.slug })}
-          onAll={() => router.push('/categories')}
-        />
-      </View>
-
-      {/* Popular services in the city */}
-      <View style={styles.section}>
-        <SectionHeader title={`Popular in ${city.name}`} onSeeAll={() => openServices()} />
-        <ServiceRow
-          loading={services.loading && !services.data}
-          error={services.error}
-          items={services.data ?? []}
-          cityName={city.name}
-          onRetry={services.reload}
-          onOpen={(s) => openService(s.slug)}
-        />
-      </View>
-    </ScrollView>
+        {/* Popular services in the city */}
+        <View style={styles.section}>
+          <SectionHeader title={`Popular in ${city.name}`} onSeeAll={() => openServices()} />
+          <ServiceRow
+            loading={services.loading && !services.data}
+            error={services.error}
+            items={services.data && (switching || services.data.slug === city.slug) ? services.data.items : []}
+            cityName={city.name}
+            onRetry={services.reload}
+            onOpen={(s) => openService(s.slug)}
+          />
+        </View>
+      </ScrollView>
+      {switching && <SwitchingOverlay label={`Switching to ${city.name}…`} />}
+    </View>
   );
 }
 
@@ -237,6 +247,7 @@ function ServiceRow(props: {
 }
 
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
   screen: { flex: 1, backgroundColor: '#f8fafc' },
   content: { paddingBottom: 32 },
   header: {

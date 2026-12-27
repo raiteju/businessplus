@@ -20,14 +20,17 @@ export default function CityPickerScreen() {
   const [query, setQuery] = useState('');
 
   const countries = useApiData(fetchCountries, []);
-  const cities = useApiData(() => fetchCities(countryCode), [countryCode]);
+  // Tagged with the country it was loaded for, so the old country's cities
+  // are never shown under the new country's heading while loading.
+  const cities = useApiData(async () => ({ code: countryCode, items: await fetchCities(countryCode) }), [countryCode]);
+  const citiesReady = cities.data?.code === countryCode;
 
   const country = countries.data?.find((c) => c.code === countryCode) ?? null;
   const q = query.trim().toLowerCase();
 
   const visibleCities = useMemo(
-    () => (cities.data ?? []).filter((c) => !q || c.name.toLowerCase().includes(q)),
-    [cities.data, q],
+    () => (citiesReady ? (cities.data?.items ?? []) : []).filter((c) => !q || c.name.toLowerCase().includes(q)),
+    [cities.data, citiesReady, q],
   );
   const visibleCountries = useMemo(
     () => (countries.data ?? []).filter((c) => !q || c.name.toLowerCase().includes(q)),
@@ -45,7 +48,9 @@ export default function CityPickerScreen() {
     setQuery('');
   };
 
-  const active = choosingCountry ? countries : cities;
+  const loadingList = choosingCountry ? countries.loading && !countries.data : !citiesReady && cities.loading;
+  const listError = choosingCountry ? (countries.data ? null : countries.error) : citiesReady ? null : cities.error;
+  const retryList = choosingCountry ? countries.reload : cities.reload;
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
@@ -87,12 +92,17 @@ export default function CityPickerScreen() {
         </View>
       )}
 
-      {active.loading && !active.data ? (
-        <ActivityIndicator style={styles.loader} color={colors.primary} />
-      ) : active.error && !active.data ? (
+      {loadingList ? (
+        <View style={styles.loading} accessibilityLiveRegion="polite">
+          <ActivityIndicator color={colors.primary} />
+          <Text style={styles.loadingText}>
+            {choosingCountry ? 'Loading countries…' : `Loading cities in ${country?.name ?? countryCode}…`}
+          </Text>
+        </View>
+      ) : listError ? (
         <View style={styles.errorBox}>
-          <Text style={styles.errorText}>{active.error}</Text>
-          <Button title="Try again" variant="outline" onPress={active.reload} />
+          <Text style={styles.errorText}>{listError}</Text>
+          <Button title="Try again" variant="outline" onPress={retryList} />
         </View>
       ) : choosingCountry ? (
         <FlatList
@@ -178,7 +188,8 @@ const styles = StyleSheet.create({
   rowPressed: { backgroundColor: colors.surfaceSubtle },
   rowText: { fontSize: 16, color: colors.text },
   rowTextSelected: { fontWeight: '600', color: colors.primary },
-  loader: { paddingTop: 32 },
+  loading: { alignItems: 'center', gap: 10, paddingTop: 32 },
+  loadingText: { fontSize: 14, color: colors.textSecondary },
   errorBox: { padding: 20, gap: 12 },
   errorText: { fontSize: 14, color: colors.danger },
   empty: { padding: 20, fontSize: 14, color: colors.textSecondary },
