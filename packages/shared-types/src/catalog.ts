@@ -387,6 +387,13 @@ export interface Service {
   readonly startingPrice: Money | null;
 
   /**
+   * Starting prices in other currencies (one per currency). Public
+   * catalog responses already resolve `startingPrice` to the city's
+   * currency; this is carried for that lookup.
+   */
+  readonly extraStartingPrices?: readonly Money[];
+
+  /**
    * The dynamic form the customer fills out for this service.
    * Determines what data is collected in each cart item.
    */

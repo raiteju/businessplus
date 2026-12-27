@@ -180,6 +180,7 @@ export interface CreateServiceData {
   readonly shortDescription: string;
   readonly description: string;
   readonly startingPrice: ServiceStartingPrice | null;
+  readonly extraStartingPrices: readonly ServiceStartingPrice[];
   readonly formSchema: unknown;
   readonly mediaPublicIds: readonly string[];
   readonly metaTitle: string | null;
@@ -211,6 +212,7 @@ export interface UpdateServiceData {
   shortDescription?: string;
   description?: string;
   startingPrice?: ServiceStartingPrice | null;
+  extraStartingPrices?: ServiceStartingPrice[];
   formSchema?: unknown;
   mediaPublicIds?: string[];
   metaTitle?: string | null;

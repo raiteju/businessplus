@@ -397,6 +397,53 @@
  * Actions
  * ------------------------------------------------------------------------- */
 
+/* Prices in other currencies */
+.extraPrices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.extraPriceRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.extraPriceRemove,
+.extraPriceAdd {
+  justify-self: start;
+  padding: 8px 12px;
+  font-size: 14px;
+  font-weight: 600;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.extraPriceRemove {
+  color: #b91c1c;
+}
+
+.extraPriceAdd {
+  color: #0058f9;
+  border-color: #c7d7fe;
+}
+
+.extraPriceRemove:hover:not(:disabled),
+.extraPriceAdd:hover:not(:disabled) {
+  background-color: #f8fafc;
+}
+
+.extraPriceRemove:disabled,
+.extraPriceAdd:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .actions {
   display: flex;
   align-items: flex-start;

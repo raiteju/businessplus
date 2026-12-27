@@ -95,14 +95,13 @@
  * STARTING PRICE -- ONLY IN THE CITY'S OWN CURRENCY
  * ---------------------------------------------------------------------
  *
- *   A service has ONE `startingPrice` (set in Admin -> Services), but
- *   it is listed in cities of many countries. Showing "From AED 250"
- *   to a New York visitor is wrong, so both the city card list and the
- *   service detail send `startingPrice: null` when the price's
- *   currency differs from the city's country currency. Web and mobile
- *   already show `null` as "On quotation". Per-country starting prices
- *   are a planned follow-up. If the country cannot be found, the price
- *   is left as stored (there is nothing to compare it with).
+ *   A service has a main `startingPrice` plus optional
+ *   `extraStartingPrices` in other currencies (Admin -> Services). The
+ *   city card list and the service detail send the price in the city's
+ *   country currency, or `startingPrice: null` when the service has
+ *   none in that currency (web and mobile show "On quotation").
+ *   Showing "From AED 250" to a New York visitor would be wrong. If
+ *   the country cannot be found, the main price is used.
  */
 
 import {
@@ -245,12 +244,19 @@ async function cityCurrency(city: City): Promise<string | null> {
   return hit?.currency ?? null;
 }
 
-/** The starting price when it is in the city's currency, otherwise `null`. */
-function localStartingPrice(price: Money | null, currency: string | null): Money | null {
-  if (price === null || currency === null) {
-    return price;
+/**
+ * The service's starting price in the city's currency -- the main price
+ * if it matches, else the matching extra price -- otherwise `null`.
+ */
+function localStartingPrice(service: Service, currency: string | null): Money | null {
+  if (currency === null) {
+    return service.startingPrice;
   }
-  return price.currency === currency ? price : null;
+  const candidates = [
+    ...(service.startingPrice !== null ? [service.startingPrice] : []),
+    ...(service.extraStartingPrices ?? []),
+  ];
+  return candidates.find((price) => price.currency === currency) ?? null;
 }
 
 function toWireCategory(lean: LeanCategory): Category {
@@ -278,6 +284,10 @@ function toWireService(lean: LeanService): Service {
     shortDescription: lean.shortDescription,
     description: lean.description,
     startingPrice: toWireMoney(lean.startingPrice),
+    extraStartingPrices: (lean.extraStartingPrices ?? []).map((m) => ({
+      amountMinor: m.amountMinor,
+      currency: m.currency,
+    })),
     // The cast below is the ONE place that crosses from `unknown` storage
     // to `FormSchema` wire. Justified by `validateFormSchema` on the
     // Service model, which guarantees the shape at write time.
@@ -473,7 +483,7 @@ export async function listServicesInCity(
       cityId: city.id,
       cityName: city.name,
       thumbnailUrl,
-      startingPrice: localStartingPrice(service.startingPrice, currency),
+      startingPrice: localStartingPrice(service, currency),
       providerCount,
     });
   }
@@ -515,7 +525,8 @@ export async function getServiceWithMetaBySlug(
   return {
     service: {
       ...service,
-      startingPrice: localStartingPrice(service.startingPrice, currency),
+      startingPrice: localStartingPrice(service, currency),
+      extraStartingPrices: [],
     },
     category: toWireCategory(categoryLean),
     city,

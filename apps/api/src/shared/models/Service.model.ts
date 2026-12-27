@@ -212,6 +212,14 @@ export interface ServiceSchema {
   startingPrice: MoneySubdoc | null;
 
   /**
+   * Optional starting prices in OTHER currencies, at most one per
+   * currency. A city shows the price in its own country's currency --
+   * `startingPrice` if that matches, else the matching entry here --
+   * and "On quotation" when there is none.
+   */
+  extraStartingPrices: MoneySubdoc[];
+
+  /**
    * The dynamic form the customer fills out. Stored as Mixed (see file
    * header) with `validateFormSchema` as the shape guard. The TypeScript
    * type here is `unknown` — Mongoose cannot carry the discriminated
@@ -288,6 +296,10 @@ const serviceSchema = new Schema<ServiceSchema>(
     startingPrice: {
       type: moneySchema,
       default: null,
+    },
+    extraStartingPrices: {
+      type: [moneySchema],
+      default: [],
     },
     formSchema: {
       type: Schema.Types.Mixed,

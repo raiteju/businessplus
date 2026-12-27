@@ -250,6 +250,7 @@ export const createServiceBodySchema = z.object({
     .min(1, 'description is required')
     .max(20000, 'description must be at most 20000 characters'),
   startingPrice: moneyBodySchema.optional(),
+  extraStartingPrices: z.array(moneyBodySchema).max(20).optional(),
   formSchema: formSchemaShallowSchema,
   mediaPublicIds: mediaPublicIdsSchema.optional(),
   metaTitle: metaOverrideSchema('metaTitle', 200).optional(),
@@ -291,6 +292,7 @@ export const updateServiceBodySchema = z.object({
     .max(20000, 'description must be at most 20000 characters')
     .optional(),
   startingPrice: moneyBodySchema.nullable().optional(),
+  extraStartingPrices: z.array(moneyBodySchema).max(20).optional(),
   formSchema: formSchemaShallowSchema.optional(),
   mediaPublicIds: mediaPublicIdsSchema.optional(),
   metaTitle: metaOverrideSchema('metaTitle', 200).optional(),
@@ -393,6 +395,10 @@ export const createAdminService: RequestHandler = asyncHandler(async (req, res) 
           currency: body.startingPrice.currency as CurrencyCode,
         }
       : undefined,
+    extraStartingPrices: body.extraStartingPrices?.map((p) => ({
+      amountMinor: p.amountMinor,
+      currency: p.currency as CurrencyCode,
+    })),
     formSchema: body.formSchema as unknown as FormSchema,
     mediaPublicIds: body.mediaPublicIds ?? [],
     metaTitle: body.metaTitle,
@@ -450,6 +456,10 @@ export const updateAdminService: RequestHandler = asyncHandler(async (req, res) 
       shortDescription: body.shortDescription,
       description: body.description,
       startingPrice: startingPricePatch,
+      extraStartingPrices: body.extraStartingPrices?.map((p) => ({
+        amountMinor: p.amountMinor,
+        currency: p.currency as CurrencyCode,
+      })),
       formSchema: formSchemaPatch,
       mediaPublicIds: body.mediaPublicIds,
       metaTitle: body.metaTitle,

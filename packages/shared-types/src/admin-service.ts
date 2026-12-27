@@ -131,6 +131,11 @@ export interface AdminServiceSummary {
  */
 export interface AdminServiceView extends AdminServiceSummary {
   readonly description: string;
+  /**
+   * Starting prices in other currencies, one per currency. Each city
+   * shows the price in its own country's currency.
+   */
+  readonly extraStartingPrices: readonly Money[];
   readonly formSchema: FormSchema;
   readonly mediaPublicIds: readonly string[];
   readonly metaTitle: string | null;
@@ -172,6 +177,8 @@ export interface CreateServiceInput {
   readonly shortDescription: string;
   readonly description: string;
   readonly startingPrice?: Money;
+  /** Optional prices in other currencies, one per currency. */
+  readonly extraStartingPrices?: readonly Money[];
   readonly formSchema: FormSchema;
   readonly mediaPublicIds?: readonly string[];
   readonly metaTitle?: string | null;
@@ -210,6 +217,8 @@ export interface UpdateServiceInput {
   readonly shortDescription?: string;
   readonly description?: string;
   readonly startingPrice?: Money | null;
+  /** Replaces the whole list when present; `[]` clears it. */
+  readonly extraStartingPrices?: readonly Money[];
   readonly formSchema?: FormSchema;
   readonly mediaPublicIds?: readonly string[];
   readonly metaTitle?: string | null;

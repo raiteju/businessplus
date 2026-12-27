@@ -240,6 +240,13 @@ const CURRENCIES: readonly CurrencyCode[] = ['AED', 'USD', 'NPR'];
 
 const DEFAULT_CURRENCY: CurrencyCode = 'AED';
 
+/** One editable row of "Prices in other currencies". */
+interface ExtraPriceRow {
+  readonly key: number;
+  readonly amount: string;
+  readonly currency: CurrencyCode;
+}
+
 /**
  * Pretty-printed minimal valid FormSchema. Seeded into the textarea
  * on create. A schema with zero fields is legal.
@@ -378,6 +385,41 @@ export function ServiceForm(props: ServiceFormProps) {
       : DEFAULT_CURRENCY,
   );
 
+  // Prices in other currencies -- one row per currency. Each row keeps
+  // a stable `key` so React does not reuse inputs when a row is removed.
+  const [extraPrices, setExtraPrices] = useState<readonly ExtraPriceRow[]>(
+    () =>
+      (service?.extraStartingPrices ?? []).map((price, index) => ({
+        key: index,
+        amount: minorToMajorInput(price.amountMinor),
+        currency: price.currency,
+      })),
+  );
+  const [nextPriceKey, setNextPriceKey] = useState(
+    service?.extraStartingPrices?.length ?? 0,
+  );
+
+  function addExtraPrice(): void {
+    const used = new Set<string>([
+      startingPriceCurrency,
+      ...extraPrices.map((row) => row.currency),
+    ]);
+    const currency =
+      CURRENCIES.find((code) => !used.has(code)) ?? CURRENCIES[0] ?? DEFAULT_CURRENCY;
+    setExtraPrices((rows) => [...rows, { key: nextPriceKey, amount: '', currency }]);
+    setNextPriceKey((key) => key + 1);
+  }
+
+  function updateExtraPrice(key: number, change: Partial<ExtraPriceRow>): void {
+    setExtraPrices((rows) =>
+      rows.map((row) => (row.key === key ? { ...row, ...change } : row)),
+    );
+  }
+
+  function removeExtraPrice(key: number): void {
+    setExtraPrices((rows) => rows.filter((row) => row.key !== key));
+  }
+
   // formSchema as raw JSON text. Seeded from the service (edit) or a
   // minimal template (create).
   const [formSchemaText, setFormSchemaText] = useState(
@@ -421,6 +463,7 @@ export function ServiceForm(props: ServiceFormProps) {
       metaValue(metaTitle) !== service.metaTitle ||
       metaValue(metaDescription) !== service.metaDescription ||
       priceFieldsDirty(service, startingPriceAmount, startingPriceCurrency) ||
+      extraPricesDirty(service, extraPrices) ||
       formSchemaDirty(service, formSchemaText) ||
       !arraysEqual(mediaPublicIds, service.mediaPublicIds));
 
@@ -465,6 +508,30 @@ export function ServiceForm(props: ServiceFormProps) {
         ? null
         : { amountMinor, currency: startingPriceCurrency };
 
+    // Prices in other currencies: every row needs an amount, and each
+    // currency may appear once (and not repeat the main price's).
+    const extraStartingPrices: { amountMinor: number; currency: CurrencyCode }[] = [];
+    const usedCurrencies = new Set<string>(
+      startingPrice !== null ? [startingPrice.currency] : [],
+    );
+    for (const row of extraPrices) {
+      const rowMinor = majorToMinor(row.amount);
+      if (rowMinor === null) {
+        setStartingPriceError(
+          `Enter an amount for the ${row.currency} price, or remove that row.`,
+        );
+        return;
+      }
+      if (usedCurrencies.has(row.currency)) {
+        setStartingPriceError(
+          `${row.currency} is used more than once. Each currency can have one starting price.`,
+        );
+        return;
+      }
+      usedCurrencies.add(row.currency);
+      extraStartingPrices.push({ amountMinor: rowMinor, currency: row.currency });
+    }
+
     // Stale-fanout special case: allow an otherwise no-op save when
     // cityCount is 0, so the operator can re-run the fan-out.
     if (isEdit && !isDirty && !staleCityFanout) {
@@ -481,6 +548,7 @@ export function ServiceForm(props: ServiceFormProps) {
           shortDescription: shortDescription.trim(),
           description: description.trim(),
           startingPrice,
+          extraStartingPrices,
           formSchema: parsedFormSchema,
           mediaPublicIds,
           metaTitle: metaValue(metaTitle),
@@ -504,6 +572,7 @@ export function ServiceForm(props: ServiceFormProps) {
           shortDescription: shortDescription.trim(),
           description: description.trim(),
           startingPrice: startingPrice ?? undefined,
+          extraStartingPrices,
           formSchema: parsedFormSchema,
           mediaPublicIds,
           metaTitle: metaValue(metaTitle),
@@ -846,6 +915,69 @@ export function ServiceForm(props: ServiceFormProps) {
             </p>
           </div>
         </div>
+
+        <div className={styles.extraPrices}>
+          <span className={styles.label}>Prices in other currencies</span>
+          <p className={styles.helper}>
+            Each city shows the starting price in its own country&rsquo;s
+            currency. Cities with no price in their currency show
+            &ldquo;On quotation&rdquo;.
+          </p>
+
+          {extraPrices.map((row, index) => (
+            <div key={row.key} className={styles.extraPriceRow}>
+              <input
+                className={styles.input}
+                type="number"
+                value={row.amount}
+                onChange={(e) =>
+                  updateExtraPrice(row.key, { amount: e.target.value })
+                }
+                min={0}
+                step="0.01"
+                inputMode="decimal"
+                placeholder="e.g. 70"
+                aria-label={`Amount for extra price ${index + 1}`}
+                autoComplete="off"
+                disabled={submitting}
+              />
+              <select
+                className={styles.select}
+                value={row.currency}
+                onChange={(e) =>
+                  updateExtraPrice(row.key, {
+                    currency: e.target.value as CurrencyCode,
+                  })
+                }
+                aria-label={`Currency for extra price ${index + 1}`}
+                disabled={submitting}
+              >
+                {CURRENCIES.map((code) => (
+                  <option key={code} value={code}>
+                    {code}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className={styles.extraPriceRemove}
+                onClick={() => removeExtraPrice(row.key)}
+                disabled={submitting}
+              >
+                Remove
+              </button>
+            </div>
+          ))}
+
+          <button
+            type="button"
+            className={styles.extraPriceAdd}
+            onClick={addExtraPrice}
+            disabled={submitting}
+          >
+            + Add a price in another currency
+          </button>
+        </div>
       </section>
 
       {/* ---------------------------------------------------------------- */}
@@ -1045,6 +1177,28 @@ export function ServiceForm(props: ServiceFormProps) {
  * not as a string. `"250"` and `"250.00"` are the same price and
  * should not register as dirty.
  */
+/**
+ * True when the extra-price rows differ from the stored list. Amounts
+ * are compared in minor units, so "70" and "70.00" are the same.
+ */
+function extraPricesDirty(
+  service: AdminServiceView,
+  rows: readonly ExtraPriceRow[],
+): boolean {
+  const stored = service.extraStartingPrices ?? [];
+  if (stored.length !== rows.length) {
+    return true;
+  }
+  return rows.some((row, index) => {
+    const price = stored[index];
+    return (
+      price === undefined ||
+      majorToMinor(row.amount) !== price.amountMinor ||
+      row.currency !== price.currency
+    );
+  });
+}
+
 function priceFieldsDirty(
   service: AdminServiceView,
   amountInput: string,

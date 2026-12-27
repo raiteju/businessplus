@@ -178,7 +178,7 @@ import { Category } from '../../shared/models/Category.model';
 
 import type { ServiceDocument } from '../../shared/models/Service.model';
 import type { UpdateServiceData } from './admin-service.repository';
-import type { FormSchema } from '@businessplus/shared-types';
+import type { CurrencyCode, FormSchema } from '@businessplus/shared-types';
 
 // -----------------------------------------------------------------------------
 // Domain error
@@ -298,6 +298,10 @@ function toView(
   return {
     ...summary,
     description: doc.description,
+    extraStartingPrices: (doc.extraStartingPrices ?? []).map((p) => ({
+      amountMinor: p.amountMinor,
+      currency: p.currency,
+    })),
     formSchema: doc.formSchema as FormSchema,
     mediaPublicIds: doc.mediaPublicIds,
     metaTitle: doc.metaTitle,
@@ -308,6 +312,28 @@ function toView(
 // -----------------------------------------------------------------------------
 // Shared validation helpers
 // -----------------------------------------------------------------------------
+
+/**
+ * Validate and copy the extra starting prices: one per currency, and
+ * none in the main price's currency (that one would never be used).
+ */
+function normalizeExtraPrices(
+  extras: readonly { readonly amountMinor: number; readonly currency: CurrencyCode }[],
+  mainCurrency: string | null,
+): { amountMinor: number; currency: CurrencyCode }[] {
+  const seen = new Set<string>();
+  for (const price of extras) {
+    if (price.currency === mainCurrency || seen.has(price.currency)) {
+      throw ApiError.unprocessableEntity(
+        `Only one starting price per currency (${price.currency} is repeated).`,
+        [`Remove the duplicate ${price.currency} price.`],
+        { code: 'SERVICE_DUPLICATE_PRICE_CURRENCY' },
+      );
+    }
+    seen.add(price.currency);
+  }
+  return extras.map((p) => ({ amountMinor: p.amountMinor, currency: p.currency }));
+}
 
 /**
  * Confirm a category exists AND is active. Used by the CREATE path
@@ -468,6 +494,10 @@ export async function createService(
     shortDescription: input.shortDescription,
     description: input.description,
     startingPrice,
+    extraStartingPrices: normalizeExtraPrices(
+      input.extraStartingPrices ?? [],
+      startingPrice?.currency ?? null,
+    ),
     formSchema: input.formSchema,
     mediaPublicIds: input.mediaPublicIds ?? [],
     metaTitle: input.metaTitle ?? null,
@@ -559,6 +589,18 @@ export async function updateServiceById(
           currency: input.startingPrice.currency,
         }
       : null;
+  }
+
+  // extraStartingPrices: replaces the whole list when present.
+  if (input.extraStartingPrices !== undefined) {
+    const mainCurrency =
+      input.startingPrice !== undefined
+        ? (input.startingPrice?.currency ?? null)
+        : (current.startingPrice?.currency ?? null);
+    patch.extraStartingPrices = normalizeExtraPrices(
+      input.extraStartingPrices,
+      mainCurrency,
+    );
   }
 
   // formSchema: replaces wholesale when present. The model's
