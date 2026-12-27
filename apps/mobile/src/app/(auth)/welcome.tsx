@@ -1,11 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import type { ComponentProps } from 'react';
-import { Alert, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, type ComponentProps } from 'react';
+import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/ui/Button';
+import { useSession } from '@/context/session';
 import { infoHref } from '@/lib/pages';
 import { colors, radius } from '@/theme';
 
@@ -18,6 +19,14 @@ const BENEFITS: { icon: IconName; text: string }[] = [
 ];
 
 export default function WelcomeScreen() {
+  const { guest, browseAsGuest } = useSession();
+
+  // Open the app once guest browsing is on (after the state update, so the
+  // signed-in area lets the guest in instead of sending them back here).
+  useEffect(() => {
+    if (guest) router.replace('/');
+  }, [guest]);
+
   return (
     <View style={styles.screen}>
       <StatusBar style="light" />
@@ -49,11 +58,7 @@ export default function WelcomeScreen() {
       <SafeAreaView edges={['bottom']} style={styles.sheet}>
         <Button title="Create account" onPress={() => router.push('/sign-up')} />
         <Button title="Sign in" variant="outline" onPress={() => router.push('/sign-in')} />
-        <Button
-          title="Browse services without an account"
-          variant="link"
-          onPress={() => Alert.alert('Coming soon', 'Browsing services is the next part we build in the app.')}
-        />
+        <Button title="Browse services without an account" variant="link" onPress={browseAsGuest} />
         <Text style={styles.legal}>
           By continuing you agree to our{' '}
           <Text style={styles.legalLink} onPress={() => router.push(infoHref('legal/terms'))} accessibilityRole="link">

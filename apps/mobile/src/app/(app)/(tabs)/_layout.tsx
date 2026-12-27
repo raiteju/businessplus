@@ -24,12 +24,16 @@ function tabIcon(outline: IconName, filled: IconName) {
 export default function TabsLayout() {
   const { user } = useSession();
   const isProvider = user?.role === 'provider';
-  const customerOnly = isProvider ? null : undefined;
+  // A guest browsing without an account only has Home and Account.
+  const signedIn = user !== null;
+  const customerOnly = isProvider || !signedIn ? null : undefined;
   const providerOnly = isProvider ? undefined : null;
+  const accountOnly = signedIn ? undefined : null;
   const unread = useUnreadCount();
 
   // Keep the Notifications badge current: on open, every minute, and when the app returns to the foreground.
   useEffect(() => {
+    if (!user) return undefined; // guests have no notifications
     void refreshUnreadCount();
     const timer = setInterval(() => {
       if (AppState.currentState === 'active') void refreshUnreadCount();
@@ -56,7 +60,7 @@ export default function TabsLayout() {
       }}
       screenListeners={{
         focus: () => {
-          void refreshUnreadCount();
+          if (signedIn) void refreshUnreadCount();
         },
       }}>
       <Tabs.Screen
@@ -85,6 +89,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="notifications"
         options={{
+          href: accountOnly,
           title: isProvider ? 'Alerts' : 'Notifications',
           tabBarBadge: unread > 0 ? (unread > 99 ? '99+' : unread) : undefined,
           tabBarIcon: tabIcon('notifications-outline', 'notifications'),

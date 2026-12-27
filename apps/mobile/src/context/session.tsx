@@ -23,12 +23,20 @@ type SessionContextValue = {
   updateUser: (user: PublicUser) => void;
   /** Tries to restore the saved session again (used by the offline screen). */
   retry: () => void;
+  /**
+   * True while a signed-out visitor browses services without an account
+   * (Welcome → "Browse services without an account"), like visitors on the
+   * website. Cleared by signing in, signing up or signing out.
+   */
+  guest: boolean;
+  browseAsGuest: () => void;
 };
 
 const SessionContext = createContext<SessionContextValue | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<SessionState>({ status: 'loading' });
+  const [guest, setGuest] = useState(false);
 
   const restore = useCallback(async () => {
     setState({ status: 'loading' });
@@ -49,6 +57,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     () =>
       onSessionExpired(() => {
         void clearTokens();
+        setGuest(false);
         setState({ status: 'signedOut' });
       }),
     [],
@@ -56,6 +65,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const applyResult = useCallback(async (result: AuthResult) => {
     await saveTokens(result.tokens);
+    setGuest(false);
     setState({ status: 'signedIn', user: result.user });
   }, []);
 
@@ -80,6 +90,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // Signing out on the phone must work even if the server is unreachable.
     }
     await clearTokens();
+    setGuest(false);
     setState({ status: 'signedOut' });
   }, []);
 
@@ -96,8 +107,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       signOut,
       updateUser,
       retry: () => void restore(),
+      guest: guest && state.status === 'signedOut',
+      browseAsGuest: () => setGuest(true),
     }),
-    [state, signIn, signUp, signOut, updateUser, restore],
+    [state, guest, signIn, signUp, signOut, updateUser, restore],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

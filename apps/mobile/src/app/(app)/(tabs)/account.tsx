@@ -29,7 +29,7 @@ export default function AccountTab() {
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [savingPhoto, setSavingPhoto] = useState(false);
 
-  if (!user) return null;
+  if (!user) return <GuestAccount />;
 
   const savePhoto = async (publicId: string | null) => {
     setSavingPhoto(true);
@@ -139,17 +139,7 @@ export default function AccountTab() {
         <MenuRow icon="lock-closed-outline" label="Change password" href="/change-password" last />
       </View>
 
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Help & legal</Text>
-        <View style={styles.menu}>
-          <MenuRow icon="help-buoy-outline" label="Help desk" href={infoHref('help')} />
-          <MenuRow icon="chatbubbles-outline" label="FAQ" href={infoHref('faq')} />
-          <MenuRow icon="mail-outline" label="Contact us" href={infoHref('contact')} />
-          <MenuRow icon="information-circle-outline" label="About BusinessPlus" href={infoHref('about')} />
-          <MenuRow icon="document-text-outline" label="Terms of use" href={infoHref('legal/terms')} />
-          <MenuRow icon="shield-checkmark-outline" label="Privacy policy" href={infoHref('legal/privacy')} last />
-        </View>
-      </View>
+      <HelpSection />
 
       <Button title="Sign out" variant="outline" loading={busy} style={styles.signOut} onPress={confirmSignOut} />
 
@@ -175,6 +165,45 @@ export default function AccountTab() {
         }}
       />
     </Screen>
+  );
+}
+
+/** What a guest (browsing without an account) sees on the Account tab. */
+function GuestAccount() {
+  return (
+    <Screen edges={['top']} background="#f8fafc">
+      <ScreenTitle title="Account" />
+      <View style={styles.guest}>
+        <View style={styles.guestIcon}>
+          <Ionicons name="person-outline" size={28} color={colors.primary} />
+        </View>
+        <Text style={styles.guestTitle}>You’re browsing as a guest</Text>
+        <Text style={styles.guestText}>
+          Create a free account or sign in to request quotations, compare providers and track your jobs.
+        </Text>
+        <View style={styles.guestButtons}>
+          <Button title="Create account" onPress={() => router.push('/sign-up')} />
+          <Button title="Sign in" variant="outline" onPress={() => router.push('/sign-in')} />
+        </View>
+      </View>
+      <HelpSection />
+    </Screen>
+  );
+}
+
+function HelpSection() {
+  return (
+    <View style={styles.section}>
+      <Text style={styles.sectionTitle}>Help & legal</Text>
+      <View style={styles.menu}>
+        <MenuRow icon="help-buoy-outline" label="Help desk" href={infoHref('help')} />
+        <MenuRow icon="chatbubbles-outline" label="FAQ" href={infoHref('faq')} />
+        <MenuRow icon="mail-outline" label="Contact us" href={infoHref('contact')} />
+        <MenuRow icon="information-circle-outline" label="About BusinessPlus" href={infoHref('about')} />
+        <MenuRow icon="document-text-outline" label="Terms of use" href={infoHref('legal/terms')} />
+        <MenuRow icon="shield-checkmark-outline" label="Privacy policy" href={infoHref('legal/privacy')} last />
+      </View>
+    </View>
   );
 }
 
@@ -243,6 +272,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   section: { gap: 8 },
+  guest: {
+    alignItems: 'center',
+    gap: 10,
+    padding: 20,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    backgroundColor: colors.surface,
+  },
+  guestIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primarySoft,
+  },
+  guestTitle: { fontSize: 18, fontWeight: '700', color: colors.text, textAlign: 'center' },
+  guestText: { fontSize: 15, lineHeight: 22, color: colors.textSecondary, textAlign: 'center' },
+  guestButtons: { alignSelf: 'stretch', gap: 10, marginTop: 6 },
   sectionTitle: { fontSize: 13, fontWeight: '600', color: colors.textTertiary, textTransform: 'uppercase', paddingHorizontal: 4 },
   menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
   divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderSubtle },

@@ -4,16 +4,26 @@ import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useCity } from '@/context/city';
+import { useSession } from '@/context/session';
 import { fetchCart } from '@/lib/cart';
 import { colors } from '@/theme';
 
-/** Cart icon with the number of services in the quote cart. Refreshes when the screen comes into view. */
+/**
+ * Cart icon with the number of services in the quote cart. Refreshes when
+ * the screen comes into view. A guest has no cart: tapping it opens Sign in.
+ */
 export function CartButton({ tone = 'onBrand' }: { tone?: 'onBrand' | 'onLight' }) {
   const { city } = useCity();
+  const { user } = useSession();
+  const signedIn = user !== null;
   const [count, setCount] = useState(0);
 
   useFocusEffect(
     useCallback(() => {
+      if (!signedIn) {
+        setCount(0);
+        return undefined;
+      }
       let active = true;
       fetchCart(city.slug)
         .then((cart) => active && setCount(cart?.totalItemCount ?? 0))
@@ -21,13 +31,13 @@ export function CartButton({ tone = 'onBrand' }: { tone?: 'onBrand' | 'onLight' 
       return () => {
         active = false;
       };
-    }, [city.slug]),
+    }, [city.slug, signedIn]),
   );
 
   const onBrand = tone === 'onBrand';
   return (
     <Pressable
-      onPress={() => router.push('/cart')}
+      onPress={() => router.push(signedIn ? '/cart' : '/sign-in')}
       style={({ pressed }) => [styles.button, onBrand ? styles.onBrand : styles.onLight, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityLabel={count > 0 ? `Quote cart, ${count} services` : 'Quote cart'}>

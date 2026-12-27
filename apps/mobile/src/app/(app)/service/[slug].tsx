@@ -7,6 +7,7 @@ import { CartButton } from '@/components/CartButton';
 import { BackButton } from '@/components/ui/BackButton';
 import { Button } from '@/components/ui/Button';
 import { useCity } from '@/context/city';
+import { useSession } from '@/context/session';
 import { useApiData } from '@/hooks/useApiData';
 import { fetchService, fetchServicesForCity } from '@/lib/catalog';
 import { formatMoney } from '@/lib/format';
@@ -16,6 +17,7 @@ import { colors } from '@/theme';
 export default function ServiceScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const { city } = useCity();
+  const { guest } = useSession();
 
   const detail = useApiData(() => fetchService(slug, city.slug), [slug, city.slug]);
   // The card data carries the photo URL and the live provider count for this city.
@@ -83,8 +85,8 @@ export default function ServiceScreen() {
       {!!service && (
         <SafeAreaView edges={['bottom']} style={styles.footer}>
           <Button
-            title="Request a quote"
-            onPress={() => router.push({ pathname: '/quote/[slug]', params: { slug } })}
+            title={guest ? 'Sign in to request a quote' : 'Request a quote'}
+            onPress={() => (guest ? router.push('/sign-in') : router.push({ pathname: '/quote/[slug]', params: { slug } }))}
           />
         </SafeAreaView>
       )}
