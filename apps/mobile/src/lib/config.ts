@@ -19,3 +19,10 @@ export const isApiConfigured = API_ORIGIN.length > 0;
  * It is public (it appears in every image URL), not a secret.
  */
 export const CLOUDINARY_CLOUD_NAME = (process.env.EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME ?? '').trim();
+
+/**
+ * The website's origin, used to open links that have no app screen
+ * (for example a page link that isn't a CMS page). Set
+ * EXPO_PUBLIC_WEB_URL when the site moves to its own domain.
+ */
+export const WEB_ORIGIN = (process.env.EXPO_PUBLIC_WEB_URL ?? 'https://businessplus-cyan.vercel.app').trim().replace(/\/+$/, '');

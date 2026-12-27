@@ -6,6 +6,7 @@ import { Alert, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/ui/Button';
+import { infoHref } from '@/lib/pages';
 import { colors, radius } from '@/theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -53,7 +54,17 @@ export default function WelcomeScreen() {
           variant="link"
           onPress={() => Alert.alert('Coming soon', 'Browsing services is the next part we build in the app.')}
         />
-        <Text style={styles.legal}>By continuing you agree to our Terms and Privacy Policy.</Text>
+        <Text style={styles.legal}>
+          By continuing you agree to our{' '}
+          <Text style={styles.legalLink} onPress={() => router.push(infoHref('legal/terms'))} accessibilityRole="link">
+            Terms
+          </Text>{' '}
+          and{' '}
+          <Text style={styles.legalLink} onPress={() => router.push(infoHref('legal/privacy'))} accessibilityRole="link">
+            Privacy Policy
+          </Text>
+          .
+        </Text>
       </SafeAreaView>
     </View>
   );
@@ -88,4 +99,5 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   legal: { fontSize: 12, lineHeight: 18, color: colors.textTertiary, textAlign: 'center', paddingBottom: 8 },
+  legalLink: { color: colors.primary, fontWeight: '600' },
 });

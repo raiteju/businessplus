@@ -12,6 +12,7 @@ import { Screen } from '@/components/ui/Screen';
 import { ScreenTitle } from '@/components/ui/ScreenTitle';
 import { useSession } from '@/context/session';
 import { updateAvatar } from '@/lib/auth';
+import { infoHref } from '@/lib/pages';
 import { pickPhotos, uploadPhoto, type PhotoSource } from '@/lib/uploads';
 import { colors } from '@/theme';
 
@@ -136,6 +137,18 @@ export default function AccountTab() {
         <MenuRow icon="lock-closed-outline" label="Change password" href="/change-password" last />
       </View>
 
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Help & legal</Text>
+        <View style={styles.menu}>
+          <MenuRow icon="help-buoy-outline" label="Help desk" href={infoHref('help')} />
+          <MenuRow icon="chatbubbles-outline" label="FAQ" href={infoHref('faq')} />
+          <MenuRow icon="mail-outline" label="Contact us" href={infoHref('contact')} />
+          <MenuRow icon="information-circle-outline" label="About BusinessPlus" href={infoHref('about')} />
+          <MenuRow icon="document-text-outline" label="Terms of use" href={infoHref('legal/terms')} />
+          <MenuRow icon="shield-checkmark-outline" label="Privacy policy" href={infoHref('legal/privacy')} last />
+        </View>
+      </View>
+
       <Button title="Sign out" variant="outline" loading={busy} style={styles.signOut} onPress={confirmSignOut} />
 
       <ChoiceSheet
@@ -227,6 +240,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     paddingHorizontal: 16,
   },
+  section: { gap: 8 },
+  sectionTitle: { fontSize: 13, fontWeight: '600', color: colors.textTertiary, textTransform: 'uppercase', paddingHorizontal: 4 },
   menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
   divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderSubtle },
   pressed: { opacity: 0.6 },
