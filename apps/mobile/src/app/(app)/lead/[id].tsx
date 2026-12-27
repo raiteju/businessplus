@@ -6,6 +6,7 @@ import type { DateFormField, DurationUnit, MediaAsset, ProviderLeadView } from '
 
 import { AttachmentGallery } from '@/components/AttachmentGallery';
 import { AttachmentPicker } from '@/components/AttachmentPicker';
+import { ContactLinks } from '@/components/ContactLinks';
 import { FormFieldInput } from '@/components/form/FormFieldInput';
 import { Button } from '@/components/ui/Button';
 import { FormError } from '@/components/ui/FormError';
@@ -138,6 +139,19 @@ export default function LeadDetailScreen() {
 
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Customer request</Text>
+        {lead.customerContact ? (
+          <View style={styles.contactBox}>
+            <Text style={styles.key}>Customer contact</Text>
+            <Text style={styles.contactName}>{lead.customerContact.name}</Text>
+            <ContactLinks phone={lead.customerContact.phone} email={lead.customerContact.email} />
+          </View>
+        ) : (
+          <Pressable onPress={() => router.push('/plan')} accessibilityRole="link">
+            <Text style={styles.help}>
+              Customer phone and email are shown on paid plans. <Text style={styles.planLink}>See plans</Text>
+            </Text>
+          </Pressable>
+        )}
         <Field label="Location" value={formatAddress(lead)} />
         {details.length > 0 && (
           <View style={styles.field}>
@@ -493,6 +507,16 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSubtle,
   },
   cardTitle: { fontSize: 16, fontWeight: '700', color: colors.text },
+  contactBox: {
+    gap: 6,
+    padding: 14,
+    borderRadius: 12,
+    backgroundColor: colors.primarySoft,
+    borderWidth: 1,
+    borderColor: '#c7d7fe',
+  },
+  contactName: { fontSize: 16, fontWeight: '600', color: colors.text },
+  planLink: { color: colors.primary, fontWeight: '600' },
   field: { gap: 6 },
   key: { fontSize: 13, color: colors.textTertiary },
   value: { fontSize: 15, lineHeight: 21, color: colors.text },

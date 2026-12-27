@@ -6,6 +6,7 @@ import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View 
 import type { Quotation, QuoteRequest, QuoteRequestItem } from '@businessplus/shared-types';
 
 import { AttachmentGallery } from '@/components/AttachmentGallery';
+import { ContactLinks } from '@/components/ContactLinks';
 import { StatusPill } from '@/components/StatusPill';
 import { Button } from '@/components/ui/Button';
 import { FormError } from '@/components/ui/FormError';
@@ -255,6 +256,15 @@ function QuotationCard({ quotation: q, locked, onChanged }: { quotation: Quotati
         </Pressable>
       )}
 
+      {q.providerContact ? (
+        <View style={styles.contactBox}>
+          <Text style={styles.contactTitle}>Contact provider</Text>
+          <ContactLinks phone={q.providerContact.phone} email={q.providerContact.email} />
+        </View>
+      ) : q.contactLocked ? (
+        <Text style={styles.contactLocked}>Contact details are shared after you accept this quotation.</Text>
+      ) : null}
+
       {q.attachmentPublicIds.length > 0 && (
         <View style={styles.attachments}>
           <Text style={styles.attachmentsTitle}>Attachments ({q.attachmentPublicIds.length})</Text>
@@ -348,6 +358,16 @@ function ReviewBox({ quotationId, providerName, onDone }: { quotationId: string;
 }
 
 const styles = StyleSheet.create({
+  contactBox: {
+    gap: 6,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: colors.primarySoft,
+    borderWidth: 1,
+    borderColor: '#c7d7fe',
+  },
+  contactTitle: { fontSize: 13, fontWeight: '600', color: colors.text },
+  contactLocked: { fontSize: 13, lineHeight: 18, color: colors.textTertiary },
   attachments: { gap: 8 },
   attachmentsTitle: { fontSize: 14, fontWeight: '600', color: colors.label },
   loader: { paddingTop: 32 },
