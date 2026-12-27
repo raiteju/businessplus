@@ -156,3 +156,36 @@ function cleanFileName(raw: string | null | undefined): string | null {
   if (!trimmed) return null;
   return trimmed.replace(/[\\/]/g, '_');
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Media library (the website's /account/media)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Same page size as the website's library page. */
+export const LIBRARY_PAGE_SIZE = 60;
+
+/** Every upload of the signed-in user (photos, videos and files), newest first. */
+export async function fetchMyUploads(): Promise<Paginated<MediaAsset>> {
+  return apiRequest<Paginated<MediaAsset>>(`/api/v1/uploads/mine?page=1&pageSize=${LIBRARY_PAGE_SIZE}`);
+}
+
+/** Deletes one of the user's uploads (the API only allows the owner). */
+export async function deleteUpload(id: string): Promise<void> {
+  await apiRequest<unknown>(`/api/v1/uploads/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+/** Large image address for full-screen viewing (other types: the original file). */
+export function fullSizeUrl(asset: MediaAsset): string {
+  const marker = '/image/upload/';
+  const at = asset.secureUrl.indexOf(marker);
+  if (asset.resourceType !== 'image' || at === -1) return asset.secureUrl;
+  return `${asset.secureUrl.slice(0, at + marker.length)}c_limit,w_1600,h_1600,f_auto,q_auto/${asset.secureUrl.slice(at + marker.length)}`;
+}
+
+/** "512 B", "1.4 KB", "2.3 MB" — same as the website. */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+}
